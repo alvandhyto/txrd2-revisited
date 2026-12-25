@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <memory>
 #include <system_error>
 
 namespace {
@@ -94,16 +95,16 @@ std::filesystem::path pick_phone_disc(SDL_Window* window, const std::string& rea
 {
     std::string why = reason;
     for (;;) {
-        __block BOOL answered = NO;
+        const auto answered = std::make_shared<bool>(false); // for a block and a lambda, which can't share a __block variable
         UIAlertController* const alert = [UIAlertController alertControllerWithTitle:@"Tokyo Xtreme Racer: Drift 2"
                                                                              message:[NSString stringWithUTF8String:why.c_str()]
                                                                       preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"Choose disc image"
                                                   style:UIAlertActionStyleDefault
-                                                handler:^(UIAlertAction*) { answered = YES; }]];
+                                                handler:^(UIAlertAction*) { *answered = true; }]];
         wait_until([&] { return top_controller(window) != nil; });
         [top_controller(window) presentViewController:alert animated:YES completion:nil];
-        wait_until([&] { return answered && alert.presentingViewController == nil; });
+        wait_until([&] { return *answered && alert.presentingViewController == nil; });
 
         // An .iso has a type of its own on most systems; the plain ones are there for files whose type isn't known.
         NSMutableArray<UTType*>* const types = [NSMutableArray arrayWithObjects:UTTypeDiskImage, UTTypeData, nil];

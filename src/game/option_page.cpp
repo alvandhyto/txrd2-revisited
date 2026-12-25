@@ -39,13 +39,13 @@ namespace {
 // the ones the written states draw.
 enum Screen : std::size_t {
     kBackground, kIcons, kTab, kGame, kSound, kView, kDefault, kDevice, kPad, kButtons,
-    kDeviceExtra, kKeys, // KEYBOARD (ours): a fourth line for the device list, and the button page with keys in it
+    kDeviceExtra, kDeviceTouch, kKeys, // KEYBOARD (ours): a fourth line for the device list, and the button page with keys in it
     kGameExtra, // UNITS (ours): an eleventh line for GAME CONFIG
     kIconsExtra, kGraphics, // GRAPHICS (ours): an eighth icon, and GAME CONFIG's page with other rows
     kScreenCount
 };
 constexpr std::array<u32, kScreenCount> kScreenEntries{19509, 19510, 19512, 19513, 19514, 19515, 19519,
-                                                       19511, 19516, 19518, 19511, 19518, 19513,
+                                                       19511, 19516, 19518, 19511, 19511, 19518, 19513,
                                                        19510, 19513};
 
 // Animation slots and numbers (frontend.md §6.7).
@@ -82,6 +82,8 @@ constexpr u32 kHighlightPalette = 3;
 // KEYBOARD's own words; the ten functions and everything around them use the game's.
 constexpr const char* kKeyboardName = "KEYBOARD";
 constexpr const char* kKeyboardHelp = "Assign keys to functions.";
+constexpr const char* kTouchName = "TOUCH SCREEN"; // as KEYBOARD, a line lower
+constexpr const char* kTouchHelp = "Choose how to steer on the touch screen.";
 constexpr const char* kKeysHelp = "Confirm, then press the new key. It works at once.";
 constexpr const char* kKeysWaitHelp = "Press the new key, or the same one to remove it.";
 constexpr const char* kOwnFunctionNames[] = {"PAUSE", "MENU OK", "MENU CANCEL", "UP", "DOWN", "LEFT", "RIGHT",
@@ -138,17 +140,19 @@ public:
         graphics_ = ctx.extras ? &ctx.extras->graphics : nullptr;
         bool* metric = ctx.extras ? &ctx.extras->metric : nullptr;
         const int most_samples = ctx.renderer.most_samples();
+        touch_ = ctx.extras && tap_targets() ? &ctx.extras->touch : nullptr;
         // 0x296F10: back from page 1, the icon cursor and the "from" page come from page 1's stash.
         if (fe.previous_page == kSystemDataPage) {
-            menu_.emplace(*fe.config, fe.option_from_stash, ctx.keys, metric, graphics_, most_samples);
+            menu_.emplace(*fe.config, fe.option_from_stash, ctx.keys, metric, graphics_, most_samples, touch_);
             menu_->restore_icon(fe.option_icon_stash);
         } else {
-            menu_.emplace(*fe.config, fe.previous_page, ctx.keys, metric, graphics_, most_samples);
+            menu_.emplace(*fe.config, fe.previous_page, ctx.keys, metric, graphics_, most_samples, touch_);
         }
         if (graphics_) make_graphics_pictures(ctx);
         for (const auto& [ours, cursors] : {std::pair{menu_->with_graphics(), std::array{&icon_frame_, &graphics_frame_}},
                                             {menu_->game_rows() > OptionMenu::kUnitsRow, {&game_frame_, &units_frame_}},
-                                            {menu_->devices() > OptionMenu::kDevices, {&device_frame_, &extra_device_frame_}}})
+                                            {menu_->devices() > OptionMenu::kDevices, {&device_frame_, &extra_device_frame_}},
+                                            {with_touch(), {&device_frame_, &touch_device_frame_}}})
             if (ours)
                 for (FrameCursor* c : cursors) c->set_taps(FrameCursor::Taps::None);
         open(OptionState::Icons, OptionState::Icons);
@@ -220,7 +224,7 @@ public:
         const int s = static_cast<int>(menu_->state());
         const bool graphics = menu_->state() == OptionState::Graphics;
         if (graphics && tab_) r.draw(*tab_, kTabLeft, kTabTop); // under OPTION
-        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || graphics) screens_[kTab].draw(r, fe.text);
+        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || menu_->state() == OptionState::Touch || graphics) screens_[kTab].draw(r, fe.text);
         switch (menu_->state()) {
         case OptionState::Icons:
         case OptionState::DefaultAsk:
@@ -235,10 +239,13 @@ public:
         case OptionState::Device:
             screens_[kDevice].draw(r, fe.text);
             if (menu_->devices() > OptionMenu::kDevices) screens_[kDeviceExtra].draw(r, fe.text, 0, kDeviceLine);
-            if (menu_->device() == OptionMenu::kKeyboardDevice) draw_keyboard(r);
+            if (with_touch()) screens_[kDeviceTouch].draw(r, fe.text, 0, 2 * kDeviceLine);
+            if (menu_->device() == OptionMenu::kKeyboardDevice) draw_device(r, "keyboard picture", draw_keyboard_picture);
+            if (menu_->device() == OptionMenu::kTouchDevice) draw_device(r, "phone picture", draw_phone_picture);
             break;
         case OptionState::Keyboard: draw_keys(r); break;
-        case OptionState::Graphics: draw_graphics(r); break;
+        case OptionState::Graphics:
+        case OptionState::Touch: draw_rows(r); break;
         case OptionState::Pad: draw_with_default(r, kPad); break;
         case OptionState::Buttons: screens_[kButtons].draw(r, fe.text); break;
         default: break;
@@ -290,6 +297,7 @@ private:
         // 0x295530: the frame widget of the state being left is switched off first.
         if (FrameCursor* f = frame_of(menu_->state())) f->deactivate();
         extra_device_frame_.deactivate();
+        touch_device_frame_.deactivate();
         units_frame_.deactivate();
         graphics_frame_.deactivate();
         if (menu_->state() == OptionState::Buttons) button_frames_[1].deactivate();
@@ -313,9 +321,10 @@ private:
         case OptionState::Game: screen(kGameExtra).advance(kSlotOut); return screen(kGame).advance(kSlotOut);
         case OptionState::Sound: return screen(kSound).advance(kSlotOut);
         case OptionState::View: return screen(kView).advance(kSlotOut);
-        case OptionState::Device: screen(kDeviceExtra).advance(kSlotOut); return screen(kDevice).advance(kSlotOut);
+        case OptionState::Device: screen(kDeviceExtra).advance(kSlotOut); screen(kDeviceTouch).advance(kSlotOut); return screen(kDevice).advance(kSlotOut);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotOut);
-        case OptionState::Graphics: return screen(kGraphics).advance(kSlotOut);
+        case OptionState::Graphics:
+        case OptionState::Touch: return screen(kGraphics).advance(kSlotOut);
         case OptionState::Pad: return screen(kPad).advance(kSlotOut);
         case OptionState::Buttons: return screen(kButtons).advance(kSlotOut);
         case OptionState::DefaultAsk: return yes_no_.close();
@@ -379,10 +388,12 @@ private:
             set_tab(2);
             device_frame_.attach(&screen(kDevice), kDeviceFrames);
             device_frame_.set(menu_->device(), pulse);
-            open_extra_device();
+            open_extra_device(kDeviceExtra, extra_device_frame_, OptionMenu::kKeyboardDevice);
+            open_extra_device(kDeviceTouch, touch_device_frame_, OptionMenu::kTouchDevice);
             break;
         case OptionState::Keyboard: open_keys(); break;
-        case OptionState::Graphics: open_graphics(); break;
+        case OptionState::Graphics:
+        case OptionState::Touch: open_rows(); break;
         case OptionState::Pad:
             screen(kPad).play(kSlotIn, anim(kPadIn), false);
             screen(kPad).play(kSlotOut, anim(kPadOut), false);
@@ -435,9 +446,10 @@ private:
             }
             return false;
         case OptionState::View: return screen(kView).advance(kSlotIn);
-        case OptionState::Device: screen(kDeviceExtra).advance(kSlotIn); return screen(kDevice).advance(kSlotIn);
+        case OptionState::Device: screen(kDeviceExtra).advance(kSlotIn); screen(kDeviceTouch).advance(kSlotIn); return screen(kDevice).advance(kSlotIn);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotIn);
-        case OptionState::Graphics: return screen(kGraphics).advance(kSlotIn);
+        case OptionState::Graphics:
+        case OptionState::Touch: return screen(kGraphics).advance(kSlotIn);
         case OptionState::Pad: return screen(kPad).advance(kSlotIn);
         case OptionState::Buttons: return screen(kButtons).advance(kSlotIn);
         default: return false;
@@ -465,7 +477,8 @@ private:
         case OptionState::View: frame_view(); break;
         case OptionState::Device: frame_device(); break;
         case OptionState::Keyboard: frame_keys(); break;
-        case OptionState::Graphics: frame_graphics(); break;
+        case OptionState::Graphics:
+        case OptionState::Touch: frame_rows(); break;
         case OptionState::Pad: frame_pad(); break;
         case OptionState::Buttons: frame_buttons(); break;
         case OptionState::DefaultAsk:
@@ -517,9 +530,10 @@ private:
                 lines(first, frame(kDevice, kDeviceFrames, 1).y0 - first.y0, menu_->devices(), menu_->device());
             }
             return;
-        case OptionState::Graphics: {
-            constexpr float kFirst = 68, kLine = 32, kHigh = 26; // as draw_graphics() has them
-            lines({32, kFirst, 560, kFirst + kHigh}, kLine, Graphics::kRows, menu_->graphics_row());
+        case OptionState::Graphics:
+        case OptionState::Touch: {
+            constexpr float kFirst = 68, kLine = 32, kHigh = 26; // as draw_rows() has them
+            lines({32, kFirst, 560, kFirst + kHigh}, kLine, row_count(), row_here());
             return;
         }
         default: return; // their own cursors tell it
@@ -755,44 +769,56 @@ private:
         r.draw_strip(icon_, v.data(), v.size());
     }
 
+    // GRAPHICS and TOUCH SCREEN are pages of the same kind: a name in each row and one of several settings.
+    bool on_touch_page() const { return menu_->state() == OptionState::Touch; }
+    int row_count() const { return on_touch_page() ? static_cast<int>(TouchSettings::kRows) : static_cast<int>(Graphics::kRows); }
+    int row_here() const { return on_touch_page() ? menu_->touch_row() : menu_->graphics_row(); }
+    const char* row_name(int n) const
+    {
+        return on_touch_page() ? TouchSettings::name(static_cast<TouchSettings::Row>(n)) : Graphics::name(static_cast<Graphics::Row>(n));
+    }
+    std::string row_text(int n) const
+    {
+        if (on_touch_page()) return TouchSettings::text(static_cast<TouchSettings::Row>(n), touch_->value(static_cast<TouchSettings::Row>(n)));
+        return Graphics::text(static_cast<Graphics::Row>(n), graphics_->value(static_cast<Graphics::Row>(n)));
+    }
+
     // GAME CONFIG's lines without their ON and OFF, and without those that are left over.
-    void open_graphics()
+    void open_rows()
     {
         ScreenView& s = screen(kGraphics);
         s.play(kSlotIn, anim(kGameIn), false);
         s.play(kSlotOut, anim(kGameOut), false);
         for (const i32 id : {162, 163}) s.set_visible(item(kGraphics, id), false);
-        for (int r = Graphics::kRows; r < OptionMenu::kGameRows; ++r) s.set_visible(item(kGraphics, 151 + r), false);
-        screen(kTab).set_visible(item(kTab, kTabName), tab_ == nullptr); // ours has the name
+        for (int r = 0; r < OptionMenu::kGameRows; ++r) s.set_visible(item(kGraphics, 151 + r), r < row_count());
+        if (!on_touch_page()) screen(kTab).set_visible(item(kTab, kTabName), tab_ == nullptr); // ours has the name
         screen(kDefault).play(kSlotLoop, anim(kDefaultLoop), true);
     }
 
-    void frame_graphics()
+    void frame_rows()
     {
         ScreenView& s = screen(kGraphics);
         const bool active = idle();
         advance_default();
         for (int r = 0; r < OptionMenu::kGameRows; ++r) {
-            s.set_visible(item(kGraphics, 111 + r), active && r == menu_->graphics_row());
-            if (r < Graphics::kRows)
-                set_text(s, 3 * r + 2, active ? ascii_to_glyphs(Graphics::name(static_cast<Graphics::Row>(r))) : std::vector<u16>{}, false);
+            s.set_visible(item(kGraphics, 111 + r), active && r == row_here());
+            set_text(s, 3 * r + 2, active && r < row_count() ? ascii_to_glyphs(row_name(r)) : std::vector<u16>{}, false);
         }
-        own_help_ = Graphics::help(static_cast<Graphics::Row>(menu_->graphics_row()));
+        own_help_ = on_touch_page() ? TouchSettings::help(static_cast<TouchSettings::Row>(menu_->touch_row()))
+                                    : Graphics::help(static_cast<Graphics::Row>(menu_->graphics_row()));
     }
 
     // Each row's setting, and beside the chosen row's that there are others.
-    void draw_graphics(Renderer2D& r)
+    void draw_rows(Renderer2D& r)
     {
         draw_with_default(r, kGraphics);
-        if (!idle() || !fe_->text || !graphics_) return;
+        if (!idle() || !fe_->text || (on_touch_page() ? !touch_ : !graphics_)) return;
         constexpr int kLeft = 336, kRight = 560, kFirst = 73, kLine = 32, kArrow = 16; // px, of GAME CONFIG's page
         constexpr u32 kCentred = 0x12, kAtLeft = 0x11, kAtRight = 0x14;
-        for (int n = 0; n < Graphics::kRows; ++n) {
-            const auto row = static_cast<Graphics::Row>(n);
+        for (int n = 0; n < row_count(); ++n) {
             const int y = kFirst + kLine * n;
-            fe_->text->draw({kLeft, y, kRight, y + 16, 0, kCentred, 1, kHighlightPalette},
-                            ascii_to_glyphs(Graphics::text(row, graphics_->value(row))));
-            if (n != menu_->graphics_row()) continue;
+            fe_->text->draw({kLeft, y, kRight, y + 16, 0, kCentred, 1, kHighlightPalette}, ascii_to_glyphs(row_text(n)));
+            if (n != row_here()) continue;
             fe_->text->draw({kLeft, y, kLeft + kArrow, y + 16, 0, kAtLeft, 1, 0}, ascii_to_glyphs("<"));
             fe_->text->draw({kRight - kArrow, y, kRight, y + 16, 0, kAtRight, 1, 0}, ascii_to_glyphs(">"));
         }
@@ -807,37 +833,43 @@ private:
         if (active) device_frame_.set(menu_->device(), anim(FrameCursor::kPulseAnim));
         for (int i = 0; i < OptionMenu::kDevices; ++i)
             set_text(s, i, active ? str(kDeviceName + static_cast<u32>(i)) : std::vector<u16>{}, false);
-        // The drawing on the right: picture 6 + device. KEYBOARD has its own (draw_keyboard).
+        // The drawing on the right: picture 6 + device. KEYBOARD and TOUCH SCREEN have their own (draw_device).
         const bool keyboard = menu_->device() == OptionMenu::kKeyboardDevice;
-        s.set_visible(item(kDevice, 30), !keyboard);
-        if (!keyboard) s.set_property(item(kDevice, 30), kPictureProperty, static_cast<float>(6 + menu_->device()));
+        const bool touch = menu_->device() == OptionMenu::kTouchDevice;
+        s.set_visible(item(kDevice, 30), !keyboard && !touch);
+        if (!keyboard && !touch) s.set_property(item(kDevice, 30), kPictureProperty, static_cast<float>(6 + menu_->device()));
         ScreenView& extra = screen(kDeviceExtra);
         if (active) extra_device_frame_.set(keyboard ? 2 : -1, anim(FrameCursor::kPulseAnim));
         extra_device_frame_.advance();
         set_text(extra, 2, active ? ascii_to_glyphs(kKeyboardName) : std::vector<u16>{}, false);
         if (keyboard) own_help_ = kKeyboardHelp;
+        if (active) touch_device_frame_.set(touch ? 2 : -1, anim(FrameCursor::kPulseAnim));
+        touch_device_frame_.advance();
+        set_text(screen(kDeviceTouch), 2, active ? ascii_to_glyphs(kTouchName) : std::vector<u16>{}, false);
+        if (touch) own_help_ = kTouchHelp;
     }
 
     // ---- KEYBOARD (docs/dev/APP.md "Keyboard"): ours, made of the game's own pictures ----
 
-    // The device list's third line once more, drawn one line lower.
-    void open_extra_device()
+    bool with_touch() const { return menu_->devices() > OptionMenu::kTouchDevice; }
+
+    // The device list's third line once more, drawn lower.
+    void open_extra_device(Screen of, FrameCursor& cursor, int device)
     {
-        ScreenView& s = screen(kDeviceExtra);
+        ScreenView& s = screen(of);
         s.play(kSlotIn, anim(kDeviceIn), false);
         s.play(kSlotOut, anim(kDeviceOut), false);
-        for (const i32 id : {24, 25, 30}) s.set_visible(item(kDeviceExtra, id), false);
-        extra_device_frame_.attach(&s, kDeviceFrames);
+        for (const i32 id : {24, 25, 30}) s.set_visible(item(of, id), false);
+        cursor.attach(&s, kDeviceFrames);
         // restart: with no line to mark, the frames still have to be hidden
-        extra_device_frame_.restart(menu_->device() == OptionMenu::kKeyboardDevice ? 2 : -1, anim(FrameCursor::kPulseAnim));
+        cursor.restart(menu_->device() == device ? 2 : -1, anim(FrameCursor::kPulseAnim));
     }
 
     // Our drawing in the place of the game's (item 30), which is hidden but still moves and fades with the list.
-    void draw_keyboard(Renderer2D& r)
+    void draw_device(Renderer2D& r, const std::string& name, std::vector<u8> (*draw)())
     {
-        const std::string name = "keyboard picture";
         const Texture* t = r.find_texture(name);
-        if (!t) t = r.texture_from_rgba(name, kKeyboardPictureWidth, kKeyboardPictureHeight, draw_keyboard_picture());
+        if (!t) t = r.texture_from_rgba(name, kKeyboardPictureWidth, kKeyboardPictureHeight, draw());
         if (!t) return;
         const ScreenView& s = screens_[kDevice];
         const std::size_t place = item(kDevice, 30);
@@ -1025,7 +1057,8 @@ private:
     const KeyBindings* keys_ = nullptr; // the ones in use; null without KEYBOARD
     Graphics* graphics_ = nullptr; // the settings in use; null without GRAPHICS
     const Texture *icon_ = nullptr, *tab_ = nullptr; // GRAPHICS' own pictures; the renderer keeps them
-    FrameCursor extra_device_frame_, units_frame_, graphics_frame_;
+    TouchSettings* touch_ = nullptr; // the same for TOUCH SCREEN
+    FrameCursor extra_device_frame_, touch_device_frame_, units_frame_, graphics_frame_;
     char places_ = 0; // its address names the lists of offer_to_touch()
     FrameCursor icon_frame_, game_frame_, sound_frame_, view_frame_, device_frame_, pad_frame_;
     std::array<FrameCursor, 2> button_frames_;

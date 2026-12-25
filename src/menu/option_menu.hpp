@@ -8,6 +8,7 @@
 #include "game/system_config.hpp"
 #include "input/key_bindings.hpp"
 #include "input/menu_code.hpp"
+#include "input/touch.hpp"
 #include "menu/cursor.hpp"
 #include "render/graphics.hpp"
 
@@ -31,6 +32,7 @@ enum class OptionState : u8 {
     DefaultDone = 10, // "Restored all option settings to default."
     Keyboard = 11,    // ours, not the original's: the keyboard's keys (docs/dev/APP.md "Keyboard")
     Graphics = 12,    // ours too: how the game is drawn (docs/dev/APP.md "Graphics settings")
+    Touch = 13,       // ours too: the touch screen's steering (docs/dev/TOUCH.md)
 };
 
 // frontend.md §6.3: a value a navigator steps through. Options wrap around (0x2185C0, 0x2186D0); sliders stop at
@@ -44,7 +46,7 @@ public:
     enum Icon : u8 { kGameConfig, kSoundConfig, kButtonConfig, kViewConfig, kLoad, kSave, kAllDefault, kIconCount, kGraphicsIcon = kIconCount };
     static constexpr int kGameRows = 10, kSoundRows = 3, kViewRows = 2;
     static constexpr int kViewPoints = 5;
-    static constexpr int kDevices = 3, kKeyboardDevice = 3, kPadRows = 2, kButtonRows = 10;
+    static constexpr int kDevices = 3, kKeyboardDevice = 3, kTouchDevice = 4, kPadRows = 2, kButtonRows = 10;
     // BUTTON CONFIG's values: 0 △, 1 □, 2 ○, 3 ✕, 4 L1, 5 L2, 6 L3, 7 R1, 8 R2, 9 R3, 10 none (frontend.md §6.10).
     static constexpr int kButtonNone = 10;
 
@@ -53,8 +55,9 @@ public:
     // `metric`: whether metric units are shown. With it GAME CONFIG has an eleventh row, UNITS; without, it is the original's.
     // `graphics`: the port's settings of the drawing. With them there is an eighth icon, GRAPHICS.
     // `most_samples`: how many samples a pixel can have (Graphics::step).
+    // `touch`: the settings of a touch screen, where there is one. With them, and with `keys`, the device list has a fifth entry, TOUCH.
     OptionMenu(SystemConfig& config, int from_page, KeyBindings* keys = nullptr, bool* metric = nullptr, Graphics* graphics = nullptr,
-               int most_samples = 8);
+               int most_samples = 8, TouchSettings* touch = nullptr);
 
     // One frame of pad 1's menu code (0x293990), only while no state switch is under way. Plays the menu sounds.
     void input(MenuCode code);
@@ -108,7 +111,7 @@ public:
     // KEYBOARD: one row per function with its two keys side by side. Confirm waits for a key (the page hands it to bind_key).
     // Unlike the original's sections nothing has to be confirmed at the end: a key counts from the moment it is chosen.
     static constexpr int kKeyRows = kKeyFunctions, kKeyRowsShown = 10;
-    int devices() const { return kDevices + (keys_ ? 1 : 0); }
+    int devices() const { return kDevices + (keys_ ? touch_ ? 2 : 1 : 0); }
     int key_row() const { return key_row_; }
     int key_slot() const { return key_slot_; } // which of the two keys
     int key_first_row() const { return key_first_row_; } // the first row on screen
@@ -117,6 +120,8 @@ public:
 
     // GRAPHICS: a row for each of the settings. As with KEYBOARD, a change counts at once and there is nothing to confirm.
     int graphics_row() const { return graphics_row_; }
+    // TOUCH: the same.
+    int touch_row() const { return touch_row_; }
 
     // +0x248: two rows of one controller name the same button.
     bool buttons_redundant() const { return redundant_; }
@@ -172,6 +177,8 @@ private:
     Graphics* graphics_ = nullptr;
     int most_samples_ = 8;
     int graphics_row_ = 0;
+    TouchSettings* touch_ = nullptr;
+    int touch_row_ = 0;
     int key_row_ = 0, key_first_row_ = 0, key_slot_ = 0;
     bool waiting_for_key_ = false;
     int pad_row_ = 0;               // +0x214

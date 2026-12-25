@@ -2,6 +2,7 @@
 // the game's own system data: they have a small text file of their own.
 #pragma once
 
+#include "input/touch.hpp"
 #include "render/graphics.hpp"
 
 #include <string>
@@ -11,6 +12,7 @@ namespace txrd2r {
 struct Extras {
     bool metric = false; // UNITS in GAME CONFIG: km/h, km and metres for mph, miles and yards
     Graphics graphics;   // the GRAPHICS page
+    TouchSettings touch; // BUTTON CONFIG's TOUCH page
     std::string friend_address; // where VS BATTLE joined last: a room's code or an address
 
     bool operator==(const Extras&) const = default;

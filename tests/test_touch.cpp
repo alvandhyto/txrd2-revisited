@@ -82,6 +82,7 @@ TXRD2R_TEST(touch_menu_buttons_stay_beside_the_picture_on_a_phone)
 TXRD2R_TEST(touch_steers_from_where_the_thumb_lands)
 {
     TouchControls t = on_phone(TouchUse::Drive);
+    t.set_steering(TouchSettings::kSlider);
     t.finger_down(1, {0.5f, 0.6f});
     CHECK(t.next_frame().steer == 0.0f);
     t.finger_moved(1, {0.5f + TouchControls::kFullLock / 2, 0.7f});
@@ -98,6 +99,7 @@ TXRD2R_TEST(touch_pedals_and_steering_work_together)
 {
     TouchControls t = on_phone(TouchUse::Drive);
     const TouchPoint gas = place(t, Id::Accel), hand = place(t, Id::SideBrake), brake = place(t, Id::Brake);
+    t.set_steering(TouchSettings::kSlider);
     t.finger_down(1, {0.4f, 0.7f});
     t.finger_moved(1, {0.3f, 0.7f});
     t.finger_down(2, gas);
@@ -119,7 +121,7 @@ TXRD2R_TEST(touch_every_driving_control_can_be_had_alone)
     TouchControls t = on_phone(TouchUse::DriveManual);
     u64 finger = 0;
     for (const TouchControl& c : std::vector(t.controls().begin(), t.controls().end())) {
-        if (c.id == Id::Steer) continue;
+        if (c.id == Id::SteerLeft || c.id == Id::SteerRight) continue;
         t.finger_down(++finger, c.at);
         t.finger_up(finger);
         const TouchFrame f = t.next_frame();
@@ -164,6 +166,105 @@ TXRD2R_TEST(touch_pause_only_while_driving)
     CHECK(t.next_frame().functions == 0);
     t.set_use(TouchUse::Drive);
     CHECK(t.next_frame().functions == 0);
+}
+
+TXRD2R_TEST(touch_steering_buttons_share_the_left_side)
+{
+    TouchControls t = on_phone(TouchUse::Drive);
+    const TouchPoint left = place(t, Id::SteerLeft), right = place(t, Id::SteerRight);
+    t.finger_down(1, left);
+    t.finger_up(1); // a short one still steers for a frame
+    CHECK(t.next_frame().steer == -1.0f);
+    CHECK(!t.next_frame().steer);
+    t.finger_down(1, {left.x - 0.1f, 0.4f}); // beside the button
+    CHECK(t.next_frame().steer == -1.0f && t.pressed(Id::SteerLeft));
+    t.finger_moved(1, right); // the thumb slides over
+    CHECK(t.next_frame().steer == 1.0f && t.pressed(Id::SteerRight) && !t.pressed(Id::SteerLeft));
+    t.finger_down(2, left);
+    CHECK(t.next_frame().steer == 0.0f);
+    t.finger_down(3, place(t, Id::Accel));
+    CHECK(t.next_frame().functions == key_function_bit(KeyFunction::Accel));
+}
+
+TXRD2R_TEST(touch_gyro_steers_without_a_finger_and_has_buttons_without_a_sensor)
+{
+    TouchControls t = on_phone(TouchUse::Drive);
+    const auto buttons = [&] { return std::ranges::any_of(t.controls(), [](const TouchControl& c) { return c.id == Id::SteerLeft; }); };
+    t.finger_down(1, place(t, Id::Accel));
+    t.set_steering(TouchSettings::kGyro, 0.4f);
+    CHECK(!buttons());
+    TouchFrame f = t.next_frame();
+    CHECK(f.steer == 0.4f && f.functions == key_function_bit(KeyFunction::Accel)); // the pedal stays down
+    t.finger_down(2, {0.3f, 0.7f});
+    CHECK(t.next_frame().steer == 0.4f);
+    t.set_steering(TouchSettings::kGyro);
+    CHECK(buttons() && !t.next_frame().steer);
+    t.set_steering(TouchSettings::kGyro, 0.4f);
+    t.set_use(TouchUse::Menu);
+    CHECK(!t.next_frame().steer);
+}
+
+TXRD2R_TEST(touch_pause_has_a_button_for_the_way_of_steering)
+{
+    TouchControls t = on_phone(TouchUse::Pause);
+    t.finger_down(1, place(t, Id::Steering));
+    CHECK(t.next_frame().next_steering);
+    CHECK(!t.next_frame().next_steering); // once for a finger
+    t.finger_up(1);
+    TouchFrame f = t.next_frame();
+    CHECK(!f.next_steering && !f.tap && f.buttons == 0);
+    t.finger_down(1, place(t, Id::Steering));
+    t.finger_up(1);
+    CHECK(t.next_frame().next_steering);
+    t.finger_down(1, {kPhoneWidth / 2, 0.5f}); // the picture still takes taps
+    t.finger_up(1);
+    CHECK(t.next_frame().tap.has_value());
+}
+
+TXRD2R_TEST(tilt_follows_the_phone_like_a_wheel)
+{
+    constexpr float kG = 9.81f, kDegree = 3.14159265f / 180;
+    // The phone's right side is up; turned to the right by `turn`, and leaning back by `lean`, its top end sinks.
+    const auto held = [&](float turn, float lean) {
+        const float t = turn * kDegree, l = lean * kDegree;
+        return TiltSteering::Axes{kG * std::cos(t) * std::cos(l), kG * std::sin(t), kG * std::cos(t) * std::sin(l)};
+    };
+    TiltSteering level;
+    CHECK(!level.steer(false, 30));
+    level.step(held(0, 40), std::nullopt, 1.0f / 60);
+    CHECK(level.steer(false, 30) == 0.0f);
+    for (const float lean : {0.0f, 40.0f, 80.0f}) {
+        TiltSteering t;
+        t.step(held(20, lean), std::nullopt, 1.0f / 60);
+        CHECK(*t.steer(false, 30) > 0.6f && *t.steer(false, 30) < 0.7f);
+        CHECK(near(*t.steer(true, 30), -*t.steer(false, 30))); // the other way up
+        t = {};
+        t.step(held(-50, lean), std::nullopt, 1.0f / 60);
+        CHECK(*t.steer(false, 30) == -1.0f);
+    }
+    // The gyroscope alone carries a turn: 90 degrees a second for a sixth of a second, while gravity still says level.
+    TiltSteering quick;
+    quick.step(held(0, 0), TiltSteering::Axes{}, 1.0f / 60);
+    for (int i = 0; i < 10; ++i) quick.step(held(0, 0), TiltSteering::Axes{0, 0, -90 * kDegree}, 1.0f / 60);
+    CHECK(*quick.steer(false, 30) > 0.3f);
+    // And both together end where the phone is.
+    TiltSteering both;
+    both.step(held(0, 30), TiltSteering::Axes{}, 1.0f / 60);
+    for (int i = 0; i < 180; ++i) both.step(held(20, 30), TiltSteering::Axes{}, 1.0f / 60);
+    CHECK(std::fabs(*both.steer(false, 30) - 18.5f / 28.5f) < 0.02f);
+}
+
+TXRD2R_TEST(touch_settings_are_kept_as_text)
+{
+    TouchSettings t;
+    CHECK(t.steering == TouchSettings::kTouch);
+    t.step(TouchSettings::kSteering, -1);
+    t.step(TouchSettings::kGyroTurn, 1);
+    CHECK(t.steering == TouchSettings::kGyro && t.gyro_turn == 2);
+    TouchSettings back;
+    CHECK(back.read("steering", "GYRO") && back.read("gyro", "SHORT") && !back.read("wide", "1"));
+    CHECK(back == t && t.to_text() == "steering = GYRO\ngyro = SHORT\n");
+    CHECK(back.read("steering", "NONSENSE") && back == t);
 }
 
 TXRD2R_TEST(touch_stick_covers_its_whole_travel)
@@ -241,6 +342,6 @@ TXRD2R_TEST(touch_pictures_have_a_plate_and_a_mark)
         const auto plain = draw_touch_control(static_cast<Id>(id), 60, 60, false), lit = draw_touch_control(static_cast<Id>(id), 60, 60, true, kPadUp);
         CHECK(plain.size() == 60 * 60 * 4 && plain[3] == 0); // the corner is clear
         CHECK(std::ranges::any_of(plain, [](u8 v) { return v > 200; }));
-        if (static_cast<Id>(id) != Id::Steer) CHECK(plain != lit);
+        if (static_cast<Id>(id) != Id::Steer && static_cast<Id>(id) != Id::Steering) CHECK(plain != lit);
     }
 }

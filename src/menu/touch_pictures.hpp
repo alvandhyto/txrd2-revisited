@@ -7,7 +7,10 @@
 
 namespace txrd2r {
 
-// One control as RGBA8, `width` x `height` pixels. `lit`: while a finger is on it. For the d-pad, `ways` are the directions that are.
+// Free around a control for its shadow, in its own half height.
+inline constexpr float kTouchMargin = 0.18f;
+// One control as RGBA8, `width` x `height` pixels with the margin. `lit`: while a finger is on it. `ways`: for the d-pad the directions
+// that are pressed, for Steering the way of steering in use.
 std::vector<u8> draw_touch_control(TouchControl::Id id, int width, int height, bool lit, u16 ways = 0);
 // The knob on the steering's track.
 std::vector<u8> draw_steering_knob(int width, int height, bool lit);

@@ -13,5 +13,7 @@ inline constexpr int kKeyboardPictureWidth = 256, kKeyboardPictureHeight = 224;
 
 // RGBA8.
 std::vector<u8> draw_keyboard_picture();
+// The same for TOUCH SCREEN: a phone with the steering's two buttons and a pedal (docs/dev/TOUCH.md).
+std::vector<u8> draw_phone_picture();
 
 } // namespace txrd2r

@@ -69,8 +69,9 @@ CursorMove step_clamped(int value, int count, int step)
     return {to, kind_of(value, to, step)};
 }
 
-OptionMenu::OptionMenu(SystemConfig& config, int from_page, KeyBindings* keys, bool* metric, Graphics* graphics, int most_samples)
-    : config_(config), from_page_(from_page), keys_(keys), metric_(metric), graphics_(graphics), most_samples_(most_samples)
+OptionMenu::OptionMenu(SystemConfig& config, int from_page, KeyBindings* keys, bool* metric, Graphics* graphics, int most_samples,
+                       TouchSettings* touch)
+    : config_(config), from_page_(from_page), keys_(keys), metric_(metric), graphics_(graphics), most_samples_(most_samples), touch_(touch)
 {
     // 0x296F10: the icon cursor starts at 0 (coming back from page 1 the page restores it, restore_icon), every
     // working value comes from the settings, and the page is being entered (+0x258 = 1).
@@ -199,6 +200,14 @@ OptionMenu::Move OptionMenu::navigate(MenuCode code)
             return {true, MoveKind::Moved};
         }
         break;
+    case OptionState::Touch:
+        if (is_step(code, MenuCode::Up, MenuCode::Down, &step))
+            return apply(touch_row_, step_wrapping(touch_row_, TouchSettings::kRows, step));
+        if (touch_ && is_step(code, MenuCode::Left, MenuCode::Right, &step)) {
+            touch_->step(static_cast<TouchSettings::Row>(touch_row_), step);
+            return {true, MoveKind::Moved};
+        }
+        break;
     case OptionState::DefaultAsk:
         // A vertical option (method table 0x3E37D0): up and down change YES / NO, wrapping.
         if (is_step(code, MenuCode::Up, MenuCode::Down, &step))
@@ -230,7 +239,7 @@ void OptionMenu::input(MenuCode code)
         // R1 DEFAULT, pad 1, in the states that show it (0x292800).
         if (state_ == OptionState::Game || state_ == OptionState::Sound || state_ == OptionState::Pad ||
             state_ == OptionState::Buttons || state_ == OptionState::View || state_ == OptionState::Keyboard ||
-            state_ == OptionState::Graphics) {
+            state_ == OptionState::Graphics || state_ == OptionState::Touch) {
             // Pad 2's R1 (state 6 only) isn't read: ours has one menu pad. [PLACEHOLDER]
             restore_section();
             play_menu_sound(kMenuSoundConfirm);
@@ -300,6 +309,9 @@ void OptionMenu::restore_section()
         break;
     case OptionState::Graphics:
         if (graphics_) *graphics_ = Graphics{};
+        break;
+    case OptionState::Touch:
+        if (touch_) *touch_ = TouchSettings{};
         break;
     default:
         not_implemented("R1 DEFAULT of this state");
@@ -389,11 +401,16 @@ void OptionMenu::confirm()
     case OptionState::Sound:
     case OptionState::View:
     case OptionState::Graphics: // whose changes are kept already
+    case OptionState::Touch:
         forward = false; // back to the icon row, keeping the changes
         break;
     case OptionState::Device:
         if (device_ == kKeyboardDevice) {
             target = OptionState::Keyboard;
+            break;
+        }
+        if (device_ == kTouchDevice) {
+            target = OptionState::Touch;
             break;
         }
         if (device_ != 0) {
@@ -474,6 +491,7 @@ void OptionMenu::complete_switch()
             config_.reset_to_defaults();
             if (metric_) *metric_ = false;
             if (graphics_) *graphics_ = Graphics{};
+            if (touch_) *touch_ = TouchSettings{};
             break;
         case OptionState::Buttons: commit_buttons(); break;
         default: break;
@@ -494,6 +512,7 @@ void OptionMenu::complete_switch()
     }
     if (requested_ == OptionState::Keyboard) key_row_ = key_first_row_ = key_slot_ = 0;
     if (requested_ == OptionState::Graphics) graphics_row_ = 0;
+    if (requested_ == OptionState::Touch) touch_row_ = 0;
     state_ = requested_;
 }
 

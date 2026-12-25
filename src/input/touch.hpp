@@ -6,9 +6,11 @@
 
 #include "base/bytes.hpp"
 
+#include <array>
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace txrd2r {
@@ -20,15 +22,38 @@ struct TouchPoint {
 // What the screen is needed for now; a mode says which (Mode::touch_use).
 enum class TouchUse : u8 {
     Menu,        // a d-pad and buttons beside the picture; the picture takes taps and swipes
+    Pause,       // the same, with a button for the way of steering
     Drive,       // steering at the left, pedals at the right
     DriveManual, // the same with the two buttons of a manual gearbox
     Skip,        // movies: a tap anywhere is START and CROSS
 };
 
+// BUTTON CONFIG's TOUCH page.
+struct TouchSettings {
+    enum Row { kSteering, kGyroTurn, kRows };
+    enum Steering { kTouch, kSlider, kGyro }; // buttons, a slider under the thumb, or turning the phone
+
+    int steering = kTouch;
+    int gyro_turn = 1; // how far the phone is turned for full lock: 0 far to 2 little
+
+    bool operator==(const TouchSettings&) const = default;
+
+    int value(Row row) const { return row == kSteering ? steering : gyro_turn; }
+    void step(Row row, int by); // round at the ends
+    static const char* name(Row row);
+    static const char* help(Row row);
+    static const char* text(Row row, int value);
+    float gyro_degrees() const; // to full lock
+
+    // As lines of the port's settings file, and back: true if the line was one of these.
+    std::string to_text() const;
+    bool read(const std::string& name, const std::string& value);
+};
+
 struct TouchControl {
     enum class Id : u8 {
-        DPad, Ok, Back, L1, L2, R1, R2, Start,                                                           // menus
-        Steer, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
+        DPad, Ok, Back, L1, L2, R1, R2, Start, Steering,                                                 // menus
+        Steer, SteerLeft, SteerRight, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
     };
     Id id = Id::Ok;
     TouchPoint at;             // the middle
@@ -44,6 +69,7 @@ struct TouchFrame {
     u32 functions = 0;
     std::optional<float> steer; // -1 (left) to 1, while a finger steers
     std::optional<TouchPoint> tap; // on the picture, beside every button
+    bool next_steering = false;    // the button for the way of steering
 };
 
 class TouchControls {
@@ -53,6 +79,10 @@ public:
     void set_window(float width); // in heights
     void set_use(TouchUse use);   // fingers that are down count again only once they have been lifted
     TouchUse use() const { return use_; }
+    bool in_menu() const { return use_ == TouchUse::Menu || use_ == TouchUse::Pause; }
+    // `gyro`: how far the turned phone steers (TiltSteering), without a value when it can't tell; then there are buttons.
+    void set_steering(TouchSettings::Steering choice, std::optional<float> gyro = std::nullopt);
+    TouchSettings::Steering steering_choice() const { return choice_; }
 
     void finger_down(u64 finger, TouchPoint p);
     void finger_moved(u64 finger, TouchPoint p);
@@ -71,7 +101,7 @@ public:
 
 private:
     struct Finger {
-        enum class On : u8 { Nothing, Buttons, DPad, Steer, Picture } on = On::Nothing;
+        enum class On : u8 { Nothing, Buttons, DPad, Steer, Sides, Picture } on = On::Nothing;
         TouchPoint start, now;
         bool swiped = false;
     };
@@ -81,6 +111,8 @@ private:
     void press(Finger& f);
     static u16 direction(TouchPoint from, TouchPoint p);
     const TouchControl* find(TouchControl::Id id) const;
+    int side(TouchPoint p) const; // which steering button a thumb there presses: -1 or 1
+    int sides() const;            // by all fingers
 
     float width_ = 16.0f / 9;
     TouchUse use_ = TouchUse::Skip;
@@ -94,7 +126,26 @@ private:
     bool skip_ = false;
     TouchPoint steer_middle_;
     std::optional<float> steer_;
+    TouchSettings::Steering choice_ = TouchSettings::kTouch;
+    std::optional<float> gyro_;
+    bool steering_held_ = false;
+    int struck_side_ = 0; // a steering button touched since the last frame, however short
     int pause_frames_ = 0;
+};
+
+// Steering by turning the phone like a wheel, from its two sensors in the units and axes of SDL's (m/s2 and rad/s; x to the right
+// and y to the top of the phone held upright). Level is straight ahead, however far the phone leans back.
+class TiltSteering {
+public:
+    using Axes = std::array<float, 3>;
+    // The gyroscope follows the hands at once, and gravity keeps it from drifting away; without a gyroscope gravity does both.
+    void step(const Axes& pull, const std::optional<Axes>& turning, float seconds);
+    void reset() { up_.reset(); }
+    // -1 to 1. `flipped`: the phone's left side is up instead of its right one.
+    std::optional<float> steer(bool flipped, float full_lock_degrees) const;
+
+private:
+    std::optional<Axes> up_; // which way is up, length 1
 };
 
 // The left stick's place (PadState::lx) that steers this far: the original's stick does nothing for its first part and

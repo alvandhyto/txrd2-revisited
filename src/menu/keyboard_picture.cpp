@@ -164,13 +164,9 @@ Sheet blurred(const Sheet& from)
     return pass(pass(from, 1, 0), 0, 1);
 }
 
-} // namespace
-
-std::vector<u8> draw_keyboard_picture()
+// The lines in their colours, over their shadow.
+std::vector<u8> coloured(Sheet& drawn)
 {
-    Sheet drawn(static_cast<std::size_t>(kWidth) * kHeight);
-    draw_case(drawn);
-    draw_keys(drawn);
     Sheet soft = blurred(drawn);
 
     std::vector<u8> rgba(drawn.size() * 4);
@@ -187,6 +183,36 @@ std::vector<u8> draw_keyboard_picture()
             to[3] = byte(alpha * 255);
         }
     return rgba;
+}
+
+} // namespace
+
+std::vector<u8> draw_keyboard_picture()
+{
+    Sheet drawn(static_cast<std::size_t>(kWidth) * kHeight);
+    draw_case(drawn);
+    draw_keys(drawn);
+    return coloured(drawn);
+}
+
+std::vector<u8> draw_phone_picture()
+{
+    Sheet s(static_cast<std::size_t>(kWidth) * kHeight);
+    box(s, kOutline, 14, 58, 238, 166, 15);  // the phone on its side
+    box(s, kDetail, 20, 64, 232, 160, 10);   // its screen
+    box(s, kDetail, 25, 100, 30, 124, 2.5F); // the cutout
+    for (const float x : {64.0F, 98.0F}) { // the steering's buttons, with an arrow to their own side
+        box(s, kOutline, x - 14, 120, x + 14, 148, 1.5F);
+        const float to = x < 80 ? -1 : 1;
+        lines(s, kOutline, {{{x + 6 * to, 134}, {x - 4 * to, 127}}, {{x - 4 * to, 127}, {x - 4 * to, 141}}, {{x - 4 * to, 141}, {x + 6 * to, 134}}});
+    }
+    box(s, kOutline, 184, 114, 218, 148, 1.5F); // the accelerator
+    box(s, kDetail, 195, 120, 207, 142, 2);
+    for (const float y : {126.0F, 131.0F, 136.0F}) lines(s, kDetail, {{{198, y}, {204, y}}});
+    box(s, kDetail, 158, 128, 178, 148, 1.5F); // the brake
+    for (const float x : {176.0F, 204.0F}) box(s, kDetail, x - 8, 70, x + 8, 82, 1.5F);
+    lines(s, kDetail, {{{128, 78}, {112, 154}}, {{136, 78}, {150, 154}}, {{132, 84}, {132, 96}}, {{132, 106}, {132, 120}}}); // a road
+    return coloured(s);
 }
 
 } // namespace txrd2r

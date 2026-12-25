@@ -326,3 +326,31 @@ TXRD2R_TEST(option_keyboard)
     press(m, MenuCode::Back);
     CHECK(m.state() == OptionState::Device && keys == KeyBindings::defaults());
 }
+
+// TOUCH SCREEN in BUTTON CONFIG (docs/dev/TOUCH.md), on a touch screen only.
+TXRD2R_TEST(option_touch_screen)
+{
+    SystemConfig c;
+    KeyBindings keys = KeyBindings::defaults();
+    TouchSettings touch;
+    OptionMenu m(c, 15, &keys, nullptr, nullptr, 8, &touch);
+    CHECK(m.devices() == 5);
+    m.restore_icon(OptionMenu::kButtonConfig);
+    press(m, MenuCode::Confirm);
+    press(m, MenuCode::Up);
+    CHECK(m.device() == OptionMenu::kTouchDevice);
+    press(m, MenuCode::Confirm);
+    REQUIRE(m.state() == OptionState::Touch);
+    press(m, MenuCode::Right);
+    CHECK(touch.steering == TouchSettings::kSlider);
+    press(m, MenuCode::Down);
+    press(m, MenuCode::Right);
+    CHECK(m.touch_row() == TouchSettings::kGyroTurn && touch.gyro_turn == 2);
+    press(m, MenuCode::Back); // what was changed stays
+    CHECK(m.state() == OptionState::Device && touch.steering == TouchSettings::kSlider);
+    press(m, MenuCode::Confirm);
+    press(m, MenuCode::R1);
+    CHECK(touch == TouchSettings{});
+    press(m, MenuCode::Confirm);
+    CHECK(m.state() == OptionState::Device);
+}

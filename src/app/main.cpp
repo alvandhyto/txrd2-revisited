@@ -19,6 +19,7 @@
 //     --touch               the touch controls (docs/dev/TOUCH.md), worked with the mouse where there is no touch screen
 //     --tap <F>[-<G>]:<x>,<y>[><x2>,<y2>]  with --touch, a finger on the window from frame F to G, moving to the second place; both in
 //                           shares of the window, 0 to 1; repeatable
+//     --tilt <degrees>      with --touch, for GYRO: the phone turned this far to the right
 //     --mute                no sound (headless runs are muted unless --sound is given)
 
 #include "audio/audio_out.hpp"
@@ -87,6 +88,7 @@ struct Options {
     std::vector<std::pair<std::string, std::string>> graphics; // --graphics, instead of the file's
     bool touch = kPhone; // --touch
     std::vector<ScriptedFinger> taps; // --tap
+    std::optional<float> tilt; // --tilt
     bool mute = false;  // --mute; headless runs are muted unless --sound
     bool sound = false; // --controllers: pretend this many are connected (0 = what is plugged in)
     ModeId start = ModeId::Initialize; // --mode: start somewhere else, for scripted checks of one screen
@@ -165,6 +167,9 @@ bool parse_args(int argc, char** argv, Options* o)
             if (read == 2) t.x2 = t.x, t.y2 = t.y;
             o->touch = true;
             o->taps.push_back(t);
+        } else if (a == "--tilt") {
+            o->touch = true;
+            o->tilt = std::strtof(value().c_str(), nullptr);
         } else if (a == "--mute") {
             o->mute = true;
         } else if (a == "--sound") {
@@ -264,6 +269,62 @@ std::optional<Disc> phone_disc_of_player(SDL_Window* window, std::string* iso)
     }
 }
 #endif
+
+// The phone's sensors, which run only while they steer.
+class PhoneTilt {
+public:
+    PhoneTilt() = default;
+    PhoneTilt(const PhoneTilt&) = delete;
+    PhoneTilt& operator=(const PhoneTilt&) = delete;
+    ~PhoneTilt() { close(); }
+
+    // Once a tick; nothing without sensors.
+    std::optional<float> tick(bool wanted, SDL_Window* window, float full_lock_degrees)
+    {
+        if (!wanted) {
+            close();
+            return std::nullopt;
+        }
+        if (!open_) open();
+        TiltSteering::Axes pull{}, turning{};
+        if (!pull_ || !SDL_GetSensorData(pull_, pull.data(), static_cast<int>(pull.size()))) return std::nullopt;
+        const bool turns = turning_ && SDL_GetSensorData(turning_, turning.data(), static_cast<int>(turning.size()));
+        tilt_.step(pull, turns ? std::optional(turning) : std::nullopt, 1.0f / 60);
+        const bool flipped = SDL_GetCurrentDisplayOrientation(SDL_GetDisplayForWindow(window)) == SDL_ORIENTATION_LANDSCAPE_FLIPPED;
+        return tilt_.steer(flipped, full_lock_degrees).value_or(0.0f);
+    }
+
+private:
+    void open()
+    {
+        open_ = true;
+        if (!SDL_InitSubSystem(SDL_INIT_SENSOR)) return;
+        ready_ = true;
+        int count = 0;
+        SDL_SensorID* const all = SDL_GetSensors(&count);
+        for (int i = 0; all && i < count; ++i) {
+            const SDL_SensorType type = SDL_GetSensorTypeForID(all[i]);
+            if (type == SDL_SENSOR_ACCEL && !pull_) pull_ = SDL_OpenSensor(all[i]);
+            if (type == SDL_SENSOR_GYRO && !turning_) turning_ = SDL_OpenSensor(all[i]);
+        }
+        SDL_free(all);
+        if (!pull_) TXRD2R_LOG_INFO("no motion sensor: GYRO steers with the buttons");
+    }
+    void close()
+    {
+        if (!open_) return;
+        if (pull_) SDL_CloseSensor(pull_);
+        if (turning_) SDL_CloseSensor(turning_);
+        if (ready_) SDL_QuitSubSystem(SDL_INIT_SENSOR);
+        pull_ = turning_ = nullptr;
+        open_ = ready_ = false;
+        tilt_.reset();
+    }
+
+    SDL_Sensor *pull_ = nullptr, *turning_ = nullptr;
+    bool open_ = false, ready_ = false;
+    TiltSteering tilt_;
+};
 
 // While the app is out of sight a phone lets nothing be drawn, and stops it soon after. The system tells of it in the middle of
 // SDL's event handling, so this only takes a note.
@@ -454,6 +515,7 @@ int main(int argc, char** argv)
         // The touch controls. They go when a pad or a keyboard is used, and come back with the next touch, which does nothing else.
         TouchControls touch;
         TapTargets taps;
+        PhoneTilt tilt;
         bool touch_shown = opt.touch;
         if (opt.touch) set_tap_targets(&taps);
         const auto window_width = [&] { // in heights
@@ -524,8 +586,17 @@ int main(int argc, char** argv)
                     }
                     touch.set_window(window_width());
                     touch.set_use(manager.touch_use());
+                    const auto steering = static_cast<TouchSettings::Steering>(extras.touch.steering);
+                    const bool turning = steering == TouchSettings::kGyro && touch_shown && !touch.in_menu() && touch.use() != TouchUse::Skip;
+                    const auto turned = opt.tilt && turning ? std::clamp(*opt.tilt / extras.touch.gyro_degrees(), -1.0f, 1.0f)
+                                                             : tilt.tick(turning, window, extras.touch.gyro_degrees());
+                    touch.set_steering(steering, turned);
                     TouchFrame frame = touch.next_frame();
-                    if (frame.buttons != 0 || touch.use() != TouchUse::Menu) taps.forget();
+                    if (frame.buttons != 0 || !touch.in_menu()) taps.forget();
+                    if (frame.next_steering) {
+                        extras.touch.step(TouchSettings::kSteering, 1);
+                        if (opt.extras && !extras.save(opt.extras_file)) TXRD2R_LOG_ERROR("can't write %s", opt.extras_file.c_str());
+                    }
                     if (frame.tap) {
                         const auto at = renderer.to_screen(frame.tap->x, frame.tap->y);
                         taps.tap(at[0], at[1]);

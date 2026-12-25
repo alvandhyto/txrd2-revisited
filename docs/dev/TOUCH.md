@@ -12,6 +12,7 @@ Everything is measured in heights of the window from its top left corner. A mode
 | Use | Left | Right |
 |---|---|---|
 | `Menu` | d-pad, L1, L2 | CROSS (OK), TRIANGLE (back), START, R1, R2 |
+| `Pause` | the same, and the way of steering | the same |
 | `Drive` | steering; lights, passing light | accelerator, brake, hand brake (P); pause, view, look back |
 | `DriveManual` | the same | and the two buttons of a manual gearbox |
 | `Skip` (movies) | a tap anywhere is START and CROSS | |
@@ -21,8 +22,21 @@ Everything is measured in heights of the window from its top left corner. A mode
 - They go when a pad or a keyboard is used; the next touch brings them back and does nothing else.
 - A finger that is down when the screen's use changes counts again only once it was lifted.
 
+The pictures (`touch_pictures.cpp`) are ours, in the style of the game's: squares with dark shapes and a little gold like the
+menus' icons for driving; round grey buttons that turn gold inside, and the help bar's colours for CROSS and TRIANGLE, for the menus.
+
+## Steering
+Chosen in GAME OPTION, BUTTON CONFIG, TOUCH SCREEN, or with the button at the left of the pause menu; kept in `extras.txt`
+(`TouchSettings`: `steering = TOUCH|SLIDER|GYRO`, `gyro = FAR|NORMAL|SHORT`).
+- **TOUCH** (to begin with): two buttons. The whole left half below the small buttons counts, split between the two, and a thumb can
+  slide from one to the other. Full lock each way; how fast the wheels follow is the original's, as with the d-pad.
+- **GYRO**: the phone is turned like a wheel. `TiltSteering` takes which way is up from SDL's accelerometer and gyroscope; level is
+  straight ahead however far the phone leans back, 1.5 degrees around it do nothing, and GYRO TURN sets where full lock is: 45, 30
+  or 20 degrees. The sensors run only while driving. Without a sensor there are TOUCH's buttons.
+- **SLIDER**: as below.
+
 ## Driving
-- Steering begins where the thumb lands, anywhere in the left half below the small buttons. 0.16 heights from there is full lock;
+- SLIDER's steering begins where the thumb lands, anywhere in the left half below the small buttons. 0.16 heights from there is full lock;
   beyond it the middle comes along, so the way back begins at once. The value goes to the game as the left stick
   (`stick_for_steering` leaves out the stick's dead part), so all that follows is the original's (specs/driving_controls.md).
 - The pedals and buttons are functions as keys give them (`PadState::key_functions`): BUTTON CONFIG doesn't move them, and a second
@@ -40,7 +54,9 @@ Everything is measured in heights of the window from its top left corner. A mode
 ## Scripts
 `--tap F[-G]:x,y[>x2,y2]`: a finger from frame F to G, moving to the second place, in shares of the window (0 to 1).
 
+`--tilt <degrees>`: the phone turned that far to the right, for GYRO.
+
 ## Known gaps
 - NEW CAR DEALER, NUMBER PLATE and the KEYBOARD page have no `FrameCursor`: d-pad, buttons and swipes only.
-- No tilt steering, no choice of layout or size, no vibration.
+- No choice of layout or size, no vibration. GYRO has only had made-up readings so far.
 - Only seen with scripted fingers and with the software and Vulkan renderers, never on a phone yet.

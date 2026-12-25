@@ -4,9 +4,11 @@
 #include "menu/line_letters.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <numbers>
+#include <optional>
 #include <string_view>
 
 namespace txrd2r {
@@ -18,23 +20,34 @@ using Id = TouchControl::Id;
 struct Ink {
     float r, g, b, a;
 };
-constexpr Ink kPlate{20, 20, 24, 0.42f}, kPlateLit{180, 137, 12, 0.62f}, kRim{225, 225, 225, 0.75f}, kMark{240, 240, 240, 0.92f};
+// The colours of the menus' square icons, their round buttons and the help bar's signs (option_pictures.cpp).
+constexpr Ink kDark{35, 31, 32, 1}, kPlate{192, 192, 192, 1}, kGold{180, 137, 12, 1}, kPaleGold{186, 152, 66, 1}, kEdge{12, 12, 12, 1};
+constexpr Ink kCrossBlue{38, 78, 158, 1}, kTriangleGreen{40, 116, 52, 1};
 
-// Every picture is drawn in a space where a round control has the radius 1, and a longer one is `long_` wide to each side and 1 high.
-float to_plate(PicturePoint p, float side) // distance to the edge, negative inside: a pill with round ends, or a circle
-{
-    return std::hypot(std::max(std::fabs(p.x) - (side - 1), 0.0f), p.y) - 1;
-}
+// Every picture is drawn in a space where a control is 1 high to each side of its middle. `kTouchMargin` more is for the shadow.
+constexpr float kShadowRight = 0.05f, kShadowDown = 0.08f, kShadowStrength = 0.45f;
 
-void arc(std::vector<PictureLine>& to, PicturePoint at, float rx, float ry, float from, float end)
+// How far a point is outside a box with round corners, negative inside.
+float to_box(PicturePoint p, float x0, float y0, float x1, float y1, float radius = 0)
 {
-    constexpr int kParts = 16;
-    const auto point = [&](int i) {
-        const float a = (from + (end - from) * static_cast<float>(i) / kParts) * std::numbers::pi_v<float> / 180;
-        return PicturePoint{at.x + rx * std::cos(a), at.y + ry * std::sin(a)};
-    };
-    for (int i = 0; i < kParts; ++i) to.push_back({point(i), point(i + 1)});
+    const float x = std::max(x0 - p.x, p.x - x1) + radius, y = std::max(y0 - p.y, p.y - y1) + radius;
+    return std::hypot(std::max(x, 0.0f), std::max(y, 0.0f)) + std::min(std::max(x, y), 0.0f) - radius;
 }
+bool in_box(PicturePoint p, float x0, float y0, float x1, float y1, float radius = 0) { return to_box(p, x0, y0, x1, y1, radius) <= 0; }
+bool in_ring(PicturePoint p, float x, float y, float from, float to)
+{
+    const float far = std::hypot(p.x - x, p.y - y);
+    return far >= from && far <= to;
+}
+bool in_shape(PicturePoint p, std::initializer_list<PicturePoint> corners)
+{
+    bool in = false;
+    const PicturePoint* b = corners.end() - 1;
+    for (const PicturePoint* a = corners.begin(); a < corners.end(); b = a++)
+        if ((a->y > p.y) != (b->y > p.y) && p.x < (b->x - a->x) * (p.y - a->y) / (b->y - a->y) + a->x) in = !in;
+    return in;
+}
+bool on_line(PicturePoint p, PicturePoint a, PicturePoint b, float pen) { return distance_to(PictureLine{a, b}, p) <= pen / 2; }
 
 std::vector<PictureLine> word(std::string_view text, float high)
 {
@@ -42,58 +55,104 @@ std::vector<PictureLine> word(std::string_view text, float high)
     return text_lines(text, {-wide / 2, -high / 2}, unit, unit);
 }
 
-std::vector<PictureLine> joined(std::initializer_list<PicturePoint> points)
-{
-    std::vector<PictureLine> lines;
-    for (const PicturePoint* p = points.begin(); p + 1 < points.end(); ++p) lines.push_back({p[0], p[1]});
-    return lines;
-}
 
-std::vector<PictureLine> mark_of(Id id)
+// The drawing on a square of the driving controls: dark shapes with a little gold, as on the menus' icons.
+std::optional<Ink> drawing_at(Id id, PicturePoint p)
 {
-    std::vector<PictureLine> m;
     switch (id) {
-    case Id::Ok: return {{{-0.36f, -0.36f}, {0.36f, 0.36f}}, {{0.36f, -0.36f}, {-0.36f, 0.36f}}};
-    case Id::Back: return joined({{0, -0.46f}, {0.45f, 0.32f}, {-0.45f, 0.32f}, {0, -0.46f}});
-    case Id::L1: return word("L1", 0.9f);
-    case Id::L2: return word("L2", 0.9f);
-    case Id::R1: return word("R1", 0.9f);
-    case Id::R2: return word("R2", 0.9f);
-    case Id::Start: return word("START", 0.6f);
-    case Id::Pause: return {{{-0.24f, -0.42f}, {-0.24f, 0.42f}}, {{0.24f, -0.42f}, {0.24f, 0.42f}}};
-    case Id::Accel: // a pedal: wide at the top, with ribs
-    case Id::Brake: {
-        const float wide = id == Id::Accel ? 0.24f : 0.42f, high = id == Id::Accel ? 0.52f : 0.32f;
-        m = joined({{-wide, -high}, {wide, -high}, {wide, high}, {-wide, high}, {-wide, -high}});
-        for (const float y : {-high / 3, high / 3}) m.push_back({{-wide * 0.5f, y}, {wide * 0.5f, y}});
-        return m;
+    case Id::Accel: // the pedal on its arm
+        if (in_box(p, -0.36f, -0.5f, 0.36f, 0.76f, 0.1f)) {
+            for (const float y : {-0.3f, -0.04f, 0.22f, 0.48f})
+                if (in_box(p, -0.23f, y, 0.23f, y + 0.12f, 0.04f)) return kGold;
+            return kDark;
+        }
+        if (in_shape(p, {{-0.04f, -0.92f}, {0.16f, -0.92f}, {0.1f, -0.48f}, {-0.1f, -0.48f}})) return kDark;
+        return std::nullopt;
+    case Id::Brake: { // a disc and its calliper
+        const float turn = std::atan2(p.y, p.x);
+        if (in_ring(p, 0, 0, 0.36f, 0.86f) && turn > -1.0f && turn < 0.45f) return in_ring(p, 0, 0, 0.42f, 0.8f) ? kGold : kDark;
+        if (in_ring(p, 0, 0, 0.31f, 0.74f)) {
+            for (int i = 0; i < 12; ++i) {
+                const float a = (static_cast<float>(i) + 0.25f) * std::numbers::pi_v<float> / 6, far = i % 2 ? 0.62f : 0.46f;
+                if (in_ring(p, far * std::cos(a), far * std::sin(a), 0, 0.05f)) return kPlate;
+            }
+            return kDark;
+        }
+        if (in_ring(p, 0, 0, 0, 0.25f)) return in_ring(p, 0, 0, 0.1f, 1) ? kDark : kPlate;
+        return std::nullopt;
     }
-    case Id::SideBrake: // the warning lamp's sign: a P in a ring
-        arc(m, {0, 0}, 0.55f, 0.55f, 0, 360);
-        for (const PictureLine& l : word("P", 0.55f)) m.push_back(l);
-        return m;
-    case Id::ShiftUp: return joined({{-0.42f, 0.2f}, {0, -0.25f}, {0.42f, 0.2f}});
-    case Id::ShiftDown: return joined({{-0.42f, -0.2f}, {0, 0.25f}, {0.42f, -0.2f}});
-    case Id::View: // a camera
-        m = joined({{-0.55f, -0.38f}, {0.2f, -0.38f}, {0.2f, 0.38f}, {-0.55f, 0.38f}, {-0.55f, -0.38f}});
-        for (const PictureLine& l : joined({{0.2f, -0.1f}, {0.6f, -0.34f}, {0.6f, 0.34f}, {0.2f, 0.1f}})) m.push_back(l);
-        return m;
-    case Id::BackView: // round and back
-        arc(m, {0, 0.05f}, 0.42f, 0.42f, -200, 20);
-        for (const PictureLine& l : joined({{-0.66f, 0.0f}, {-0.4f, 0.32f}, {-0.12f, 0.04f}})) m.push_back(l);
-        return m;
+    case Id::SideBrake: // the lever
+        if (on_line(p, {0.56f, -0.6f}, {0.62f, -0.67f}, 0.17f)) return kGold;
+        if (on_line(p, {-0.06f, -0.02f}, {0.44f, -0.48f}, 0.05f)) return kPlate;
+        if (on_line(p, {-0.1f, 0.02f}, {0.48f, -0.52f}, 0.27f) || on_line(p, {-0.45f, 0.4f}, {0.1f, -0.13f}, 0.15f)) return kDark;
+        if (in_shape(p, {{-0.7f, 0.62f}, {-0.52f, 0.2f}, {-0.2f, 0.16f}, {0.2f, 0.62f}})) return kDark;
+        if (in_box(p, -0.8f, 0.6f, 0.7f, 0.74f, 0.05f)) return kDark;
+        return std::nullopt;
     case Id::Light:
     case Id::Passing: { // a lamp and its rays; the high beam's are level
-        arc(m, {0.02f, 0}, 0.4f, 0.4f, -90, 90);
-        m.push_back({{0.02f, -0.4f}, {0.02f, 0.4f}});
-        const float fall = id == Id::Light ? 0.16f : 0;
-        for (const float y : {-0.32f, 0.0f, 0.32f}) m.push_back({{-0.2f, y}, {-0.66f, y + fall}});
-        return m;
+        if (p.x >= 0.06f && std::hypot((p.x - 0.06f) / 0.66f, p.y / 0.58f) <= 1)
+            return p.x <= 0.2f && p.x >= 0.12f && std::fabs(p.y) < 0.44f ? kPlate : kDark;
+        const float fall = id == Id::Light ? 0.2f : 0;
+        for (const float y : {-0.45f, -0.15f, 0.15f, 0.45f})
+            if (on_line(p, {-0.12f, y - fall / 2}, {-0.68f, y + fall / 2}, 0.13f)) return kGold;
+        return std::nullopt;
     }
-    case Id::DPad:
-    case Id::Steer: break;
+    case Id::View: // a film camera
+        if (in_box(p, -0.76f, 0.24f, 0.3f, 0.36f)) return kGold;
+        if (in_box(p, -0.76f, -0.12f, 0.3f, 0.56f, 0.08f) || in_shape(p, {{0.3f, 0.12f}, {0.76f, -0.14f}, {0.76f, 0.56f}, {0.3f, 0.32f}})) return kDark;
+        for (const auto& [x, y, r] : {std::array{-0.5f, -0.36f, 0.25f}, {0.04f, -0.38f, 0.29f}})
+            if (in_ring(p, x, y, 0, r)) return in_ring(p, x, y, 0, 0.09f) ? kPlate : kDark;
+        return std::nullopt;
+    case Id::BackView: // the mirror with the road behind
+        if (in_box(p, -0.68f, -0.24f, 0.68f, 0.3f, 0.12f)) {
+            if (std::fabs(p.x) <= 0.03f + 0.06f * (p.y + 0.24f)) return kGold;
+            return std::fabs(p.x) <= 0.1f + 0.75f * (p.y + 0.24f) ? kDark : kPlate;
+        }
+        if (in_box(p, -0.82f, -0.38f, 0.82f, 0.44f, 0.22f) || in_box(p, -0.09f, -0.7f, 0.09f, -0.3f)) return kDark;
+        return std::nullopt;
+    case Id::Pause:
+        return in_box(p, -0.42f, -0.52f, -0.12f, 0.52f) || in_box(p, 0.12f, -0.52f, 0.42f, 0.52f) ? std::optional(kDark) : std::nullopt;
+    case Id::ShiftUp:
+    case Id::ShiftDown:
+        if (id == Id::ShiftDown) p.y = -p.y;
+        if (in_shape(p, {{0, -0.7f}, {0.62f, -0.04f}, {-0.62f, -0.04f}}) || in_box(p, -0.27f, -0.05f, 0.27f, 0.3f)) return kDark;
+        if (in_box(p, -0.27f, 0.4f, 0.27f, 0.6f)) return kGold;
+        return std::nullopt;
+    case Id::SteerLeft:
+    case Id::SteerRight:
+        if (id == Id::SteerRight) p.x = -p.x;
+        if (in_shape(p, {{-0.76f, 0}, {-0.06f, -0.66f}, {-0.06f, 0.66f}}) || in_box(p, -0.08f, -0.27f, 0.24f, 0.27f)) return kDark;
+        if (in_box(p, 0.33f, -0.27f, 0.48f, 0.27f) || in_box(p, 0.58f, -0.27f, 0.68f, 0.27f)) return kGold;
+        return std::nullopt;
+    default: return std::nullopt;
     }
-    return m;
+}
+
+// The way of steering in use, over its name.
+std::optional<Ink> steering_at(TouchSettings::Steering steering, PicturePoint p)
+{
+    p.y += 0.32f;
+    switch (steering) {
+    case TouchSettings::kTouch:
+        for (const float s : {-1.0f, 1.0f})
+            if (in_shape(p, {{s * 0.72f, 0}, {s * 0.24f, -0.42f}, {s * 0.24f, 0.42f}})) return kDark;
+        return in_box(p, -0.07f, -0.36f, 0.07f, 0.36f) ? std::optional(kGold) : std::nullopt;
+    case TouchSettings::kSlider:
+        if (in_ring(p, 0.3f, 0, 0, 0.36f)) return in_ring(p, 0.3f, 0, 0, 0.22f) ? kGold : kDark;
+        return in_box(p, -0.85f, -0.13f, 0.85f, 0.13f, 0.13f) ? std::optional(kDark) : std::nullopt;
+    case TouchSettings::kGyro: {
+        const float c = std::cos(0.38f), s = std::sin(0.38f);
+        const PicturePoint q{p.x * c + p.y * s, p.y * c - p.x * s};
+        if (in_box(q, -0.56f, -0.24f, 0.5f, 0.24f)) return kPlate;
+        if (in_box(q, -0.68f, -0.34f, 0.68f, 0.34f, 0.09f)) return kDark;
+        const float turn = std::fabs(std::atan2(p.y, std::fabs(p.x)) + 0.28f);
+        const bool right = p.x > 0;
+        if (in_ring(p, 0, 0, 0.8f, 0.92f) && turn < 0.3f && right) return kGold;
+        if (in_ring(p, 0, 0, 0.8f, 0.92f) && std::fabs(std::atan2(p.y, -p.x) - 0.28f) < 0.3f && !right) return kGold;
+        return std::nullopt;
+    }
+    default: return std::nullopt;
+    }
 }
 
 using Shade = std::function<void(PicturePoint, Ink&)>;
@@ -108,7 +167,7 @@ void lay_over(Ink& under, Ink ink, float share)
 // `side`: the picture's half width in half heights. A pixel is `pixel` large there.
 std::vector<u8> paint(int width, int height, float side, const Shade& shade)
 {
-    constexpr int kEach = 3; // points across a pixel
+    constexpr int kEach = 4; // points across a pixel
     if (width <= 0 || height <= 0) return {};
     std::vector<u8> rgba(4 * static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     std::size_t to = 0;
@@ -129,67 +188,88 @@ std::vector<u8> paint(int width, int height, float side, const Shade& shade)
     return rgba;
 }
 
-constexpr float kEdge = 0.03f;   // free around a plate, so that its rim isn't cut
-constexpr float kRimWide = 0.05f, kPen = 0.075f;
-
-// How far a point is into the cross, as the distance to its edge.
+// How far a point is into the d-pad's cross, as the distance to its edge.
 float to_cross(PicturePoint p)
 {
-    constexpr float kArm = 0.34f;
-    const float x = std::fabs(p.x), y = std::fabs(p.y);
-    return std::min(std::max(x - 1, y - kArm), std::max(y - 1, x - kArm));
+    constexpr float kArm = 0.36f, kRound = 0.06f;
+    return std::min(to_box(p, -1, -kArm, 1, kArm, kRound), to_box(p, -kArm, -1, kArm, 1, kRound));
+}
+
+// A plate over its soft shadow. `edge`: how far a point is outside it.
+void plate(PicturePoint p, Ink& ink, Ink fill, const std::function<float(PicturePoint)>& edge, float rim)
+{
+    const float away = edge({p.x - kShadowRight, p.y - kShadowDown});
+    lay_over(ink, {0, 0, 0, kShadowStrength}, 1 - (away + 0.05f) / 0.12f);
+    const float at = edge(p);
+    if (at > 0) return;
+    ink = fill;
+    if (at > -rim) lay_over(ink, kEdge, 1);
 }
 
 } // namespace
 
 std::vector<u8> draw_touch_control(Id id, int width, int height, bool lit, u16 ways)
 {
-    if (id == Id::DPad) {
-        const auto lights = [&](PicturePoint p) {
-            if (std::max(std::fabs(p.x), std::fabs(p.y)) < 0.34f) return false;
-            const u16 way = std::fabs(p.x) > std::fabs(p.y) ? (p.x < 0 ? kPadLeft : kPadRight) : (p.y < 0 ? kPadUp : kPadDown);
-            return (ways & way) != 0;
-        };
-        std::vector<PictureLine> arrows;
-        for (const auto& [x, y] : {std::pair{0.0f, -1.0f}, {0.0f, 1.0f}, {-1.0f, 0.0f}, {1.0f, 0.0f}}) {
-            const PicturePoint tip{0.76f * x, 0.76f * y}, back{0.6f * x, 0.6f * y};
-            for (const float s : {-0.15f, 0.15f}) arrows.push_back({tip, {back.x + s * y, back.y + s * x}});
+    if (width <= 0 || height <= 0) return {};
+    const float all = static_cast<float>(width) / static_cast<float>(height) * (1 + kTouchMargin), side = all - kTouchMargin;
+    const auto picture = [&](const auto& shade) {
+        return paint(width, height, all / (1 + kTouchMargin), [&](PicturePoint p, Ink& ink) { shade(PicturePoint{p.x * (1 + kTouchMargin), p.y * (1 + kTouchMargin)}, ink); });
+    };
+    if (id == Id::DPad)
+        return picture([&](PicturePoint p, Ink& ink) {
+            const bool up = std::fabs(p.y) > std::fabs(p.x);
+            const u16 way = up ? (p.y < 0 ? kPadUp : kPadDown) : (p.x < 0 ? kPadLeft : kPadRight);
+            const float out = std::max(std::fabs(p.x), std::fabs(p.y)), across = std::min(std::fabs(p.x), std::fabs(p.y));
+            plate(p, ink, (ways & way) && out > 0.36f ? kPaleGold : kPlate, to_cross, 0.03f);
+            if (out >= 0.5f && out <= 0.82f && across <= (0.82f - out) * 0.75f) ink = kDark; // the arrows
+        });
+    if (id == Id::Steer)
+        return picture([&](PicturePoint p, Ink& ink) {
+            plate(p, ink, kPlate, [&](PicturePoint q) { return to_box(q, -side, -1, side, 1, 1); }, 0);
+            const float x = std::fabs(p.x);
+            if (in_shape({x, p.y}, {{side - 0.4f, 0}, {side - 1.0f, -0.5f}, {side - 1.0f, 0.5f}})) ink = kDark;
+        });
+    // The menus' buttons are round and turn gold inside, like the menus' own; those of driving are squares like the menus' icons.
+    const bool round = id == Id::Ok || id == Id::Back || id == Id::L1 || id == Id::L2 || id == Id::R1 || id == Id::R2 || id == Id::Start;
+    if (round) {
+        std::vector<PictureLine> mark;
+        float pen = 0.2f;
+        Ink ink_of_mark = kEdge;
+        if (id == Id::Ok) {
+            mark = {{{-0.38f, -0.38f}, {0.38f, 0.38f}}, {{0.38f, -0.38f}, {-0.38f, 0.38f}}};
+            ink_of_mark = kCrossBlue;
+        } else if (id == Id::Back) {
+            mark = {{{0, -0.5f}, {0.47f, 0.32f}}, {{0.47f, 0.32f}, {-0.47f, 0.32f}}, {{-0.47f, 0.32f}, {0, -0.5f}}};
+            ink_of_mark = kTriangleGreen;
+        } else if (id == Id::Start) {
+            mark = word("START", 0.6f);
+        } else {
+            mark = word(id == Id::L1 ? "L1" : id == Id::L2 ? "L2" : id == Id::R1 ? "R1" : "R2", 0.84f);
+            pen = 0.24f;
         }
-        return paint(width, height, 1, [&](PicturePoint p, Ink& ink) {
-            p = {p.x * (1 + kEdge), p.y * (1 + kEdge)};
-            const float edge = to_cross(p);
-            if (edge > 0) return;
-            lay_over(ink, lights(p) ? kPlateLit : kPlate, 1);
-            if (edge > -kRimWide * 0.7f) lay_over(ink, kRim, 1);
-            if (distance_to(arrows, p) < kPen / 2) lay_over(ink, kMark, 1);
+        return picture([&](PicturePoint p, Ink& ink) {
+            plate(p, ink, kPlate, [&](PicturePoint q) { return to_box(q, -side, -1, side, 1, 1); }, 0);
+            if (lit && to_box(p, -side, -1, side, 1, 1) < -0.12f) ink = kGold;
+            if (distance_to(mark, p) < pen / 2) ink = ink_of_mark;
         });
     }
-    // The steering's track is a long pill; everything else has its own shape.
-    const float side = id == Id::Steer ? 0.22f / 0.07f : id == Id::Start ? 0.085f / 0.045f : id == Id::L1 || id == Id::L2 || id == Id::R1 || id == Id::R2 ? 0.065f / 0.045f
-        : id == Id::Pause || id == Id::View || id == Id::BackView || id == Id::Light || id == Id::Passing ? 0.055f / 0.045f : 1.0f;
-    std::vector<PictureLine> mark = mark_of(id);
-    if (id == Id::Steer)
-        for (const float s : {-1.0f, 1.0f})
-            for (const PictureLine& l : joined({{s * (side - 0.9f), -0.32f}, {s * (side - 0.55f), 0}, {s * (side - 0.9f), 0.32f}})) mark.push_back(l);
-    const float pen = id == Id::Ok || id == Id::Back || id == Id::Accel || id == Id::Brake || id == Id::SideBrake || id == Id::ShiftUp || id == Id::ShiftDown ? kPen * 1.3f : kPen * 1.9f;
-    const float rim = side > 1 ? kRimWide * 1.7f : kRimWide;
-    return paint(width, height, side, [&](PicturePoint p, Ink& ink) {
-        p = {p.x * (1 + kEdge), p.y * (1 + kEdge)};
-        const float edge = to_plate(p, side);
-        if (edge > 0) return;
-        lay_over(ink, lit && id != Id::Steer ? kPlateLit : kPlate, 1);
-        if (edge > -rim) lay_over(ink, kRim, 1);
-        if (distance_to(mark, p) < pen / 2) lay_over(ink, kMark, 1);
+    const auto steering = static_cast<TouchSettings::Steering>(ways);
+    const std::vector<PictureLine> name = id == Id::Steering ? word(TouchSettings::text(TouchSettings::kSteering, steering), 0.36f) : std::vector<PictureLine>{};
+    return picture([&](PicturePoint p, Ink& ink) {
+        plate(p, ink, lit ? kPaleGold : kPlate, [&](PicturePoint q) { return to_box(q, -side, -1, side, 1); }, 0.045f);
+        if (const auto drawn = id == Id::Steering ? steering_at(steering, p) : drawing_at(id, p)) ink = *drawn;
+        if (!name.empty() && distance_to(name, {p.x, p.y - 0.58f}) < 0.06f) ink = kEdge;
     });
 }
 
 std::vector<u8> draw_steering_knob(int width, int height, bool lit)
 {
     return paint(width, height, 1, [&](PicturePoint p, Ink& ink) {
-        const float far = std::hypot(p.x, p.y) * (1 + kEdge);
-        if (far > 1) return;
-        lay_over(ink, lit ? Ink{200, 155, 25, 0.85f} : Ink{150, 150, 155, 0.6f}, 1);
-        if (far > 1 - kRimWide * 1.4f) lay_over(ink, kRim, 1);
+        p = {p.x * (1 + kTouchMargin), p.y * (1 + kTouchMargin)};
+        plate(p, ink, kDark, [](PicturePoint q) { return std::hypot(q.x, q.y) - 1; }, 0);
+        const float far = std::hypot(p.x, p.y);
+        if (far < 0.74f) ink = lit ? kGold : Ink{120, 120, 122, 1};
+        if (far < 0.24f) ink = kDark;
     });
 }
 
