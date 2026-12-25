@@ -1,0 +1,605 @@
+#include "game/race_hud.hpp"
+
+#include "audio/menu_sound.hpp"
+#include "formats/car_db.hpp"
+#include "formats/text.hpp"
+#include "game/car_setup.hpp"
+#include "menu/metric_pictures.hpp"
+#include "menu/text_draw.hpp"
+#include "render/renderer2d.hpp"
+#include "vfs/vfs.hpp"
+
+#include <algorithm>
+
+namespace txrd2r {
+
+namespace {
+
+constexpr u32 kMetersEntry = 19077, kStartEntry = 19078, kReverseEntry = 19079, kDriftEntry = 19083, kEndEntry = 19107, kAnimsEntry = 19183;
+constexpr u32 kSpeedDials = 19187, kRevDials = 19195, kLowRevDials = 19207, kBoostDial = 19185;
+
+// Properties of a screen's item (docs/formats/anim.md §3)
+constexpr i32 kPicture = 0, kX = 2, kY = 3, kOriginX = 10, kScaleX = 12, kScaleY = 13, kRotation = 14, kOpacity = 15, kPalette = 23;
+
+// Item ids of the meters: the view from the driver's seat, then the one from behind
+constexpr std::array<i32, 2> kMission{4, 13}, kUnits{7, 16}, kGear{8, 17}, kSideBrake{9, 18}, kRevsNeedle{23, 25}, kBoostNeedle{21, 24};
+constexpr i32 kSpeedNeedle = 22;
+constexpr std::array<i32, 3> kDriversGroups{35, 31, 33}, kBehindGroups{36, 32, 34};
+constexpr i32 kMirrorGroup = 30, kBarFrame = 39;
+constexpr float kFullBar = 13;
+constexpr int kFade = 20, kBeforeDark = 6, kBeforeAgain = 70; // frames
+constexpr std::size_t kEndAnim = 27;       // of CONCLUDE and the like, which a run by oneself doesn't show
+constexpr int part_dark(int frames) { return std::clamp(frames * 128 / kFade, 0, 128); }
+
+// The course bar, from the start at the bottom to the goal
+constexpr i32 kRivalMark = 40, kOwnMark = 41, kBetween = 42, kBehindBoth = 43, kCourseBar = 44;
+constexpr float kBarFoot = 408, kBarLength = 195, kBarFill = 12, kMarkUp = 3; // px; the fill in pictures
+constexpr std::size_t kReverseAnim = 25;
+constexpr int kReverseBeat = 40; // frames from one sound to the next
+
+constexpr float kKmhPerMile = 1.6093423f; // 0x3FCDFEFC
+constexpr float kMetresPerYard = 0.9144f;
+
+constexpr std::array<float, 4> kTopSpeeds{180, 210, 230, 250};      // mph
+constexpr std::array<float, 5> kTopRevs{7500, 8000, 9000, 10000, 11000}; // by three red ranges each
+
+constexpr int kSpiritKind = 0;            // against a rival, until one's spirit is gone
+constexpr int kWantedKind = 6;            // every bend asks for points of its own
+constexpr int kClockKind = 2;
+constexpr int kDamageKind = 5;            // of the races in which walls cost life
+constexpr float kLifeBar = 68.0f / 12000; // how wide a unit of life is
+constexpr float kSpiritBar = 34.0f / 12000;
+constexpr u32 kFirstTitle = 1004, kSecondTitle = 1060, kNickname = 1116; // strings of a race's own bank
+constexpr int kMostPoints = 999999, kMostInBend = 99999, kLongest = 99 * 60000 + 59999; // thousandths: 99'59"999
+
+} // namespace
+
+// The panels of table 0x3D7860, by the kind of race: the ids of their items, -1 for none. A digit is the picture of 0 and on.
+struct RaceHud::Panel {
+    u32 entry;
+    i32 drive, wheels;          // the item, and its picture for four driven wheels
+    i32 name, maker, model;     // texts
+    i32 limit, time, digits;    // first of seven digits each
+    i32 total, wanted, big;     // points, the units' digit; the picture of 0
+    i32 level;                  // two digits, or the bends that are left
+};
+
+const RaceHud::Panel& RaceHud::panel_of(const Setup& setup)
+{
+    static constexpr Panel kOneself{19097, 3, 11, 0, 1, 2, -1, -1, 0, -1, -1, 0, -1};
+    static constexpr Panel kBends{19084, -1, 0, -1, -1, -1, 6, 15, 13, 35, 5, 2, 28};
+    static constexpr Panel kClock{19088, 26, 12, 20, 21, 22, 0, 7, 0, -1, -1, 0, -1};
+    static constexpr Panel kDamage{19089, -1, 0, -1, -1, -1, 4, 17, 1, -1, -1, 0, -1};
+    static constexpr Panel kGymkhana{19091, 30, 15, 23, 24, 25, 3, 10, 1, -1, -1, 0, 1};
+    static constexpr Panel kDrift{19090, -1, 0, -1, -1, -1, 6, 16, 13, 36, 5, 0, 14};
+    static constexpr Panel kSpirits{19087, -1, 0, -1, -1, -1, -1, 20, 17, -1, -1, 0, -1};
+    static constexpr Panel kDuel{19086, -1, 0, -1, -1, -1, -1, 7, 15, -1, -1, 0, -1};
+    static constexpr Panel kPracticeBends{19095, -1, 0, -1, -1, -1, -1, 1, 11, 18, -1, 0, 11};
+    static constexpr Panel kPracticeClock{19096, 15, 12, 10, 11, 12, -1, 0, 0, -1, -1, 0, -1};
+    if (setup.practice) return setup.kind == 1 ? kPracticeBends : kPracticeClock;
+    switch (setup.kind) {
+    case kSpiritKind: return kSpirits;
+    case 1: return kBends;
+    case 2: return kClock;
+    case 3:
+    case 4: return kDuel;
+    case kDamageKind: return kDamage;
+    case 7: return kGymkhana;
+    case 8: return kDrift;
+    case kWantedKind: return setup.versus ? kBends : kOneself;
+    default: return kOneself;
+    }
+}
+
+// 0x1DB400 counts, 0x1EFCB0 shows.
+void DriftBoard::frame(const RaceTally& t, const AnimBank& anims, bool early, Hold hold, int voice)
+{
+    before_ = marks_;
+    const bool judged = !t.in_section && !t.spoilt;
+    mark(kInBend, t.in_section);
+    mark(kRising, t.in_section && t.section_score > points_);
+    if (t.in_section) falling_ = false;
+    mark(kSpoilt, t.spoilt);
+    if (!judged) {
+        mark(kDone | kWorth | kCombo, false);
+    } else {
+        mark(kDone, true);
+        if (t.section_score >= 100) {
+            mark(kWorth, true);
+            if (t.streak >= 2) mark(kCombo, true);
+        }
+    }
+    if (!falling_) points_ = std::min(t.section_score, kMostInBend);
+    else if (hold == Hold::Over) points_ = 0;
+    else if (hold == Hold::None) points_ = std::max(points_ - 20, 0);
+    total_ = std::clamp(t.score - (falling_ || judged ? points_ : 0), 0, kMostPoints);
+
+    write();
+    const auto picture = [&](i32 id, int n) { screen_.set_property(screen_.item_by_id(id), kPicture, static_cast<float>(n)); };
+    const auto begins = [&](u32 bit) { return (marks_ & bit) != 0 && (before_ & bit) == 0; };
+    // An animation ends with what it stands for.
+    const auto ends = [&](u32 bit, std::size_t slot, std::size_t anim) {
+        if ((marks_ & bit) != 0 || (before_ & bit) == 0) return;
+        screen_.finish(anims.get(anim));
+        screen_.stop(slot);
+    };
+    if (hold == Hold::GivenUp) return;
+
+    if (begins(kInBend)) {
+        screen_.play(kActionSlot, anims.get(6), false);
+        play_system_sound(14, static_cast<u8>(kMenuSoundNote + voice));
+    }
+    screen_.advance(kActionSlot);
+    ends(kInBend, kActionSlot, 6);
+    if (begins(kRising)) screen_.play(kPointsSlot, anims.get(4), true);
+    screen_.advance(kPointsSlot);
+    ends(kRising, kPointsSlot, 4);
+    if (begins(kSpoilt)) {
+        screen_.play(kSpoiltSlot, anims.get(9), false);
+        picture(11, 18); // STOP JUDGMENT!
+        play_system_sound(13);
+    }
+    screen_.advance(kSpoiltSlot);
+    ends(kSpoilt, kSpoiltSlot, 9);
+
+    if (begins(kDone)) {
+        screen_.play(kDoneSlot, anims.get(5), false);
+        if (early) screen_.finish(anims.get(5)), screen_.stop(kDoneSlot);
+        if ((marks_ & kWorth) != 0) {
+            const int word = points_ <= 1000 ? 4 : points_ <= 2500 ? 3 : points_ <= 4000 ? 2 : points_ <= 7500 ? 5 : 6;
+            picture(2, word); // NOVICE FIGHTER! to UNCROWNED MONARCH!
+            picture(3, word);
+            screen_.play(kWorthSlot, anims.get(7), false);
+            if (points_ >= 1000) play_system_sound(10);
+        }
+        if ((marks_ & kCombo) != 0) {
+            screen_.play(kComboSlot, anims.get(8), false);
+            const int hundreds = t.streak == 2 ? 10 : t.streak == 3 ? 15 : t.streak == 4 ? 20 : 30;
+            const auto digit = [](int n) { return n == 5 ? 15 : 11 + n; };
+            picture(4, 9); // COMBO BONUS
+            picture(10, 10);
+            picture(5, digit(hundreds / 10));
+            picture(6, digit(hundreds % 10));
+            picture(7, digit(0));
+            picture(8, digit(0));
+        }
+    }
+    if ((marks_ & kDone) != 0) {
+        if (!screen_.advance(kDoneSlot)) falling_ = true;
+        const bool worth = (marks_ & kWorth) != 0 && screen_.advance(kWorthSlot);
+        if (!worth && (marks_ & kCombo) != 0) screen_.advance(kComboSlot);
+    }
+    ends(kDone, kDoneSlot, 5);
+    ends(kWorth, kWorthSlot, 7);
+    ends(kCombo, kComboSlot, 8);
+}
+
+void DriftBoard::write()
+{
+    int rest = points_;
+    for (i32 id = 16; id >= 12; --id, rest /= 10) {
+        const std::size_t item = screen_.item_by_id(id);
+        screen_.set_property(item, kPicture, static_cast<float>(19 + rest % 10));
+        screen_.set_property(item, kOpacity, rest > 0 || id == 16 ? 1.0f : 0.0f);
+    }
+}
+
+void Needle::follow(float value)
+{
+    const float wanted = start + (end - start) * (value - least) / (most - least);
+    angle = std::clamp(wanted, angle - step, angle + step);
+    angle = std::clamp(angle, start, end);
+}
+
+Countdown::Beep Countdown::frame(ScreenView& screen)
+{
+    shown_ = false;
+    if (!going_) return Beep::None;
+    const int left = kFrames + 1 - frame_;
+    ++frame_;
+    if (left >= kFrames) return Beep::None;
+
+    Beep beep = Beep::None;
+    if (left > 0 && left < 180) {
+        if ((left + 1) % 60 == 0) beep = Beep::Second;
+        if (left == 1) beep = Beep::Go;
+        float part = static_cast<float>(left % 60) * 0.16667f; // 0x3E2AAB8A: tenths of a second
+        for (const i32 id : {1, 2, 3}) {
+            const int digit = static_cast<int>(part);
+            screen.set_property(screen.item_by_id(id), kPicture, static_cast<float>(digit + 6));
+            part = 10 * (part - static_cast<float>(digit));
+        }
+    }
+    shown_ = screen.advance(0);
+    going_ = shown_;
+    return beep;
+}
+
+RaceHud::RaceHud(ScreenView meters, ScreenView countdown, ScreenView panel, ScreenView end, ScreenView reverse, CornerArrows arrows,
+                 const Panel& layout, AnimBank anims)
+    : meters_(std::move(meters)), start_(std::move(countdown)), panel_(std::move(panel)), end_(std::move(end)), reverse_(std::move(reverse)),
+      arrows_(std::move(arrows)), layout_(&layout), anims_(std::move(anims))
+{
+}
+
+std::optional<RaceHud> RaceHud::load(const Vfs& vfs, const Setup& setup, std::string* error)
+{
+    auto meters = ScreenView::load(vfs, kMetersEntry, error);
+    auto start = ScreenView::load(vfs, kStartEntry, error);
+    auto panel = ScreenView::load(vfs, panel_of(setup).entry, error);
+    auto end = ScreenView::load(vfs, kEndEntry, error);
+    auto reverse = ScreenView::load(vfs, kReverseEntry, error);
+    auto arrows = CornerArrows::load(vfs, error);
+    const auto bytes = vfs.load(kAnimsEntry, error);
+    if (!meters || !start || !panel || !end || !reverse || !arrows || !bytes) return std::nullopt;
+    auto anims = AnimBank::decode(*bytes, error);
+    if (!anims) return std::nullopt;
+    RaceHud hud(std::move(*meters), std::move(*start), std::move(*panel), std::move(*end), std::move(*reverse), std::move(*arrows),
+                panel_of(setup), std::move(*anims));
+    hud.kind_ = setup.kind;
+    hud.voice_ = setup.voice;
+    hud.titles_ = setup.titles;
+    hud.driver_ = setup.driver;
+    const Panel& layout = *hud.layout_;
+    hud.versus_ = setup.versus;
+    hud.players_ = setup.players;
+    if (setup.kind == 1 || (setup.versus && setup.kind == kWantedKind)) {
+        auto drift = ScreenView::load(vfs, kDriftEntry, error);
+        if (!drift) return std::nullopt;
+        for (const std::size_t anim : {6, 7, 8, 9}) drift->finish(hud.anims_.get(anim)); // nothing to tell yet
+        hud.drift_.emplace(std::move(*drift));
+    }
+
+    if (setup.versus && layout.limit >= 0) { // no limit between two players: neither its digits nor the points between them
+        const i32 points = setup.kind == kClockKind ? 14 : setup.kind == kDamageKind ? 11 : 22;
+        for (i32 i = 0; i < 7; ++i) hud.panel_.set_visible(hud.panel_.item_by_id(layout.limit + i), false);
+        for (i32 i = 0; i < 6; ++i)
+            if (const std::size_t item = hud.panel_.item_by_id(points + i); hud.panel_.property(item, kY) < 20) hud.panel_.set_visible(item, false);
+    }
+
+    // The dials, by the engine's level (0x1FF2F0)
+    const CarSpec::Engine& engine = *fit_parts(*setup.car, *setup.record).engine;
+    const u32 speeds = std::clamp<u32>(engine.speed_dial, 1, 4) - 1, revs = std::min<u32>(engine.rev_dial, 14);
+    const u32 night = setup.night ? 1 : 0;
+    hud.speed_dial_ = kSpeedDials + speeds + 4 * night;
+    hud.revs_dial_ = (revs < 3 ? kLowRevDials + revs : kRevDials + revs - 3) + 15 * night;
+    hud.speed_ = {-181, 40, 5, 0, setup.metric ? kMetricTopSpeeds[speeds] : kTopSpeeds[speeds]};
+    hud.metric_ = setup.metric;
+    hud.revs_ = {-114, 127, 10, 0, kTopRevs[revs / 3]};
+    hud.boost_ = {-180, 90, 10, -1, 2};
+    if (setup.car->aspiration != 0 || (*setup.record)[0x11] == 1)
+        hud.boost_dial_ = kBoostDial + night;
+    else
+        for (const i32 id : {10, 21, 27, 19, 24, 29}) hud.show(id, false);
+
+    for (const i32 id : kMission) hud.picture(hud.meters_, id, setup.automatic ? 19 : 20);
+    hud.one_gear_ = setup.car->gears == 1;
+    hud.with_meters_ = setup.meters;
+    hud.with_bars_ = setup.caution_bars;
+    hud.with_mirror_ = setup.mirror;
+    hud.with_course_bar_ = setup.course_bar;
+    hud.with_arrows_ = setup.arrows;
+    hud.rival_ = setup.rival;
+    for (const i32 id : {kCourseBar, kOwnMark, kBehindBoth}) hud.show(id, setup.course_bar);
+    for (const i32 id : {kRivalMark, kBetween}) hud.show(id, setup.course_bar && setup.rival);
+    for (const i32 id : {static_cast<i32>(37), static_cast<i32>(38), kBarFrame}) hud.show(id, setup.caution_bars);
+
+    // RUN FOR TRIAL, CATEGORY RACE READY or PREPARE FOR STRUGGLE (0x1FA470), and the car's name with its driven wheels
+    // (0x1F4950, 0x1F9D30)
+    const bool category = setup.kind == 1 || setup.kind == 2 || setup.kind == 7 || setup.kind == 8;
+    const std::array<int, 3> words = setup.kind < 0 ? std::array{30, 18, 31} : setup.practice ? std::array{20, 21, 22} : category ? std::array{23, 24, 22} : std::array{17, 18, 19};
+    for (std::size_t i = 0; i < words.size(); ++i) hud.picture(hud.start_, static_cast<i32>(9 + i), words[i]);
+    constexpr int kGaraiyaElectric = 182, kFourWheels = 4;
+    const int wheels = setup.car->drive != kFourWheels ? 2 + setup.car->drive : setup.car_id == kGaraiyaElectric ? 1 : 0;
+    if (layout.drive >= 0) hud.picture(hud.panel_, layout.drive, layout.wheels + wheels);
+    if (setup.kind == 7 || setup.kind == 8) // LEVEL
+        for (int i = 0; i < 2; ++i) hud.picture(hud.panel_, layout.level + i, layout.digits + (i ? (setup.level + 1) % 10 : (setup.level + 1) / 10));
+    hud.name_ = kCarNameFirstString + static_cast<u32>(setup.car_id);
+    hud.model_ = kCarModelFirstString + static_cast<u32>(setup.car_id);
+    hud.maker_ = setup.car->maker;
+    hud.lean_out();
+    return hud;
+}
+
+void RaceHud::picture(ScreenView& screen, i32 id, int picture) { screen.set_property(screen.item_by_id(id), kPicture, static_cast<float>(picture)); }
+void RaceHud::palette(i32 id, int palette) { meters_.set_property(meters_.item_by_id(id), kPalette, static_cast<float>(palette)); }
+void RaceHud::show(i32 id, bool shown) { meters_.set_visible(meters_.item_by_id(id), shown); }
+
+// The port's own: with a wide picture, what stands at a side of the 4:3 one stands at that side of the window. The dials of
+// the driver's view, the mirror, the bars of a spirit battle and everything over the race stay in the middle.
+void RaceHud::lean_out()
+{
+    using Place = Renderer2D::Place;
+    for (const i32 id : {kRivalMark, kOwnMark, kBetween, kBehindBoth, kCourseBar}) meters_.lean(meters_.item_by_id(id), Place::Left);
+    for (const i32 id : {kBehindGroups[0], kBehindGroups[1], kBehindGroups[2], brakes_.id, tyres_.id, kBarFrame}) meters_.lean(meters_.item_by_id(id), Place::Right);
+    const auto lean = [&](std::initializer_list<i32> left, std::initializer_list<i32> right) {
+        for (const i32 id : left) panel_.lean(panel_.item_by_id(id), Place::Left);
+        for (const i32 id : right) panel_.lean(panel_.item_by_id(id), Place::Right);
+    };
+    switch (layout_->entry) { // the groups, texts and backs of each panel
+    case 19084: return lean({36, 38, 42, 43}, {37, 39, 40, 41, 44});
+    case 19086: return lean({22, 23, 26, 27, 28}, {24, 25, 29});
+    case 19088: return lean({20, 21, 22, 26}, {23, 24, 25, 27});
+    case 19089: return lean({}, {26, 27, 28, 29});
+    case 19090: return lean({37, 41, 43, 44}, {38, 39, 40, 42, 45});
+    case 19091: return lean({23, 24, 25, 30}, {26, 27, 28, 29, 31});
+    case 19095: return lean({19, 23, 24}, {20, 21, 22, 25});
+    case 19096: return lean({10, 11, 12, 15}, {13, 14, 16});
+    case 19097: return lean({0, 1, 2, 3}, {});
+    default: return;
+    }
+}
+
+void RaceHud::start_countdown()
+{
+    start_.play(0, anims_.get(24), false);
+    countdown_.start();
+    coming_ = kFade;
+}
+
+void RaceHud::fill(Bar& bar, float share)
+{
+    const std::size_t item = meters_.item_by_id(bar.id);
+    if (share >= 1) {
+        if (!bar.full) {
+            meters_.play(bar.slot, anims_.get(bar.anim), true);
+            palette(bar.id, 1);
+        }
+        if (!given_up_) meters_.advance(bar.slot);
+    } else {
+        meters_.set_property(item, kScaleX, kFullBar * std::max(share, 0.0f));
+        palette(bar.id, 0);
+        if (bar.full) {
+            meters_.finish(anims_.get(bar.anim));
+            meters_.stop(bar.slot);
+        }
+    }
+    bar.full = share >= 1;
+}
+
+std::array<int, 5> measure_places(int thousandths)
+{
+    std::size_t point = 3;
+    while (point > 0 && thousandths >= 10000) thousandths /= 10, --point;
+    std::array<int, 5> places{};
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        places[i] = i == point ? kPointPlace : thousandths % 10;
+        if (i != point) thousandths /= 10;
+    }
+    return places;
+}
+
+// 0x1EF010
+void RaceHud::write_time(i32 first, int time)
+{
+    time = std::clamp(time, 0, kLongest);
+    const int minutes = time / 60000, seconds = time / 1000 % 60, rest = time % 1000;
+    const std::array<int, 7> digits{minutes / 10, minutes % 10, seconds / 10, seconds % 10, rest / 100, rest / 10 % 10, rest % 10};
+    for (std::size_t i = 0; i < digits.size(); ++i) picture(panel_, first + static_cast<i32>(i), layout_->digits + digits[i]);
+}
+// Six digits, those before the first one unseen. (0x1F3E20)
+void RaceHud::write_points(i32 units, int points)
+{
+    for (i32 place = 0; place < 6; ++place, points /= 10) {
+        picture(panel_, units - place, layout_->big + points % 10);
+        panel_.set_property(panel_.item_by_id(units - place), kOpacity, points > 0 || place == 0 ? 1.0f : 0.0f);
+    }
+}
+
+void RaceHud::write_measure(i32 last, int thousandths, int zero, int point)
+{
+    const auto places = measure_places(thousandths);
+    for (std::size_t i = 0; i < places.size(); ++i) picture(panel_, last - static_cast<i32>(i), places[i] == kPointPlace ? point : zero + places[i]);
+}
+
+// Of the yards between two cars, or of the metres.
+int RaceHud::thousandths(float gap) const { return static_cast<int>(1000 * std::fabs(gap) / (metric_ ? 1.0f : kMetresPerYard)); }
+
+// An animation of the panel for as long as something holds; then it lies as at its end.
+void RaceHud::warn(std::size_t slot, std::size_t anim, bool on)
+{
+    if (on) {
+        if (!panel_.playing(slot)) panel_.play(slot, anims_.get(anim), true);
+        panel_.advance(slot);
+    } else if (panel_.playing(slot)) {
+        panel_.stop(slot);
+        panel_.finish(anims_.get(anim));
+    }
+}
+
+// Kinds 3 and 4: miles to the goal, thousandths of them, and how many yards the other car is behind or ahead. (0x1F3AF0, 0x1DB2D0)
+void RaceHud::show_duel(const Values& now)
+{
+    constexpr i32 kSign = 28;
+    const auto left = static_cast<float>(static_cast<int>(now.left));
+    write_measure(4, static_cast<int>(metric_ ? left : left / kKmhPerMile));
+    write_measure(21, thousandths(now.gap));
+    picture(panel_, kSign, now.gap < 0 ? 12 : 13);
+    panel_.set_property(panel_.item_by_id(kSign), kOpacity, now.gap == 0 ? 0.0f : 1.0f);
+    if (over_ > 0) return;
+    warn(0, 22, now.left < 500);
+    warn(1, 23, kind_ == 3 ? now.rival_left - now.left < 5 : now.left - now.rival_left > 120);
+}
+
+// What a wall takes stays on the bar for a while. (0x1DB820, 0x1DB1D0)
+void RaceHud::drain(Spirit& s, int life, bool touched_wall)
+{
+    if (!given_up_) s.lost = std::max(s.lost - 44, 0);
+    if (touched_wall) s.lost += s.life - life;
+    s.life = life;
+}
+
+// Kind 0: both spirits from the middle outwards, and the distance, as a bar up to 50 m and in yards. (0x1F4360)
+void RaceHud::show_spirits(float gap)
+{
+    constexpr i32 kSign = 0, kNear = 9, kFar = 10, kNearEnd = 7, kFarEnd = 8, kLives = 11, kLast = 5;
+    constexpr float kLongestBar = 50, kMiddle = 64;
+    const auto set = [&](i32 id, i32 property, float value) { panel_.set_property(panel_.item_by_id(id), property, value); };
+    for (i32 i = 0; i < 2; ++i) {
+        const Spirit& s = spirits_[static_cast<std::size_t>(i)];
+        set(kLives + 2 * i, kScaleX, std::max(0.0f, kSpiritBar * static_cast<float>(s.life)));
+        set(kLives + 2 * i + 1, kScaleX, std::max(0.0f, kSpiritBar * static_cast<float>(s.life + s.lost)));
+    }
+    const float share = std::clamp(gap, -kLongestBar, kLongestBar) / kKmhPerMile / kLongestBar;
+    set(kNear, kScaleX, 7 * share);
+    set(kFar, kScaleX, 7 * share);
+    set(kNearEnd, kX, kMiddle - kMiddle * share);
+    set(kFarEnd, kX, kMiddle + kMiddle * share);
+    set(kNearEnd, kOriginX, -4 + 4 * share);
+    set(kFarEnd, kOriginX, -4 - 4 * share);
+    picture(panel_, kSign, gap < 0 ? 14 : 15);
+    set(kSign, kOpacity, gap == 0 ? 0.0f : 1.0f);
+    write_measure(kLast, thousandths(gap), 4, 16);
+}
+
+// 0x1F8720
+void RaceHud::show_course_bar(const Values& now)
+{
+    const auto set = [&](i32 id, i32 property, float value) { meters_.set_property(meters_.item_by_id(id), property, value); };
+    const float last = rival_ ? std::min(now.share, now.rival_share) : now.share;
+    set(kOwnMark, kX, rival_ ? 24.0f : 28.0f);
+    set(kOwnMark, kY, kBarFoot - kMarkUp - kBarLength * now.share);
+    set(kBehindBoth, kScaleY, kBarFill * last);
+    if (!rival_) return;
+    set(kRivalMark, kY, kBarFoot - kMarkUp - kBarLength * now.rival_share);
+    set(kBetween, kY, kBarFoot - kBarLength * last);
+    set(kBetween, kScaleY, kBarFill * std::fabs(now.share - now.rival_share));
+}
+
+// 0x1DC010 counts, 0x2008D0 shows.
+void RaceHud::show_reverse(bool turned)
+{
+    if (turned && !turned_) reverse_.play(0, anims_.get(kReverseAnim), true);
+    turned_for_ = turned ? (turned_ ? (turned_for_ + 1) % kReverseBeat : 0) : 0;
+    turned_ = turned;
+    if (!turned) return;
+    if (turned_for_ == 1) play_system_sound(3);
+    reverse_.advance(0);
+}
+
+Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceTally* tally)
+{
+    const float shown = metric_ ? now.kmh : now.kmh / kKmhPerMile;
+    const auto follow = [&](Needle& needle, float value) { // once given up they stay within a step of where they were
+        Needle next = needle;
+        next.follow(value);
+        if (!given_up_) needle = next;
+        return next.angle;
+    };
+    const float speed = follow(speed_, shown), revs = follow(revs_, now.rpm), boost = follow(boost_, now.boost - 1);
+
+    drivers_view_ = drivers_view;
+    for (const i32 id : kDriversGroups) show(id, with_meters_ && drivers_view);
+    for (const i32 id : kBehindGroups) show(id, with_meters_ && !drivers_view);
+
+    show(kMirrorGroup, with_mirror_ && drivers_view);
+
+    const int gear = now.gear < 0 ? 18 : now.gear == 0 ? 17 : one_gear_ ? 16 : now.gear + 7;
+    for (std::size_t layout = 0; layout < 2; ++layout) {
+        palette(kMission[layout], now.throttle < 1 ? 0 : 1);
+        picture(meters_, kGear[layout], gear);
+        const auto turn = [&](i32 id, float angle) { meters_.set_property(meters_.item_by_id(id), kRotation, angle); };
+        meters_.set_property(meters_.item_by_id(kSideBrake[layout]), kOpacity, now.side_brake > 0 && over_ == 0 ? 1.0f : 0.0f);
+        int rest = static_cast<int>(shown);
+        for (i32 place = 0; place < 3; ++place, rest /= 10) picture(meters_, kUnits[layout] - place, 21 + rest % 10);
+        turn(kRevsNeedle[layout], revs);
+        turn(kBoostNeedle[layout], boost);
+    }
+    meters_.set_property(meters_.item_by_id(kSpeedNeedle), kRotation, speed);
+    if (with_bars_) {
+        fill(brakes_, now.brake_fade);
+        fill(tyres_, now.tyre_wear);
+    }
+    if (with_course_bar_) show_course_bar(now);
+    show_reverse(now.wrong_way);
+    if (with_arrows_) {
+        if (turned_) arrows_.clear();
+        else arrows_.frame(now.corners, given_up_);
+    }
+    if (tally) {
+        const Panel& p = *layout_;
+        int total = std::clamp(tally->score, 0, kMostPoints);
+        if (drift_) {
+            const auto hold = given_up_ ? DriftBoard::Hold::GivenUp : over_ > 0 ? DriftBoard::Hold::Over : DriftBoard::Hold::None;
+            drift_->frame(*tally, anims_, frames_ < 5, hold, voice_);
+            total = drift_->total();
+            const int left = std::clamp(tally->sections_left, 0, 99);
+            picture(panel_, p.level, p.digits + left / 10);
+            picture(panel_, p.level + 1, p.digits + left % 10);
+        }
+        drain(spirits_[0], tally->life, now.touched_wall);
+        drain(spirits_[1], now.rival_life, now.rival_touched_wall);
+        if (kind_ == kDamageKind) { // 0x1F3950
+            const Spirit& own = spirits_[0];
+            panel_.set_property(panel_.item_by_id(0), kScaleX, static_cast<float>(own.life) * kLifeBar);
+            panel_.set_property(panel_.item_by_id(1), kScaleX, static_cast<float>(own.life + own.lost) * kLifeBar);
+        }
+        if (kind_ == kSpiritKind) show_spirits(now.gap);
+        if (kind_ == 3 || kind_ == 4) show_duel(now);
+        if (p.time >= 0) write_time(p.time, tally->time);
+        if (p.limit >= 0) write_time(p.limit, tally->time_limit);
+        if (p.total >= 0) write_points(p.total, total);
+        if (p.wanted >= 0) write_points(p.wanted, kind_ == kWantedKind ? tally->section_wanted : versus_ ? now.rival_score : tally->score_wanted);
+    }
+    if (frames_ < 1000) ++frames_;
+    dark_ = part_dark(coming_); // 0x1F99A0
+    if (coming_ > 0) --coming_;
+    if (over_ > 0) { // 0x1F6AA0; the animation's last frame counts too
+        const bool told = kind_ >= 0 && !again_;
+        if (over_ == 1 && told) { // CONCLUDE or RETIRE
+            picture(end_, 0, given_up_ ? 6 : 2);
+            picture(end_, 1, given_up_ ? 7 : 3);
+            end_.play(0, anims_.get(kEndAnim), false);
+        }
+        end_shown_ = told && end_.advance(0);
+        dark_ = part_dark(again_ ? over_ - 1 - kBeforeAgain : over_ - 2 - anims_.get(kEndAnim)->length - kBeforeDark);
+        ++over_;
+    }
+    return countdown_.frame(start_);
+}
+
+void RaceHud::draw(Renderer2D& r, TextRenderer& text, bool paused)
+{
+    const auto dial = [&](u32 entry, float x, float y) {
+        if (entry == 0) return;
+        if (const Texture* t = r.texture(PictureRef{entry, 0, 0, 0}, false)) r.draw(*t, x, y);
+    };
+    // The dials are at depth 8, before their backs and behind the needles, the hubs and the digits.
+    meters_.draw_layers(r, 9, 15);
+    if (with_meters_ && drivers_view_) {
+        dial(speed_dial_, 216, 312);
+        dial(revs_dial_, 304, 312);
+        dial(boost_dial_, 156, 362);
+    } else if (with_meters_) {
+        r.put(Renderer2D::Place::Right);
+        dial(revs_dial_, 496, 280);
+        dial(boost_dial_, 456, 248);
+        r.put(Renderer2D::Place::Middle);
+    }
+    meters_.draw_layers(r, 0, 7);
+    if (!texts_set_) {
+        if (const TextBank* bank = text.bank()) {
+            const std::array<std::pair<i32, u32>, 3> texts{{{layout_->model, model_}, {layout_->maker, maker_}, {layout_->name, name_}}};
+            for (const auto& [id, string] : texts)
+                if (id >= 0) panel_.set_text(panel_.item_by_id(id), bank->string(string), 3);
+            if (kind_ == kSpiritKind && versus_) {
+                for (std::size_t i = 0; i < 2; ++i) panel_.set_text(panel_.item_by_id(27 + static_cast<i32>(i)), ascii_to_glyphs(players_[i]), 1);
+            } else if (kind_ == kSpiritKind) { // the titles of the week, and the rival's nickname
+                std::vector<u16> titles = bank->string(kFirstTitle + static_cast<u32>(titles_[0]));
+                const std::vector<u16>& second = bank->string(kSecondTitle + static_cast<u32>(titles_[1]));
+                titles.insert(titles.end(), second.begin(), second.end());
+                panel_.set_text(panel_.item_by_id(27), std::move(titles), 1);
+                panel_.set_text(panel_.item_by_id(28), bank->string(kNickname + static_cast<u32>(driver_)), 1);
+            }
+        }
+        texts_set_ = true;
+    }
+    panel_.draw(r, &text);
+    if (drift_) drift_->draw(r);
+    if (turned_) reverse_.draw(r);
+    if (with_arrows_ && !turned_ && !paused) arrows_.draw(r);
+    if (countdown_.shown()) start_.draw(r);
+    if (end_shown_) end_.draw(r);
+}
+
+} // namespace txrd2r

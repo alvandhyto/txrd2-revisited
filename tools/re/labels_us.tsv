@@ -1,0 +1,191 @@
+# Function names for the NTSC-U executable (SLUS_213.94), passed to analyze.py with --labels so names
+# accumulate across runs. Addresses and our own names only; never instructions.
+# Format: address<TAB>name   (a trailing comment says how sure we are and where it is documented)
+
+# BUILD.TOC / BUILD.DAT archive (docs/formats/build_archive.md)
+0x001a1400	archive_open	# [C] build_archive.md §3.1
+0x001a13c0	archive_close	# [C] frees the TOC buffer
+0x001a10f0	archive_read	# [I] builds a read request for one entry, §3.2
+0x001a11d0	archive_read_ex	# [I] same with more options, §3.2
+0x001a12f0	archive_max_size	# [C] largest buffer needed for a range of entries, §3.2
+0x00131d20	archive_remap_index	# [C] variant remapping of index ranges, §3.3
+0x00188830	archive_find_slot	# [C] picks an entry by tag slot and condition, §2.3
+
+# Helpers seen from the archive code; roles inferred from how they are called
+0x0014aff0	cd_find_file	# [I] path -> sector and size
+0x0014ae90	cd_read_file	# [I] path -> buffer
+0x0014ad10	file_request	# [I] submits a read request block
+0x001438d0	memcmp	# [I] 52-byte compare loop, compares the TOC header
+0x001003d0	alloc_aligned	# [I] allocation with an alignment argument
+0x00100290	free	# [I]
+
+# Boot and the mode loop (docs/specs/boot.md)
+0x00131dd0	main	# [C] §1
+0x001626d0	system_init	# [I] opens the archive among other things
+0x00162640	system_shutdown	# [I] closes the archive
+0x00162540	mode_loop	# [C] §1
+0x001a0a50	set_next_mode	# [C] §1.1
+0x001a0a40	get_next_mode	# [C]
+0x001a0aa0	task_run_frame	# [I] returns non-zero when the mode is done
+0x00163130	mode_release_pools	# [I]
+0x003299a0	movie_task	# [I] boot pictures and movies; returns to a stored mode (specs/boot.md §1.1, §2)
+0x003295b0	movie_picture_step	# [C] loads and times one boot picture (§2-3)
+0x00329490	movie_set_fade	# [I] fade value 0..1 (§3.1)
+0x0022aaa0	boot_picture_info	# [C] reads (left, right, frames) from the table at 0x3d87e0
+0x00151c50	tex_upload_picture	# [C] uploads one TIM2 picture; picks a swizzled transfer format (tim2.md §6.1)
+0x00152260	gs_image_transfer	# [I] builds and sends a GIF image transfer
+0x001504d0	tim2_fix_tex0_psm	# [I] sets TEX0.PSM from the image type for every picture of a TIM2
+0x001512a0	tim2_fill_texture_desc	# [I] fills a texture descriptor from a picture header, incl. its position (tim2.md §6.2)
+0x00205fb0	screen_on_loaded	# [C] finds the layout tables of a loaded screen file (screen.md §2.1)
+0x00204fc0	screen_draw_list	# [C] draws one child list, last item first, recursing into groups (screen.md §2.6)
+0x00205dc0	screen_draw	# [C] draws a screen from its root child list
+0x002062f0	screen_load	# [I] reserves buffers and starts reading a screen file
+0x00206ab0	screen_load_from_table	# [I] loads one screen from the table at 0x3c5270 (frontend.md §1)
+0x0020e1f0	frontend_load_page	# [C] loads every screen of the current page (frontend.md §2)
+0x0020e3e0	frontend_page_memory	# [C] largest memory any page needs
+0x0020b510	homemenu_setup	# [C] HOMEMENU set-up task; picks the first page (frontend.md §3)
+0x002119a0	frontend_first_page	# [C] first page: 1 on the first visit, 15 when the where-from byte is 0 (frontend.md §3)
+0x0020e710	frontend_switch_page	# [I] copies the requested page into the current one
+0x0023f140	mainmenu_texts	# [C] page 15 task step: caption and sub-menu strings (frontend.md §4.1)
+0x00222fb0	screen_text_set	# [C] draws a string id into a text box of a screen
+0x00202780	screen_text_box	# [C] text object from a text box (screen.md §2.5)
+0x00204bd0	screen_find_text_box	# [C] walks the tree to a text box, fills the text object
+0x0020a080	text_draw_id	# [C] draws string id with a text object (text.md §2-3)
+0x002090c0	text_draw	# [I] lays out and draws a string
+0x002070c0	text_align_y	# [C] vertical alignment flags 0x10/0x20/0x40/0x80
+0x002071b0	text_align_x	# [C] horizontal alignment flags 0x1/0x2/0x4/0x8
+0x0020aac0	text_line_width	# [C] sums glyph widths of a line (font.md §5)
+0x00208c20	text_get	# [C] string id to pointer (text.md §2)
+0x00208ab0	text_load	# [C] loads 19,074 and 19,075 with a 10,298-entry offset table
+0x0020a6d0	font_load_all	# [C] loads font slots and the width table (font.md §1)
+0x00208e40	font_load_slot	# [C] loads one bitmap font slot
+0x002072e0	text_format	# [I] expands argument codes into a string
+0x00202970	anim_evaluate	# [C] evaluates one animation slot at its time (anim.md §4)
+0x00203230	anim_start	# [C] starts an animation in a screen slot
+0x00203390	anim_field	# [C] property number to record field (anim.md §3)
+0x002069b0	anim_bank_get	# [C] animation by number from the bank (19,722)
+0x002234e0	screen_anim_advance	# [C] advance one slot if playing
+0x00223610	screen_anim_play	# [C] start bank animation n in a slot of a screen
+0x002210f0	widget_picture_update	# [C] two-sprite picture widget, frontend.md §4.2
+0x002211d0	widget_picture_init	# [C]
+0x00222350	widget_list_init	# [C] hides a group's children, pulse on the selected one
+0x0023fc40	mainmenu_init	# [C] starting cursor and enabled masks (frontend.md §4.3)
+0x0023f830	mainmenu_open	# [C] entrance animations and widgets
+0x0023f670	mainmenu_opening	# [C] advances the entrance, then shows the art
+0x0023fa40	mainmenu_draw	# [C]
+0x0023f380	mainmenu_draw_icons	# [C]
+0x002044c0	screen_draw_sprite	# [C] blend, colour, palette (screen.md §2.3)
+0x0023f530	mainmenu_close	# [I]
+0x0023ee30	mainmenu_update	# [I] input through the list navigator
+0x0014bfb0	pad_logical_update	# [C] 26 logical buttons from the pad table (input.md §1)
+0x0023eb40	mainmenu_confirm	# [C] confirm by state and cursor (frontend.md §4.5)
+0x0014c840	pad_repeat_update	# [I] repeat mask (input.md §2)
+0x00217030	nav_row_left	# [C] cursor -1 with move kind
+0x0014ca80	pad_set_repeat	# [I] per-button repeat parameters
+0x00217130	nav_row_right	# [C] cursor +1 with move kind
+0x002196e0	pad_menu_codes	# [C] one menu code per pad per frame (input.md §3)
+0x00217270	nav_row_new	# [C] row navigator on a cursor byte and a mask word
+0x00219d60	pad_manager_init	# [C]
+0x001e9b70	cursor_step	# [C] wrap and skip disabled (frontend.md §4.3)
+0x0023d9f0	nav_input	# [C] code to navigator method (frontend.md §4.4)
+0x0020ddc0	menu_sound	# [C] system sound table (frontend.md §4.6)
+0x0023deb0	nav_dispatch	# [C] walks focused navigators up to parents
+0x0020c5c0	page_request	# [C]
+0x0023de30	nav_select_state	# [C]
+0x0020ceb0	state_request	# [C]
+0x00222580	widget_mask	# [C] opacity 1.0 / 0.3 per child by mask bit
+0x0020c610	page_frame_logic	# [C] state change: close, switch, open, opening (frontend.md §4.7)
+0x00221aa0	widget_list_activate	# [C] 0 hides every child; 1 shows only the current one
+0x00228520	help_bar_draw	# [C] -1: 19,584 with hint bits; else 19,583 with a message (frontend.md §5)
+0x001d80e0	system_sound_play	# [C] sound channel 0, method +0x24 (sound_bank.md §4)
+0x001ac1f0	sound_bank_load	# [I] slot, header entry, body entry
+0x0020d430	page_music_choice	# [I] picks the music track for a page (music.md §3)
+0x001d8420	music_start	# [I] starts a track change
+0x0020ea90	page_factory	# [C] page number to page object constructor (frontend.md §2)
+0x00296f10	option_init	# [C] page 22 GAME OPTION constructor (frontend.md §6.1)
+0x00293990	option_update	# [C] page 22 input (frontend.md §6.3)
+0x00292cd0	option_live_apply	# [C] volumes written live in SOUND CONFIG (frontend.md §6.3)
+0x00292e50	option_back	# [C] frontend.md §6.5
+0x00293050	option_confirm	# [C] frontend.md §6.4
+0x00292800	option_r1_default	# [C] section defaults into the working copies (frontend.md §6.5)
+0x00293380	option_state_switch	# [C] keep or drop changes, reload on leaving the icon row (frontend.md §6.6)
+0x00295e20	option_open	# [C] frontend.md §6.7
+0x00295530	option_close	# [C] frontend.md §6.7
+0x00295300	option_draw_icons	# [C] frontend.md §6.8
+0x00294f30	option_draw_game	# [C] frontend.md §6.8
+0x00294c10	option_draw_sound	# [C] frontend.md §6.8
+0x00293d90	option_draw_view	# [C] frontend.md §6.8
+0x00294990	option_slider	# [C] volume slider widget (frontend.md §6.8)
+0x002959e0	option_opening	# [C] frontend.md §6.7
+0x00157c10	system_config_defaults	# [C] option settings defaults (frontend.md §6.2)
+0x00157be0	system_config_game_defaults	# [C]
+0x00157bb0	system_config_sound_defaults	# [C]
+0x00157bd0	system_config_view_defaults	# [C]
+0x00314c00	save_state	# [C] returns the save state; option settings at +0x21D40 (frontend.md §6.2)
+0x001d82b0	bgm_volume_set	# [C] 0x3998 x setting / 15 to the music channels (frontend.md §6.6)
+0x001d8020	se_volume_set	# [C] 0x180 x setting / 15 to ten channels (frontend.md §6.6)
+0x00218830	nav_option_new	# [C] option navigator over a (min, max, byte) range (frontend.md §6.1)
+0x002162b0	nav_slider_new	# [C] clamping value navigator (frontend.md §6.1)
+0x00217a20	nav_list_new	# [C] list navigator of n rows (frontend.md §6.1)
+0x002185c0	nav_option_dec	# [C] wrapping decrement with move kind
+0x001ee180	value_range_init	# [C] (min, max, byte) with the byte clamped to max - 1
+0x002186d0	nav_option_inc	# [C] wrapping increment with move kind
+0x00222f10	screen_text_set_palette	# [C] string id into a text box with a starting palette
+0x00223020	screen_item_show	# [C]
+0x00223070	screen_item_hide	# [C]
+0x00203160	anim_start_on_item	# [C] start with every key's item replaced (anim.md §4)
+0x001ec4c0	screen_item_set_property	# [C] item, property, value by item type
+0x00296780	option_draw	# [C] frontend.md §6.8
+0x0021e080	dialog_open	# [C] shared message / YES-NO window (frontend.md §7)
+0x002126b0	frontend_pad_masks	# [C] busy bits block menu input (frontend.md §7)
+0x0021db60	dialog_draw	# [C] per-frame phases and texts (frontend.md §7)
+0x0020cfa0	frontend_busy_set	# [C]
+0x0021cfe0	dialog_close	# [C] returns 1 while closing (frontend.md §7)
+0x0020cf80	frontend_busy_clear	# [C]
+0x00292490	option_load_buttons	# [C] grid values and masks from the maps (frontend.md §6.10)
+0x00291de0	option_row_button	# [C] function row to logical button (frontend.md §6.10)
+0x00294060	option_refresh_buttons	# [C] button pictures and redundancy (frontend.md §6.10)
+0x00291d20	option_value_button	# [C] value to logical button (frontend.md §6.10)
+0x00294710	option_draw_pad	# [C] frontend.md §6.10
+0x00292040	option_load_button_map	# [C] one map entry into the grid (frontend.md §6.10)
+0x00294280	option_draw_buttons	# [C] frontend.md §6.10
+0x00291ef0	option_button_value	# [C] logical button to value (frontend.md §6.10)
+0x00157b40	player_controls_defaults	# [C] frontend.md §6.10
+0x0022cf50	button_map_identity	# [C] 26 entries
+0x0019edf0	save_path_name	# [C] folder / icon / data file names (formats/memcard.md §2)
+0x003406f0	save_request_setup	# [C] save manager from a page's request (formats/memcard.md §4)
+0x0019fcf0	save_state_machine	# [C] formats/memcard.md §3
+0x0014d8d0	mc_queue_command	# [C] command number = libmc RPC function (formats/memcard.md §3)
+0x0036a5a0	page1_init	# [C] memory card page (formats/memcard.md §4)
+0x0014d640	mc_dispatch	# [C]
+0x0033dc70	save_job_write_steps	# [C] copy, CRC-16s, write files, keep summary (formats/memcard.md §5.1)
+0x0019ec00	card_manager_for	# [C] request +0x10 picks a manager (formats/memcard.md §4)
+0x0033e0d0	save_job_read_steps	# [C] read and check the data file (formats/memcard.md §5.2)
+0x00340b30	save_request_clear	# [C] formats/memcard.md §4
+0x0033fbd0	save_job_build_files	# [C] file list and icon.sys (formats/memcard.md §5.1, §6)
+0x00340510	save_job_reset	# [C] also loads the icon, archive entry 0 (formats/memcard.md §7)
+0x0036a8d0	page1_draw_status	# [C] status -> message, kind, answers (specs/frontend.md §8)
+0x00340320	save_job_step	# [C] specs/frontend.md §8.1
+0x0033f2d0	save_job_load	# [C] job 1 (specs/frontend.md §8.2)
+0x00314d40	save_job_step_and_queue	# [C] display queue (specs/frontend.md §8.3)
+0x0033ee30	save_job_save	# [C] job 2 (specs/frontend.md §8.2)
+0x00314e40	save_job_shown_status	# [C] specs/frontend.md §8.3
+0x0033f650	save_job_autoload	# [C] job 0: the decision (frontend.md §8.5)
+0x0033e660	save_job_answer_move	# [C] specs/frontend.md §8.1
+0x0020b2e0	frontend_leave_task	# [C] pages 52/53/54 → CAR_RUN / MOVIE / HOMEMENU (frontend.md §8.5)
+0x0033ece0	save_job_load_end	# [C] end of a load: 19, or 33 / 27 (frontend.md §8.5)
+0x0036ba80	page1_update	# [C] memory card page update; at boot queues the boot movies (frontend.md §8.5)
+0x0033ebc0	save_job_read_failed	# [C] 34 for job 0, 20 otherwise (frontend.md §8.5)
+0x00329e00	movie_queue_clear	# [C] clears the movie queue at 0x5014D0 (specs/boot.md §4)
+0x0033fa00	save_job_no_card	# [C] 31 for job 0, 9 otherwise (frontend.md §8.5)
+0x001629f0	movie_open	# [C] movie n through the table at 0x3979B0 (specs/boot.md §4)
+0x0033e810	save_job_card_answer	# [C] by the card manager's state (frontend.md §8.5)
+0x00323760	page0_confirm	# [C] name entry: keys, Bs, End, YES starts the new game (frontend.md §9)
+0x00321da0	page0_init	# [C] name entry page (frontend.md §9)
+0x00323650	page0_back	# [C] name entry: delete, or page 15 when empty (frontend.md §9)
+0x00323f70	page0_update	# [C] (frontend.md §9)
+0x00362950	model_wheel_desc	# [C] 5-byte wheel description per axle (car_model.md 9b)
+0x00186890	car_wheel_spec	# [C] record +0xBD4 front / +0x1360 rear
+0x00176a40	parts_loader_new	# [C] object at 0x3FADF0, resource kinds at 0x3E2050
+0x00177470	load_rims	# [C] entries 0xA16 + n, n < 0x112
+0x00177b20	load_tyres	# [C] entries 0xA12 + n, n < 4
