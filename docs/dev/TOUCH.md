@@ -49,6 +49,18 @@ TOUCH SCREEN's BUTTON LAYOUT opens an editor (`OptionState::Layout`, `TouchUse::
 - The area around the steering is the half of the screen its buttons are in; with one button in each half only they steer.
   A larger slider needs a longer way to full lock.
 
+### The race's display
+The same editor moves the parts of a race's display (`HudPiece`), only where the touch controls are on the screen: a Mac's stays as it is.
+- The parts: the panel's left side (car or points) and right side (times), COURSE GUIDE, the course bar, the meters of the view from
+  behind, the driver's, the tyre and brake bars, the mirror, and the FPS counter if it is on. All can be hidden.
+- `HudSample` draws them in the editor with the race's own code (`RaceHud::Setup::sample`: the meters of both views), without the page's name
+  and help bar, whose places they have. `hud_control` has each part's rectangle of the 640x448 screen, which the frame and the finger go by.
+- TURN, there while the course bar is chosen, lays it on its side with the start at the left. G and S stay upright (`draw_lying_bar`).
+- `hud_moves` makes a `HudMove` of each: `ScreenView::lean` says what an item belongs to and `Renderer2D::put` applies it to what follows,
+  anywhere in the window. The mirror's picture is moved and drawn at its new size.
+- In `extras.txt` as `touch_hud_<name>`, with a fifth number, 1, when turned.
+- Not movable: the spirit bars, the points of a drift, the countdown and other announcements, the arrows of the bends.
+
 ## Driving
 - SLIDER's steering begins where the thumb lands, anywhere in the left half below the small buttons. 0.16 heights from there is full lock;
   beyond it the middle comes along, so the way back begins at once. The value goes to the game as the left stick
@@ -73,5 +85,5 @@ TOUCH SCREEN's BUTTON LAYOUT opens an editor (`OptionState::Layout`, `TouchUse::
 
 ## Known gaps
 - NEW CAR DEALER, NUMBER PLATE and the KEYBOARD page have no `FrameCursor`: d-pad, buttons and swipes only.
-- The menus' buttons can't be moved. The editor doesn't show where a race has its meters and map. No vibration. GYRO has only had made-up readings so far.
+- The menus' buttons can't be moved. No vibration. GYRO has only had made-up readings so far.
 - Only seen with scripted fingers and with the software and Vulkan renderers, never on a phone yet.

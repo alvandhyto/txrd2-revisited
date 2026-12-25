@@ -64,8 +64,8 @@ public:
     bool advance(std::size_t slot);
 
     // An item of the root list that a wide picture has at one of its sides (Renderer2D::Place), with everything in it. The
-    // screen itself is then drawn in the middle.
-    void lean(std::size_t item, Renderer2D::Place side);
+    // screen itself is then drawn in the middle. `piece`: what the item belongs to for a player who moves the display.
+    void lean(std::size_t item, Renderer2D::Place side, HudPiece piece = HudPiece::None);
 
     // Draws the tree at an offset in 640x448 space, then the text boxes' strings (if `text` is given).
     void draw(Renderer2D& r, TextRenderer* text = nullptr, float offset_x = 0, float offset_y = 0,
@@ -84,11 +84,15 @@ private:
         i32 left = 0, top = 0, right = 0, bottom = 0; // all zero: none
         bool any() const { return (left | top | right | bottom) != 0; }
     };
+    struct Lean {
+        Renderer2D::Place side = Renderer2D::Place::Middle;
+        HudPiece piece = HudPiece::None;
+    };
     struct TextToDraw { // a text box met while drawing
         std::size_t item = 0;
         TextBox box;
         Clip clip;
-        Renderer2D::Place place = Renderer2D::Place::Middle;
+        Lean lean;
     };
     struct Slot {
         const Anim* anim = nullptr;
@@ -115,7 +119,7 @@ private:
     std::vector<std::vector<u32>> records_; // run-time copies of file_.records
     std::vector<std::vector<u16>> texts_;   // per item
     std::vector<u32> text_palettes_;        // per item
-    std::vector<Renderer2D::Place> leans_;  // per item, once one leans
+    std::vector<Lean> leans_;  // per item, once one leans
     std::array<Slot, kAnimSlots> slots_{};
 };
 

@@ -352,7 +352,8 @@ public:
         const auto [w, h] = r.picture_size(kScreenWidth * r.times_wide(), kScreenHeight);
         const CourseCamera camera = run_->camera->camera().widened(r.times_wide());
         const bool shown = run_->camera->view() == RaceCamera::View::Behind;
-        const bool mirror = with_mirror_ && !shown && !run_->camera->looking_back();
+        const bool mirror = with_mirror_ && !shown && !run_->camera->looking_back() && !r.hidden(HudPiece::Mirror);
+        const auto [mirror_x, mirror_y, mirror_w, mirror_h] = r.moved(HudPiece::Mirror, kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4);
         struct Drawn {
             Driven* car;
             std::array<PartPlace, kCarParts> parts;
@@ -392,17 +393,19 @@ public:
         turn_glows(camera);
         turn_smoke(camera);
         const auto beam = run_->me.lamps->beam(run_->me.car.frame); // only the first car's (0x13AA30)
-        gpu_course_->covered = mirror ? std::array{r.margin() + kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4} : std::array<float, 4>{};
+        gpu_course_->covered = mirror ? std::array{r.margin() + mirror_x, mirror_y, mirror_w, mirror_h} : std::array<float, 4>{};
         if (SDL_GPUTexture* t = gpu_course_->draw(camera, w, h, cars_from(camera), beam ? &*beam : nullptr))
             if (const Texture* tex = r.wrap_gpu_texture("course", t, w, h)) r.cover(*tex);
         if (mirror) { // under its frame (0x18DE80)
-            const u32 across = r.picture_size(kMirrorWidth, kMirrorWidth / 4)[0];
+            const u32 across = r.picture_size(mirror_w, mirror_h)[0];
             const CourseCamera back = run_->camera->mirror();
             turn_glows(back);
             turn_smoke(back);
+            r.put(Renderer2D::Place::Middle, HudPiece::Mirror);
             if (SDL_GPUTexture* t = gpu_course_->draw_mirror(back, across, cars_from(back)))
                 if (const Texture* tex = r.wrap_gpu_texture("mirror", t, across, across / 4))
                     r.draw_scaled(*tex, kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4);
+            r.put(Renderer2D::Place::Middle);
         }
         hud_->draw(r, *text_, pause_->paused());
         if (guide_) {
@@ -609,7 +612,7 @@ private:
         box.x0 = 320, box.y0 = y, box.x1 = 628, box.y1 = y + 16;
         box.align = 0x14; // at the right
         box.palette = 1;  // white
-        ctx.renderer.put(Renderer2D::Place::Right);
+        ctx.renderer.put(Renderer2D::Place::Right, HudPiece::Race);
         text_->draw(box, ascii_to_glyphs(line));
         ctx.renderer.put(Renderer2D::Place::Middle);
     }

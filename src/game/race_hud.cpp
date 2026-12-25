@@ -242,6 +242,7 @@ std::optional<RaceHud> RaceHud::load(const Vfs& vfs, const Setup& setup, std::st
     hud.driver_ = setup.driver;
     const Panel& layout = *hud.layout_;
     hud.versus_ = setup.versus;
+    hud.sample_ = setup.sample;
     hud.players_ = setup.players;
     if (setup.kind == 1 || (setup.versus && setup.kind == kWantedKind)) {
         auto drift = ScreenView::load(vfs, kDriftEntry, error);
@@ -310,15 +311,21 @@ void RaceHud::show(i32 id, bool shown) { meters_.set_visible(meters_.item_by_id(
 void RaceHud::lean_out()
 {
     using Place = Renderer2D::Place;
-    for (const i32 id : {kRivalMark, kOwnMark, kBetween, kBehindBoth, kCourseBar}) meters_.lean(meters_.item_by_id(id), Place::Left);
-    for (const i32 id : {kBehindGroups[0], kBehindGroups[1], kBehindGroups[2], brakes_.id, tyres_.id, kBarFrame}) meters_.lean(meters_.item_by_id(id), Place::Right);
+    for (const i32 id : {kRivalMark, kOwnMark, kBetween, kBehindBoth, kCourseBar}) meters_.lean(meters_.item_by_id(id), Place::Left, HudPiece::CourseBar);
+    for (const i32 id : kBehindGroups) meters_.lean(meters_.item_by_id(id), Place::Right, HudPiece::Meters);
+    for (const i32 id : kDriversGroups) meters_.lean(meters_.item_by_id(id), Place::Middle, HudPiece::Dials);
+    for (const i32 id : {brakes_.id, tyres_.id, kBarFrame}) meters_.lean(meters_.item_by_id(id), Place::Right, HudPiece::Bars);
+    meters_.lean(meters_.item_by_id(kMirrorGroup), Place::Middle, HudPiece::Mirror);
     const auto lean = [&](std::initializer_list<i32> left, std::initializer_list<i32> right) {
-        for (const i32 id : left) panel_.lean(panel_.item_by_id(id), Place::Left);
-        for (const i32 id : right) panel_.lean(panel_.item_by_id(id), Place::Right);
+        for (const i32 id : left) panel_.lean(panel_.item_by_id(id), Place::Left, HudPiece::Car);
+        for (const i32 id : right) panel_.lean(panel_.item_by_id(id), Place::Right, HudPiece::Race);
     };
     switch (layout_->entry) { // the groups, texts and backs of each panel
     case 19084: return lean({36, 38, 42, 43}, {37, 39, 40, 41, 44});
     case 19086: return lean({22, 23, 26, 27, 28}, {24, 25, 29});
+    case 19087: // its clock
+        for (const i32 id : {32, 33}) panel_.lean(panel_.item_by_id(id), Place::Middle, HudPiece::Race);
+        return;
     case 19088: return lean({20, 21, 22, 26}, {23, 24, 25, 27});
     case 19089: return lean({}, {26, 27, 28, 29});
     case 19090: return lean({37, 41, 43, 44}, {38, 39, 40, 42, 45});
@@ -489,8 +496,8 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
     const float speed = follow(speed_, shown), revs = follow(revs_, now.rpm), boost = follow(boost_, now.boost - 1);
 
     drivers_view_ = drivers_view;
-    for (const i32 id : kDriversGroups) show(id, with_meters_ && drivers_view);
-    for (const i32 id : kBehindGroups) show(id, with_meters_ && !drivers_view);
+    for (const i32 id : kDriversGroups) show(id, with_meters_ && (drivers_view || sample_));
+    for (const i32 id : kBehindGroups) show(id, with_meters_ && (!drivers_view || sample_));
 
     show(kMirrorGroup, with_mirror_ && drivers_view && !now.looks_back);
 
@@ -558,24 +565,53 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
     return countdown_.frame(start_);
 }
 
+// The course bar on its side, for a touch screen's player: the picture's G and S, at its ends, stay upright.
+void RaceHud::draw_lying_bar(Renderer2D& r) const
+{
+    const std::size_t item = meters_.item_by_id(kCourseBar);
+    const auto& slots = meters_.file().picture_slots;
+    const auto number = static_cast<std::size_t>(std::max(meters_.property(item, kPicture), 0.0f));
+    if (number >= slots.size() || slots[number].picture < 0) return;
+    const Texture* t = r.texture(PictureRef{kMetersEntry, static_cast<u32>(meters_.file().tim2_offset), static_cast<u32>(slots[number].picture), 0}, false);
+    if (!t) return;
+    const TapPlace at = meters_.place_of(item);
+    const float letter = at.x1 - at.x0; // they are squares
+    r.put(Renderer2D::Place::Left, HudPiece::CourseBar);
+    const auto part = [&](float y0, float y1, bool upright) {
+        const float v0 = (y0 - at.y0) / static_cast<float>(t->height), v1 = (y1 - at.y0) / static_cast<float>(t->height), u1 = letter / static_cast<float>(t->width);
+        std::array<Vertex2D, 4> v{{{at.x0, y0, 0, v0, {255, 255, 255, 255}}, {at.x1, y0, u1, v0, {255, 255, 255, 255}}, {at.x0, y1, 0, v1, {255, 255, 255, 255}}, {at.x1, y1, u1, v1, {255, 255, 255, 255}}}};
+        if (upright) v[0].u = u1, v[1].v = v1, v[2].v = v0, v[3].u = 0;
+        r.draw_strip(t, v.data(), v.size());
+    };
+    part(at.y0, at.y0 + letter, true);
+    part(at.y0 + letter, at.y1 - letter, false);
+    part(at.y1 - letter, at.y1, true);
+    r.put(Renderer2D::Place::Middle);
+}
+
 void RaceHud::draw(Renderer2D& r, TextRenderer& text, bool paused)
 {
     const auto dial = [&](u32 entry, float x, float y) {
         if (entry == 0) return;
         if (const Texture* t = r.texture(PictureRef{entry, 0, 0, 0}, false)) r.draw(*t, x, y);
     };
+    const bool lying = with_course_bar_ && r.turned(HudPiece::CourseBar);
+    show(kCourseBar, with_course_bar_ && !lying);
+    if (lying) draw_lying_bar(r);
     // The dials are at depth 8, before their backs and behind the needles, the hubs and the digits.
     meters_.draw_layers(r, 9, 15);
-    if (with_meters_ && drivers_view_) {
+    if (with_meters_ && (drivers_view_ || sample_)) {
+        r.put(Renderer2D::Place::Middle, HudPiece::Dials);
         dial(speed_dial_, 216, 312);
         dial(revs_dial_, 304, 312);
         dial(boost_dial_, 156, 362);
-    } else if (with_meters_) {
-        r.put(Renderer2D::Place::Right);
+    }
+    if (with_meters_ && (!drivers_view_ || sample_)) {
+        r.put(Renderer2D::Place::Right, HudPiece::Meters);
         dial(revs_dial_, 496, 280);
         dial(boost_dial_, 456, 248);
-        r.put(Renderer2D::Place::Middle);
     }
+    r.put(Renderer2D::Place::Middle);
     meters_.draw_layers(r, 0, 7);
     if (!texts_set_) {
         if (const TextBank* bank = text.bank()) {

@@ -202,11 +202,11 @@ void ScreenView::set_text(std::size_t item, std::vector<u16> glyphs, u32 palette
     text_palettes_[item] = palette;
 }
 
-void ScreenView::lean(std::size_t item, Renderer2D::Place side)
+void ScreenView::lean(std::size_t item, Renderer2D::Place side, HudPiece piece)
 {
     if (item >= records_.size()) return;
-    leans_.resize(records_.size(), Renderer2D::Place::Middle);
-    leans_[item] = side;
+    leans_.resize(records_.size());
+    leans_[item] = {side, piece};
 }
 
 void ScreenView::play(std::size_t slot, const Anim* anim, bool loop, std::size_t item)
@@ -365,7 +365,7 @@ void ScreenView::draw(Renderer2D& r, TextRenderer* text, float offset_x, float o
 void ScreenView::draw_texts(Renderer2D& r, TextRenderer& text, const std::vector<TextToDraw>& found) const
 {
     for (const TextToDraw& t : found) {
-        if (!leans_.empty()) r.put(t.place);
+        if (!leans_.empty()) r.put(t.lean.side, t.lean.piece);
         if (t.clip.any()) set_clip(r, t.clip);
         text.draw(t.box, texts_[t.item]);
         if (t.clip.any()) r.clear_clip();
@@ -414,7 +414,7 @@ void ScreenView::draw_list(Renderer2D& r, std::size_t list, const Affine& parent
         if (!visible(index)) continue;
         const ScreenItem& item = file_.items[index];
         if (item.type != ScreenItemType::Group && (iword(index, W_LAYER) < front || iword(index, W_LAYER) > back)) continue;
-        if (depth == 0 && !leans_.empty()) r.put(leans_[index]);
+        if (depth == 0 && !leans_.empty()) r.put(leans_[index].side, leans_[index].piece);
         const std::size_t first_text = texts ? texts->size() : 0;
         const Affine m = parent.then(fword(index, W_X), fword(index, W_Y), fword(index, W_SCALE_X),
                                      fword(index, W_SCALE_Y), fword(index, W_ROTATION));
@@ -523,13 +523,13 @@ void ScreenView::draw_list(Renderer2D& r, std::size_t list, const Affine& parent
             b.align = word(index, W_PARAM2);
             b.opacity = alpha;
             b.palette = text_palettes_[index];
-            texts->push_back({index, b, text_clip(index, depth)});
+            texts->push_back({index, b, text_clip(index, depth), {}});
             break;
         }
         }
         if (clipped) r.clear_clip();
         if (depth == 0 && !leans_.empty() && texts)
-            for (std::size_t i = first_text; i < texts->size(); ++i) (*texts)[i].place = leans_[index];
+            for (std::size_t i = first_text; i < texts->size(); ++i) (*texts)[i].lean = leans_[index];
     }
     if (depth == 0 && !leans_.empty()) r.put(Renderer2D::Place::Middle);
 }

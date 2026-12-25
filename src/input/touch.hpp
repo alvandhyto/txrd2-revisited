@@ -5,6 +5,7 @@
 #pragma once
 
 #include "base/bytes.hpp"
+#include "render/hud_pieces.hpp"
 
 #include <array>
 #include <map>
@@ -29,16 +30,17 @@ enum class TouchUse : u8 {
     Watch,       // a movie or picture that can't be skipped: nothing
 };
 
-// Where the player put driving's controls, as changes to where they are to begin with.
+// Where the player put driving's controls and the parts of a race's display, as changes to where they are to begin with.
 struct TouchLayout {
     struct Place {
         int x = 0, y = 0;   // thousandths of the window's height
         int size = 100;     // percent
         bool hidden = false;
+        bool turned = false;    // the course bar, lying instead of upright
         bool operator==(const Place&) const = default;
     };
     static constexpr int kLeast = 50, kMost = 200;
-    static constexpr std::size_t kPlaces = 13; // TouchControl::Id from Steer to Pause
+    static constexpr std::size_t kPlaces = 13 + kHudPieces; // TouchControl::Id from Steer to Fps
     std::array<Place, kPlaces> places{};
 
     bool operator==(const TouchLayout&) const = default;
@@ -72,7 +74,8 @@ struct TouchControl {
     enum class Id : u8 {
         DPad, Ok, Back, L1, L2, R1, R2, Start,                                                           // menus
         Steer, SteerLeft, SteerRight, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
-        Smaller, Bigger, Hide, Reset, Done,                                                              // the editor's own
+        Car, Race, Map, CourseBar, Meters, Dials, Bars, Mirror, Fps,                                     // HudPiece, only in the editor
+        Smaller, Bigger, Hide, Reset, Done, Turn,                                                            // the editor's own
         Skip,                                                                                            // movies
     };
     Id id = Id::Ok;
@@ -84,6 +87,10 @@ struct TouchControl {
     bool hidden = false;       // by the player: only the editor still has it
     TouchPoint home{};         // where it is until the player moves it
 };
+
+// A part of the display where the layout has it, and what that does to all of them. `width`: of the window, in heights.
+TouchControl hud_control(HudPiece piece, const TouchLayout& layout, float width);
+HudMoves hud_moves(const TouchLayout& layout, float width);
 
 // What the fingers gave since the last frame.
 struct TouchFrame {
@@ -106,6 +113,7 @@ public:
     // The editor (TouchUse::Edit) changes it: a finger drags a control, a second one makes it larger or smaller.
     void set_layout(const TouchLayout& layout);
     const TouchLayout& layout() const { return layout_; }
+    void show_fps(bool on); // whether the editor has the FPS counter
     bool touched() const { return !fingers_.empty(); }
     bool second_word(TouchControl::Id id) const; // of the editor's buttons: SHOW for HIDE, SURE for RESET
 
@@ -161,6 +169,7 @@ private:
     TouchSettings::Steering choice_ = TouchSettings::kTouch;
     std::optional<float> gyro_;
     TouchLayout layout_;
+    bool fps_ = false;
     float full_lock_ = kFullLock;
     std::optional<TouchControl::Id> chosen_; // in the editor
     TouchPoint grip_;                        // from the finger to the chosen control's middle

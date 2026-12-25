@@ -76,6 +76,7 @@ add_library(txrd2r_core STATIC
     src/menu/cursor.cpp
     src/menu/key_pictures.cpp
     src/menu/keyboard_picture.cpp
+    src/menu/fps_counter.cpp
     src/menu/line_letters.cpp
     src/menu/metric_pictures.cpp
     src/menu/option_pictures.cpp
@@ -199,6 +200,7 @@ if(TXRD2R_BUILD_APP)
     src/game/race_camera.cpp
     src/game/pause_menu.cpp
     src/game/race_hud.cpp
+    src/game/hud_sample.cpp
     src/game/corner_arrows.cpp
     src/game/course_guide.cpp
     src/game/race_results.cpp

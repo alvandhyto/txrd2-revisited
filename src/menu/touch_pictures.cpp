@@ -219,7 +219,7 @@ std::vector<u8> draw_touch_control(Id id, int width, int height, bool lit, u16 w
         } else if (id == Id::Skip) {
             mark = word("SKIP", 0.6f);
         } else if (id >= Id::Smaller) {
-            mark = word(id == Id::Smaller ? "-" : id == Id::Bigger ? "+" : id == Id::Done ? "DONE" : id == Id::Hide ? (ways ? "SHOW" : "HIDE") : ways ? "SURE" : "RESET",
+            mark = word(id == Id::Smaller ? "-" : id == Id::Bigger ? "+" : id == Id::Done ? "DONE" : id == Id::Turn ? "TURN" : id == Id::Hide ? (ways ? "SHOW" : "HIDE") : ways ? "SURE" : "RESET",
                         id <= Id::Bigger ? 1.1f : 0.6f);
         } else {
             mark = word(id == Id::L1 ? "L1" : id == Id::L2 ? "L2" : id == Id::R1 ? "R1" : "R2", 0.84f);

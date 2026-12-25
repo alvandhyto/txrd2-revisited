@@ -113,7 +113,7 @@ std::optional<std::array<float, 2>> on_guide(const Vec3& place, const CourseGuid
 
 void CourseGuide::draw(Renderer2D& r, const std::vector<Car>& cars) const
 {
-    r.put(Renderer2D::Place::Left); // of a wide picture
+    r.put(Renderer2D::Place::Left, HudPiece::Map); // of a wide picture
     draw_map(r, cars);
     screen_.draw(r);
     r.put(Renderer2D::Place::Middle);

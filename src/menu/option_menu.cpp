@@ -70,8 +70,8 @@ CursorMove step_clamped(int value, int count, int step)
 }
 
 OptionMenu::OptionMenu(SystemConfig& config, int from_page, KeyBindings* keys, bool* metric, Graphics* graphics, int most_samples,
-                       TouchSettings* touch)
-    : config_(config), from_page_(from_page), keys_(keys), metric_(metric), graphics_(graphics), most_samples_(most_samples), touch_(touch)
+                       TouchSettings* touch, bool* fps)
+    : config_(config), from_page_(from_page), keys_(keys), metric_(metric), fps_(fps), graphics_(graphics), most_samples_(most_samples), touch_(touch)
 {
     // 0x296F10: the icon cursor starts at 0 (coming back from page 1 the page restores it, restore_icon), every
     // working value comes from the settings, and the page is being entered (+0x258 = 1).
@@ -94,6 +94,7 @@ void OptionMenu::load_working()
     view_ = config_.view;
     view_point_ = config_.view_point;
     units_ = metric_ && *metric_ ? 1 : 0;
+    fps_value_ = fps_ && *fps_ ? 0 : 1;
 }
 
 // Left and right over the icons, round at the ends.
@@ -146,8 +147,9 @@ OptionMenu::Move OptionMenu::navigate(MenuCode code)
         break;
     case OptionState::View:
         if (is_step(code, MenuCode::Up, MenuCode::Down, &step))
-            return apply(view_row_, step_wrapping(view_row_, kViewRows, step));
+            return apply(view_row_, step_wrapping(view_row_, view_rows(), step));
         if (is_step(code, MenuCode::Left, MenuCode::Right, &step)) {
+            if (view_row_ == kFpsRow) return apply(fps_value_, step_wrapping(fps_value_, 2, step));
             if (view_row_ == 0) return apply(view_, step_wrapping(view_, 2, step));
             return apply(view_point_, step_wrapping(view_point_, kViewPoints, step));
         }
@@ -290,6 +292,7 @@ void OptionMenu::restore_section()
         d.reset_view_section();
         view_ = d.view;
         view_point_ = d.view_point;
+        fps_value_ = 1;
         break;
     case OptionState::Pad: {
         const PlayerControls defaults; // 0x157B40
@@ -490,10 +493,12 @@ void OptionMenu::complete_switch()
         case OptionState::View:
             config_.view = static_cast<u8>(view_);
             config_.view_point = static_cast<u8>(view_point_);
+            if (fps_) *fps_ = fps_value_ == 0;
             break;
         case OptionState::DefaultDone:
             config_.reset_to_defaults();
             if (metric_) *metric_ = false;
+            if (fps_) *fps_ = false;
             if (graphics_) *graphics_ = Graphics{};
             if (touch_) *touch_ = TouchSettings{};
             break;

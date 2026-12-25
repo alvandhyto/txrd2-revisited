@@ -42,10 +42,12 @@ constexpr std::array<SettingWords, TouchSettings::kRows> kSettings{{
 }};
 
 constexpr std::array<const char*, TouchLayout::kPlaces> kPlaceNames{
-    "slider", "left", "right", "accel", "brake", "side_brake", "shift_up", "shift_down", "view", "back_view", "light", "passing", "pause"};
-static_assert(static_cast<std::size_t>(Id::Pause) - static_cast<std::size_t>(Id::Steer) + 1 == TouchLayout::kPlaces);
+    "slider", "left", "right", "accel", "brake", "side_brake", "shift_up", "shift_down", "view", "back_view", "light", "passing", "pause",
+    "hud_car", "hud_race", "hud_map", "hud_course_bar", "hud_meters", "hud_dials", "hud_bars", "hud_mirror", "hud_fps"};
+static_assert(static_cast<std::size_t>(Id::Fps) - static_cast<std::size_t>(Id::Steer) + 1 == TouchLayout::kPlaces);
 
-bool can_be_placed(Id id) { return id >= Id::Steer && id <= Id::Pause; }
+bool can_be_placed(Id id) { return id >= Id::Steer && id <= Id::Fps; }
+bool of_display(Id id) { return id >= Id::Car && id <= Id::Fps; }
 std::size_t place_of(Id id) { return static_cast<std::size_t>(id) - static_cast<std::size_t>(Id::Steer); }
 // Without these there is no driving, or no way out of a race.
 bool can_be_hidden(Id id) { return can_be_placed(id) && id != Id::Steer && id != Id::SteerLeft && id != Id::SteerRight && id != Id::Accel && id != Id::Brake && id != Id::Pause; }
@@ -56,7 +58,63 @@ bool in_reach(const TouchControl& c, TouchPoint p, float reach)
     return c.across == c.down ? x * x + y * y <= 1 : std::fabs(x) <= 1 && std::fabs(y) <= 1;
 }
 
+// Always whole on the screen, also on a narrower one than it was put on.
+void put_there(TouchControl& c, const TouchLayout::Place& place, float width)
+{
+    const float size = static_cast<float>(place.size) / 100;
+    c.home = c.at;
+    if (place.turned) std::swap(c.across, c.down);
+    c.across *= size;
+    c.down *= size;
+    c.at.x = std::clamp(c.at.x + static_cast<float>(place.x) / 1000, std::min(c.across, width / 2), std::max(width - c.across, width / 2));
+    c.at.y = std::clamp(c.at.y + static_cast<float>(place.y) / 1000, std::min(c.down, 0.5f), std::max(1 - c.down, 0.5f));
+    c.hidden = place.hidden;
+}
+
+// Where the display's parts are on the 640x448 screen, which is 4:3 in the middle of the window.
+struct Corners {
+    float x0, y0, x1, y1;
+};
+constexpr std::array<Corners, kHudPieces> kHudCorners{{
+    {24, 24, 308, 72},    // the car's name, or the points
+    {480, 24, 640, 98},   // times
+    {24, 72, 152, 200},   // the course guide
+    {24, 200, 48, 424},   // the course bar
+    {456, 248, 608, 392}, // the meters from behind
+    {156, 312, 424, 426}, // the driver's
+    {456, 392, 616, 424}, // tyres and brakes
+    {192, 72, 448, 136},  // the mirror
+    {},                   // the FPS counter stands by the window's corner
+}};
+constexpr float kUnitsAcross = 480, kUnitsDown = 448; // to a height of the window
+
 } // namespace
+
+TouchControl hud_control(HudPiece piece, const TouchLayout& layout, float width)
+{
+    const Id id = static_cast<Id>(static_cast<std::size_t>(Id::Car) + static_cast<std::size_t>(piece));
+    const Corners& k = kHudCorners[static_cast<std::size_t>(piece)];
+    TouchControl c = piece == HudPiece::Fps ? control(id, 0.232f, 0.026f, 32 / kUnitsDown, 7 / kUnitsDown, 1, 0)
+                                            : control(id, width / 2 + ((k.x0 + k.x1) / 2 - 320) / kUnitsAcross, (k.y0 + k.y1) / 2 / kUnitsDown,
+                                                      (k.x1 - k.x0) / 2 / kUnitsAcross, (k.y1 - k.y0) / 2 / kUnitsDown, 1, 0);
+    put_there(c, layout.places[place_of(id)], width);
+    return c;
+}
+
+HudMoves hud_moves(const TouchLayout& layout, float width)
+{
+    HudMoves moves;
+    for (std::size_t i = 0; i < kHudPieces; ++i) {
+        const TouchControl c = hud_control(static_cast<HudPiece>(i), layout, width);
+        const float scale = static_cast<float>(layout.places[place_of(c.id)].size) / 100;
+        const float x = 320 + (c.home.x - width / 2) * kUnitsAcross, y = c.home.y * kUnitsDown;
+        HudMove& m = moves[i];
+        m = {0, 0, scale, c.hidden, layout.places[place_of(c.id)].turned};
+        m.right = x + (c.at.x - c.home.x) * kUnitsAcross - m.x_of(x, y); // its middle goes where the control's is
+        m.down = y + (c.at.y - c.home.y) * kUnitsDown - m.y_of(x, y);
+    }
+    return moves;
+}
 
 const char* TouchSettings::name(Row row) { return row < kRows ? kSettings[static_cast<std::size_t>(row)].name : ""; }
 const char* TouchSettings::help(Row row) { return row < kRows ? kSettings[static_cast<std::size_t>(row)].help : ""; }
@@ -83,7 +141,7 @@ std::string TouchSettings::to_text() const
     for (std::size_t i = 0; i < TouchLayout::kPlaces; ++i) {
         const TouchLayout::Place& p = layout.places[i];
         if (p == TouchLayout::Place{}) continue;
-        out += std::string("touch_") + kPlaceNames[i] + " = " + std::to_string(p.x) + "," + std::to_string(p.y) + "," + std::to_string(p.size) + (p.hidden ? ",1" : ",0") + "\n";
+        out += std::string("touch_") + kPlaceNames[i] + " = " + std::to_string(p.x) + "," + std::to_string(p.y) + "," + std::to_string(p.size) + (p.hidden ? ",1" : ",0") + (p.turned ? ",1" : "") + "\n";
     }
     return out;
 }
@@ -98,15 +156,17 @@ bool TouchSettings::read(const std::string& name, const std::string& value)
     }
     for (std::size_t i = 0; i < TouchLayout::kPlaces; ++i) {
         if (name != std::string("touch_") + kPlaceNames[i]) continue;
-        std::array<int, 4> n{};
+        std::array<int, 5> n{}; // the last only where it isn't 0
         const char *at = value.data(), *const end = at + value.size();
         for (std::size_t k = 0; k < n.size(); ++k) {
             const auto [next, wrong] = std::from_chars(at, end, n[k]);
-            if (wrong != std::errc{} || (k + 1 < n.size() ? next == end || *next != ',' : next != end)) return true;
+            const bool ends = next == end;
+            if (wrong != std::errc{} || (ends ? k < 3 : *next != ',' || k + 1 == n.size())) return true;
+            if (ends) break;
             at = next + 1;
         }
         const Id id = static_cast<Id>(static_cast<std::size_t>(Id::Steer) + i);
-        layout.places[i] = {std::clamp(n[0], -4000, 4000), std::clamp(n[1], -1000, 1000), std::clamp(n[2], TouchLayout::kLeast, TouchLayout::kMost), n[3] != 0 && can_be_hidden(id)};
+        layout.places[i] = {std::clamp(n[0], -4000, 4000), std::clamp(n[1], -1000, 1000), std::clamp(n[2], TouchLayout::kLeast, TouchLayout::kMost), n[3] != 0 && can_be_hidden(id), n[4] != 0 && id == Id::CourseBar};
         return true;
     }
     return false;
@@ -137,6 +197,13 @@ void TouchControls::set_layout(const TouchLayout& layout)
 {
     if (layout == layout_) return;
     layout_ = layout;
+    if (laid_out_) lay_out();
+}
+
+void TouchControls::show_fps(bool on)
+{
+    if (on == fps_) return;
+    fps_ = on;
     if (laid_out_) lay_out();
 }
 
@@ -200,26 +267,22 @@ void TouchControls::lay_out()
         }
         for (TouchControl& c : controls_) {
             const TouchLayout::Place& place = layout_.places[place_of(c.id)];
-            const float size = static_cast<float>(place.size) / 100;
-            c.home = c.at;
-            c.across *= size;
-            c.down *= size;
-            // Always whole on the screen, also on a narrower one than it was put on.
-            c.at.x = std::clamp(c.at.x + static_cast<float>(place.x) / 1000, std::min(c.across, width_ / 2), std::max(width_ - c.across, width_ / 2));
-            c.at.y = std::clamp(c.at.y + static_cast<float>(place.y) / 1000, c.down, 1 - c.down);
-            c.hidden = place.hidden;
+            put_there(c, place, width_);
             if (c.id != Id::Steer) continue;
             steer_middle_ = c.at;
-            full_lock_ = kFullLock * size;
+            full_lock_ = kFullLock * static_cast<float>(place.size) / 100;
         }
         if (use_ != TouchUse::Edit) {
             std::erase_if(controls_, [](const TouchControl& c) { return c.hidden; });
-        } else { // in the middle of the upper half, where nothing else is to begin with
-            const float middle = width_ / 2, y = 0.315f;
+        } else {
+            for (std::size_t i = 0; i < kHudPieces; ++i)
+                if (const HudPiece piece = static_cast<HudPiece>(i); piece != HudPiece::Fps || fps_) controls_.push_back(hud_control(piece, layout_, width_));
+            const float middle = width_ / 2, y = 0.51f; // where nothing else is to begin with
             for (const TouchControl& c : {control(Id::Smaller, middle - 0.48f, y, 0.06f, 0.045f, 1.15f, 0), control(Id::Bigger, middle - 0.33f, y, 0.06f, 0.045f, 1.15f, 0),
                                           control(Id::Hide, middle - 0.14f, y, 0.095f, 0.045f, 1.1f, 0), control(Id::Reset, middle + 0.14f, y, 0.115f, 0.045f, 1.1f, 0),
                                           control(Id::Done, middle + 0.41f, y, 0.095f, 0.045f, 1.15f, 0)})
                 controls_.push_back(c);
+            if (chosen_ == Id::CourseBar) controls_.push_back(control(Id::Turn, middle, y - 0.11f, 0.095f, 0.045f, 1.1f, 0));
         }
     }
 }
@@ -305,15 +368,23 @@ void TouchControls::finger_down(u64 finger, TouchPoint p)
             return;
         }
         if (std::ranges::any_of(fingers_, [](const auto& other) { return other.second.on == Finger::On::Pinch; })) return;
+        // A button under the finger, else a part of the display, else a button close by.
         const TouchControl* nearest = nullptr;
-        for (const TouchControl& c : controls_) {
+        const auto look = [&](bool display, float reach) {
             const auto far = [&](const TouchControl& of) { return std::hypot(p.x - of.at.x, p.y - of.at.y); };
-            if (can_be_placed(c.id) && in_reach(c, p, 1.25f) && (!nearest || far(c) < far(*nearest))) nearest = &c;
+            for (const TouchControl& c : controls_)
+                if (can_be_placed(c.id) && of_display(c.id) == display && in_reach(c, p, reach) && (!nearest || far(c) < far(*nearest))) nearest = &c;
+            return nearest != nullptr;
+        };
+        if (!look(false, 1) && !look(true, 1)) look(false, 1.25f);
+        if (!nearest) {
+            chosen_.reset();
+            lay_out();
+            return;
         }
-        chosen_.reset();
-        if (!nearest) return;
         chosen_ = nearest->id;
         grip_ = {nearest->at.x - p.x, nearest->at.y - p.y};
+        lay_out(); // TURN comes and goes
         f.on = Finger::On::Move;
         return;
     }
@@ -413,7 +484,7 @@ void TouchControls::drag(TouchPoint to)
     if (!c) return;
     TouchLayout::Place& place = *chosen_place();
     const TouchPoint before = c->at;
-    const float x = std::clamp(to.x + grip_.x, c->across, std::max(width_ - c->across, c->across)), y = std::clamp(to.y + grip_.y, c->down, 1 - c->down);
+    const float x = std::clamp(to.x + grip_.x, c->across, std::max(width_ - c->across, c->across)), y = std::clamp(to.y + grip_.y, c->down, std::max(1 - c->down, c->down));
     const TouchPoint home = c->home;
     if (x != before.x) place.x = static_cast<int>(std::lround(1000 * (x - home.x)));
     if (y != before.y) place.y = static_cast<int>(std::lround(1000 * (y - home.y)));
@@ -452,6 +523,11 @@ void TouchControls::press_editor(Id id)
     case Id::Hide:
         if (!place || !can_be_hidden(*chosen_)) break;
         place->hidden = !place->hidden;
+        lay_out();
+        break;
+    case Id::Turn:
+        if (chosen_ != Id::CourseBar) break;
+        place->turned = !place->turned;
         lay_out();
         break;
     case Id::Reset: // everything goes back with the second press

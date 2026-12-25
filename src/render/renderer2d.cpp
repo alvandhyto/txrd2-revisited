@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace txrd2r {
@@ -182,7 +183,8 @@ void Renderer2D::update_streaming_texture(Texture& tex, ByteSpan rgba)
 
 void Renderer2D::draw_scaled(const Texture& tex, float x, float y, float w, float h)
 {
-    const SDL_FRect dst{x + shift_, y, w, h};
+    if (move_.hidden) return;
+    const SDL_FRect dst{at_x(x), at_y(y), w * move_.scale, h * move_.scale};
     SDL_RenderTexture(renderer_, tex.handle, nullptr, &dst);
 }
 
@@ -203,7 +205,8 @@ void Renderer2D::update_view()
     const float across = view_w_ / kScreenWidth, down = view_h_ / kScreenHeight;
     view_x_ = std::round((static_cast<float>(w) - view_w_) / 2 / across) * across;
     view_y_ = std::round((static_cast<float>(h) - view_h_) / 2 / down) * down;
-    margin_ = graphics_.wide ? std::round(view_x_ / across) : 0;
+    beside_ = std::round(view_x_ / across);
+    margin_ = graphics_.wide ? beside_ : 0;
 }
 
 void Renderer2D::begin_frame(Rgba clear)
@@ -223,9 +226,24 @@ void Renderer2D::begin_frame(Rgba clear)
     fill(0, 0, kScreenWidth, kScreenHeight, clear);
 }
 
-void Renderer2D::put(Place where)
+void Renderer2D::put(Place where, HudPiece piece)
 {
-    place(sides_free_ && where != Place::Screen ? Place::Middle : where);
+    if (!moves_ || piece == HudPiece::None) {
+        place(sides_free_ && where != Place::Screen ? Place::Middle : where);
+        return;
+    }
+    // It can be anywhere in the window, also where the picture isn't wide.
+    const float margin = std::exchange(margin_, beside_);
+    place(Place::Middle);
+    margin_ = margin;
+    move_ = (*moves_)[static_cast<std::size_t>(piece)];
+}
+
+std::array<float, 4> Renderer2D::moved(HudPiece piece, float x, float y, float w, float h) const
+{
+    if (!moves_ || piece == HudPiece::None) return {x, y, w, h};
+    const HudMove& m = (*moves_)[static_cast<std::size_t>(piece)];
+    return {x * m.scale + m.right, y * m.scale + m.down, w * m.scale, h * m.scale};
 }
 
 float Renderer2D::window_height() const
@@ -262,6 +280,7 @@ void Renderer2D::place(Place place)
     SDL_Rect vp{static_cast<int>(std::lround(view_x_ / across)), static_cast<int>(std::lround(view_y_ / down)),
                 static_cast<int>(kScreenWidth), static_cast<int>(kScreenHeight)};
     shift_ = 0;
+    move_ = {};
     if (place != Place::Screen && margin_ > 0) {
         vp.x = 0;
         vp.w += 2 * static_cast<int>(margin_);
@@ -306,13 +325,16 @@ void Renderer2D::cover(Rgba color)
 
 void Renderer2D::draw(const Texture& tex, float x, float y)
 {
-    const SDL_FRect dst{x + shift_, y, static_cast<float>(tex.width), static_cast<float>(tex.height)};
+    if (move_.hidden) return;
+    const SDL_FRect dst{at_x(x), at_y(y), static_cast<float>(tex.width) * move_.scale, static_cast<float>(tex.height) * move_.scale};
     SDL_RenderTexture(renderer_, tex.handle, nullptr, &dst);
 }
 
 void Renderer2D::set_clip(int x0, int y0, int x1, int y1)
 {
-    const SDL_Rect r{x0 + static_cast<int>(shift_), y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    const auto whole = [](float v) { return static_cast<int>(std::lround(v)); };
+    const int left = whole(at_x(static_cast<float>(x0))), top = whole(at_y(static_cast<float>(y0)));
+    const SDL_Rect r{left, top, std::max(0, whole(at_x(static_cast<float>(x1))) - left), std::max(0, whole(at_y(static_cast<float>(y1))) - top)};
     SDL_SetRenderClipRect(renderer_, &r);
     clipped_ = true;
 }
@@ -331,11 +353,11 @@ void Renderer2D::clear_clip()
 void Renderer2D::draw_strip(const Texture* tex, const Vertex2D* vertices, std::size_t count, Blend blend,
                             float color_scale)
 {
-    if (count < 3) return;
+    if (count < 3 || move_.hidden) return;
     std::vector<SDL_Vertex> v(count);
     for (std::size_t i = 0; i < count; ++i) {
         const Vertex2D& s = vertices[i];
-        v[i].position = {s.x + shift_, s.y};
+        v[i].position = {at_x(s.x, s.y), at_y(s.y, s.x)};
         v[i].tex_coord = {s.u, s.v};
         v[i].color = {s.color.r / 255.0f, s.color.g / 255.0f, s.color.b / 255.0f, s.color.a / 255.0f};
     }
@@ -359,9 +381,10 @@ void Renderer2D::draw_strip(const Texture* tex, const Vertex2D* vertices, std::s
 
 void Renderer2D::fill(float x, float y, float w, float h, Rgba c)
 {
+    if (move_.hidden) return;
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-    const SDL_FRect r{x + shift_, y, w, h};
+    const SDL_FRect r{at_x(x), at_y(y), w * move_.scale, h * move_.scale};
     SDL_RenderFillRect(renderer_, &r);
 }
 

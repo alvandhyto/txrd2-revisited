@@ -11,6 +11,7 @@ namespace txrd2r {
 
 struct Extras {
     bool metric = false; // UNITS in GAME CONFIG: km/h, km and metres for mph, miles and yards
+    bool fps = false;    // FPS COUNTER in VIEW CONFIG
     Graphics graphics;   // the GRAPHICS page
     TouchSettings touch; // BUTTON CONFIG's TOUCH page
     std::string friend_address; // where VS BATTLE joined last: a room's code or an address

@@ -8,10 +8,12 @@
 #include "base/bytes.hpp"
 #include "formats/tim2.hpp"
 #include "render/graphics.hpp"
+#include "render/hud_pieces.hpp"
 
 #include <array>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <tuple>
 
@@ -104,7 +106,13 @@ public:
     // The window beside the 4:3 area, with Graphics::wide. Screen: only that area is drawn in, as the menus need it. The others let a
     // race draw over the whole window, with the 640x448 space in its middle or at one of its sides.
     enum class Place : u8 { Screen, Middle, Left, Right };
-    void put(Place place);
+    // `piece`: what is drawn until the next call belongs to it and goes where the player put it, if set_moves() said so.
+    void put(Place place, HudPiece piece = HudPiece::None);
+    void set_moves(const std::optional<HudMoves>& moves) { moves_ = moves; }
+    bool hidden(HudPiece piece) const { return moves_ && piece != HudPiece::None && (*moves_)[static_cast<std::size_t>(piece)].hidden; }
+    bool turned(HudPiece piece) const { return moves_ && piece != HudPiece::None && (*moves_)[static_cast<std::size_t>(piece)].turned; }
+    // Where a rectangle of a piece comes to be, in the space of Place::Middle.
+    std::array<float, 4> moved(HudPiece piece, float x, float y, float w, float h) const;
     // For the touch controls: what a race has at the sides of a wide window stays by the middle, and leaves the sides to them.
     void keep_sides_free(bool on) { sides_free_ = on; }
     bool in_middle() const { return margin_ > 0 && shift_ == margin_; }    // of a window that is wider
@@ -146,6 +154,8 @@ public:
 private:
     void update_view();
     void place(Place place);
+    float at_x(float x, float y = 0) const { return move_.x_of(x, y) + shift_; }
+    float at_y(float y, float x = 0) const { return move_.y_of(x, y); }
 
     SDL_Renderer* renderer_;
     const Vfs& vfs_;
@@ -159,7 +169,10 @@ private:
     mutable int most_samples_ = 0;
     bool sides_free_ = false, drawn_over_ = false;
     bool clipped_ = false; // in this frame
-    float margin_ = 0;
+    std::optional<HudMoves> moves_;
+    HudMove move_; // of what is drawn now
+    float beside_ = 0; // units on either side of the 4:3 area
+    float margin_ = 0; // the same with Graphics::wide, else 0
     float shift_ = 0; // from the viewport's left edge to that of the 640x448 space
     float view_x_ = 0, view_y_ = 0, view_w_ = 640, view_h_ = 480;
 };

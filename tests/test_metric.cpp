@@ -37,6 +37,7 @@ TXRD2R_TEST(metric_setting_is_kept_as_text)
     Extras on;
     on.metric = true;
     on.graphics.wide = true;
+    on.fps = true;
     on.graphics.distance = 150;
     CHECK(Extras::from_text(on.to_text()) == on);
     CHECK(Extras::from_text(Extras{}.to_text()) == Extras{});

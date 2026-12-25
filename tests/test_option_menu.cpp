@@ -4,6 +4,7 @@
 
 #include "audio/menu_sound.hpp"
 #include "game/system_config.hpp"
+#include "menu/fps_counter.hpp"
 #include "menu/option_menu.hpp"
 
 using namespace txrd2r;
@@ -163,6 +164,53 @@ TXRD2R_TEST(option_menu_view_config)
     m.input(MenuCode::Right); // 2 → 3 → 4 → wraps to 0
     press(m, MenuCode::Confirm);
     CHECK(c.view == 1 && c.view_point == 0);
+}
+
+// FPS COUNTER, the port's own row under VIEW CONFIG's.
+TXRD2R_TEST(option_menu_fps_counter)
+{
+    SystemConfig c;
+    bool fps = false;
+    OptionMenu original(c, 15);
+    CHECK(original.view_rows() == 2);
+    OptionMenu m(c, 15, nullptr, nullptr, nullptr, 8, nullptr, &fps);
+    const auto open = [&] {
+        while (m.icon() != OptionMenu::kViewConfig) m.input(MenuCode::Right);
+        press(m, MenuCode::Confirm);
+        m.input(MenuCode::Up);
+        CHECK(m.view_row() == OptionMenu::kFpsRow && m.view_rows() == 3);
+    };
+    open();
+    CHECK(m.fps() == 1);
+    m.input(MenuCode::Right);
+    CHECK(m.fps() == 0 && !fps); // not before a confirm
+    press(m, MenuCode::Back);
+    CHECK(!fps);
+    open();
+    CHECK(m.fps() == 1);
+    m.input(MenuCode::Left);
+    press(m, MenuCode::Confirm);
+    CHECK(fps);
+    open();
+    CHECK(m.fps() == 0);
+    m.input(MenuCode::R1);
+    CHECK(m.fps() == 1 && fps);
+}
+
+TXRD2R_TEST(fps_counter_counts_pictures)
+{
+    constexpr u64 second = 1000000000;
+    FpsCounter f;
+    CHECK(f.shown() == -1);
+    u64 now = 5 * second;
+    for (int i = 0; i < 40; ++i) f.frame(now += second / 60);
+    CHECK(f.shown() == 60);
+    for (int i = 0; i < 40; ++i) f.frame(now += second / 30);
+    CHECK(f.shown() == 30);
+    f.frame(now += 20 * second); // away for a while
+    CHECK(f.shown() == 30);
+    const auto picture = draw_fps_picture(120);
+    CHECK(picture.size() == std::size_t{4} * kFpsPictureWidth * kFpsPictureHeight && picture[3] == 0 && picture != draw_fps_picture(60));
 }
 
 // UNITS, the port's own row under GAME CONFIG's.

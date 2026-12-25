@@ -270,6 +270,54 @@ TXRD2R_TEST(touch_editor_moves_resizes_hides_and_resets)
     CHECK(t.next_frame().buttons == kPadTriangle);
 }
 
+TXRD2R_TEST(touch_editor_moves_the_display)
+{
+    TouchControls t = on_phone(TouchUse::Edit);
+    const auto rect = [](const HudMove& m, float x0, float y0, float x1, float y1) {
+        return std::array{m.x_of(x0, y0), m.y_of(x0, y0), m.x_of(x1, y1), m.y_of(x1, y1)};
+    };
+    // Untouched nothing moves, on any screen.
+    for (const float width : {4.0f / 3, 16.0f / 9, kPhoneWidth})
+        for (const HudMove& m : hud_moves({}, width)) {
+            const auto r = rect(m, 100, 50, 300, 200);
+            CHECK(std::fabs(r[0] - 100) < 0.01f && std::fabs(r[1] - 50) < 0.01f && std::fabs(r[2] - 300) < 0.01f && std::fabs(r[3] - 200) < 0.01f && !m.hidden && !m.turned);
+        }
+    CHECK(std::ranges::none_of(t.controls(), [](const TouchControl& c) { return c.id == Id::Fps || c.id == Id::Turn; }));
+    t.show_fps(true);
+    CHECK(std::ranges::any_of(t.controls(), [](const TouchControl& c) { return c.id == Id::Fps; }));
+
+    // The meters go a tenth of the height up and grow by 10 % around their middle.
+    const TouchPoint meters = place(t, Id::Meters);
+    t.finger_down(1, meters);
+    CHECK(t.pressed(Id::Meters));
+    t.finger_moved(1, {meters.x, meters.y - 0.1f});
+    t.finger_up(1);
+    t.finger_down(1, place(t, Id::Bigger));
+    t.finger_up(1);
+    const HudMove m = hud_moves(t.layout(), kPhoneWidth)[static_cast<std::size_t>(HudPiece::Meters)];
+    CHECK(near(m.scale, 1.1f) && std::fabs(m.x_of(532, 320) - 532) < 0.3f && std::fabs(m.y_of(532, 320) - (320 - 44.8f)) < 0.3f);
+
+    // The course bar lies down: its goal, at the top, comes to the right.
+    t.finger_down(1, {place(t, Id::CourseBar).x, 0.6f});
+    t.finger_up(1);
+    CHECK(t.pressed(Id::CourseBar));
+    t.finger_down(1, place(t, Id::Turn));
+    t.finger_up(1);
+    const HudMove bar = hud_moves(t.layout(), kPhoneWidth)[static_cast<std::size_t>(HudPiece::CourseBar)];
+    CHECK(bar.turned && bar.x_of(32, 216) > bar.x_of(32, 408) + 190 && near(bar.y_of(32, 216), bar.y_of(32, 408)));
+
+    TouchSettings kept, read;
+    kept.layout = t.layout();
+    std::istringstream lines(kept.to_text());
+    for (std::string name, equals, value; lines >> name >> equals >> value;) CHECK(read.read(name, value));
+    CHECK(read == kept);
+    CHECK(read.read("touch_view", "10,20,100,0,1") && read.layout.places[8] == (TouchLayout::Place{10, 20, 100, false, false})); // only the bar turns
+    CHECK(read.read("touch_view", "1,2,3") && read.read("touch_view", "1,2,100,0,0,0") && read.layout.places[8].x == 10);        // not whole, or too much
+    // Driving has no controls for the display.
+    TouchControls drive = on_phone(TouchUse::Drive);
+    CHECK(std::ranges::none_of(drive.controls(), [](const TouchControl& c) { return c.id >= Id::Car && c.id <= Id::Fps; }));
+}
+
 TXRD2R_TEST(touch_steering_works_wherever_it_was_put)
 {
     const auto at = [](Id id) { return static_cast<std::size_t>(id) - static_cast<std::size_t>(Id::Steer); };

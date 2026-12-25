@@ -10,6 +10,7 @@
 #include "formats/text.hpp"
 #include "formats/tim2.hpp"
 #include "game/front_end.hpp"
+#include "game/hud_sample.hpp"
 #include "game/system_config.hpp"
 #include "input/menu_code.hpp"
 #include "menu/dialog.hpp"
@@ -28,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -41,12 +43,13 @@ enum Screen : std::size_t {
     kBackground, kIcons, kTab, kGame, kSound, kView, kDefault, kDevice, kPad, kButtons,
     kDeviceExtra, kDeviceTouch, kKeys, // KEYBOARD (ours): a fourth line for the device list, and the button page with keys in it
     kGameExtra, // UNITS (ours): an eleventh line for GAME CONFIG
+    kViewExtra, // FPS COUNTER (ours): a third line for VIEW CONFIG
     kIconsExtra, kGraphics, // GRAPHICS (ours): an eighth icon, and GAME CONFIG's page with other rows
     kScreenCount
 };
 constexpr std::array<u32, kScreenCount> kScreenEntries{19509, 19510, 19512, 19513, 19514, 19515, 19519,
                                                        19511, 19516, 19518, 19511, 19511, 19518, 19513,
-                                                       19510, 19513};
+                                                       19515, 19510, 19513};
 
 // Animation slots and numbers (frontend.md §6.7).
 constexpr std::size_t kSlotIn = 1, kSlotOut = 2, kSlotLoop = 3, kSlotIconsIn2 = 5;
@@ -84,7 +87,8 @@ constexpr const char* kKeyboardName = "KEYBOARD";
 constexpr const char* kKeyboardHelp = "Assign keys to functions.";
 constexpr const char* kTouchName = "TOUCH SCREEN"; // as KEYBOARD, a line lower
 constexpr const char* kTouchHelp = "Change the steering and the buttons on the screen.";
-constexpr const char* kLayoutHelp = "Drag to move. Pinch, or use - and +, to resize.";
+constexpr const char* kLayoutHelp = "Drag to move, pinch to resize.";
+constexpr int kLayoutHelpLeft = 48, kLayoutHelpTop = 256; // under the editor's own buttons
 constexpr const char* kKeysHelp = "Confirm, then press the new key. It works at once.";
 constexpr const char* kKeysWaitHelp = "Press the new key, or the same one to remove it.";
 constexpr const char* kOwnFunctionNames[] = {"PAUSE", "MENU OK", "MENU CANCEL", "UP", "DOWN", "LEFT", "RIGHT",
@@ -94,6 +98,10 @@ constexpr const char* kUnitsName = "UNITS";
 constexpr const char* kUnitNames[] = {"MILES", "KM"};
 constexpr const char* kUnitsHelp = "Select units for speeds and distances.";
 constexpr float kCloseLines = 29;
+// FPS COUNTER's, and how far under VIEW's line it is.
+constexpr const char* kFpsName = "FPS COUNTER";
+constexpr const char* kFpsHelp = "Show how many pictures a second are drawn.";
+constexpr float kFpsLine = 208;
 // GRAPHICS: its icon's words, the page takes its others from Graphics; and its place, that of the fifth icon, whose followers move on.
 constexpr const char* kGraphicsName = "GRAPHICS";
 constexpr const char* kGraphicsHelp = "Change how the game is drawn.";
@@ -140,18 +148,20 @@ public:
         message_.load(ctx.vfs, Dialog::Kind::Message);
         graphics_ = ctx.extras ? &ctx.extras->graphics : nullptr;
         bool* metric = ctx.extras ? &ctx.extras->metric : nullptr;
+        bool* fps = ctx.extras ? &ctx.extras->fps : nullptr;
         const int most_samples = ctx.renderer.most_samples();
         touch_ = ctx.extras && tap_targets() ? &ctx.extras->touch : nullptr;
         // 0x296F10: back from page 1, the icon cursor and the "from" page come from page 1's stash.
         if (fe.previous_page == kSystemDataPage) {
-            menu_.emplace(*fe.config, fe.option_from_stash, ctx.keys, metric, graphics_, most_samples, touch_);
+            menu_.emplace(*fe.config, fe.option_from_stash, ctx.keys, metric, graphics_, most_samples, touch_, fps);
             menu_->restore_icon(fe.option_icon_stash);
         } else {
-            menu_.emplace(*fe.config, fe.previous_page, ctx.keys, metric, graphics_, most_samples, touch_);
+            menu_.emplace(*fe.config, fe.previous_page, ctx.keys, metric, graphics_, most_samples, touch_, fps);
         }
         if (graphics_) make_graphics_pictures(ctx);
         for (const auto& [ours, cursors] : {std::pair{menu_->with_graphics(), std::array{&icon_frame_, &graphics_frame_}},
                                             {menu_->game_rows() > OptionMenu::kUnitsRow, {&game_frame_, &units_frame_}},
+                                            {menu_->view_rows() > OptionMenu::kFpsRow, {&view_frame_, &fps_frame_}},
                                             {menu_->devices() > OptionMenu::kDevices, {&device_frame_, &extra_device_frame_}},
                                             {with_touch(), {&device_frame_, &touch_device_frame_}}})
             if (ours)
@@ -225,7 +235,7 @@ public:
         const int s = static_cast<int>(menu_->state());
         const bool graphics = menu_->state() == OptionState::Graphics;
         if (graphics && tab_) r.draw(*tab_, kTabLeft, kTabTop); // under OPTION
-        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || menu_->state() == OptionState::Touch || menu_->state() == OptionState::Layout || graphics) screens_[kTab].draw(r, fe.text);
+        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || menu_->state() == OptionState::Touch || graphics) screens_[kTab].draw(r, fe.text);
         switch (menu_->state()) {
         case OptionState::Icons:
         case OptionState::DefaultAsk:
@@ -236,7 +246,10 @@ public:
             break;
         case OptionState::Game: draw_game(r); break;
         case OptionState::Sound: draw_with_default(r, kSound); break;
-        case OptionState::View: draw_with_default(r, kView); break;
+        case OptionState::View:
+            draw_with_default(r, kView);
+            if (menu_->view_rows() > OptionMenu::kFpsRow) screens_[kViewExtra].draw(r, fe.text, 0, kFpsLine);
+            break;
         case OptionState::Device:
             screens_[kDevice].draw(r, fe.text);
             if (menu_->devices() > OptionMenu::kDevices) screens_[kDeviceExtra].draw(r, fe.text, 0, kDeviceLine);
@@ -249,6 +262,7 @@ public:
         case OptionState::Touch: draw_rows(r); break;
         case OptionState::Pad: draw_with_default(r, kPad); break;
         case OptionState::Buttons: screens_[kButtons].draw(r, fe.text); break;
+        case OptionState::Layout: draw_layout(ctx, fe); return; // without the help bar: the meters have its place
         default: break;
         }
         if (!fe.help_bar) return;
@@ -300,6 +314,7 @@ private:
         extra_device_frame_.deactivate();
         touch_device_frame_.deactivate();
         units_frame_.deactivate();
+        fps_frame_.deactivate();
         graphics_frame_.deactivate();
         if (menu_->state() == OptionState::Buttons) button_frames_[1].deactivate();
         closing_ = true;
@@ -321,7 +336,7 @@ private:
             return screen(kIcons).advance(kSlotOut);
         case OptionState::Game: screen(kGameExtra).advance(kSlotOut); return screen(kGame).advance(kSlotOut);
         case OptionState::Sound: return screen(kSound).advance(kSlotOut);
-        case OptionState::View: return screen(kView).advance(kSlotOut);
+        case OptionState::View: screen(kViewExtra).advance(kSlotOut); return screen(kView).advance(kSlotOut);
         case OptionState::Device: screen(kDeviceExtra).advance(kSlotOut); screen(kDeviceTouch).advance(kSlotOut); return screen(kDevice).advance(kSlotOut);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotOut);
         case OptionState::Graphics:
@@ -380,6 +395,7 @@ private:
             screen(kView).play(kSlotOut, anim(kViewOut), false);
             view_frame_.attach(&screen(kView), kViewFrames);
             view_frame_.set(menu_->view_row(), pulse);
+            open_fps();
             set_tab(4);
             screen(kDefault).play(kSlotLoop, anim(kDefaultLoop), true);
             break;
@@ -446,7 +462,7 @@ private:
                 slider(menu_->se(), false, true);
             }
             return false;
-        case OptionState::View: return screen(kView).advance(kSlotIn);
+        case OptionState::View: screen(kViewExtra).advance(kSlotIn); return screen(kView).advance(kSlotIn);
         case OptionState::Device: screen(kDeviceExtra).advance(kSlotIn); screen(kDeviceTouch).advance(kSlotIn); return screen(kDevice).advance(kSlotIn);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotIn);
         case OptionState::Graphics:
@@ -481,7 +497,6 @@ private:
         case OptionState::Keyboard: frame_keys(); break;
         case OptionState::Graphics:
         case OptionState::Touch: frame_rows(); break;
-        case OptionState::Layout: own_help_ = kLayoutHelp; break; // the rest is TouchControls'
         case OptionState::Pad: frame_pad(); break;
         case OptionState::Buttons: frame_buttons(); break;
         case OptionState::DefaultAsk:
@@ -527,6 +542,12 @@ private:
         case OptionState::Game:
             if (menu_->game_rows() > OptionMenu::kUnitsRow) lines(frame(kGame, kGameFrames, 0), kCloseLines, menu_->game_rows(), menu_->game_row(), kPadRight); // its next setting
             return;
+        case OptionState::View: {
+            if (menu_->view_rows() <= OptionMenu::kFpsRow) return;
+            const TapPlace first = screen(kView).place_of(item(kView, 37)), second = screen(kView).place_of(item(kView, 38)); // the lines' lights
+            taps->offer(&places_, menu_->view_row(), {first, second, {first.x0, first.y0 + kFpsLine, first.x1, first.y1 + kFpsLine}}, false, false, kPadRight);
+            return;
+        }
         case OptionState::Device:
             if (menu_->devices() > OptionMenu::kDevices) {
                 const TapPlace first = frame(kDevice, kDeviceFrames, 0);
@@ -636,7 +657,7 @@ private:
         const bool active = idle();
         if (active) {
             advance_default();
-            view_frame_.set(menu_->view_row(), anim(FrameCursor::kPulseAnim));
+            view_frame_.set(row, anim(FrameCursor::kPulseAnim));
             s.set_visible(item(kView, 11), menu_->view() == 0);
             s.set_visible(item(kView, 12), menu_->view() != 0);
             for (int k = 0; k < OptionMenu::kViewPoints; ++k)
@@ -652,6 +673,34 @@ private:
         // The picture of the view point (item 30, pictures 8–12), and the selected row's arrows.
         s.set_property(item(kView, 30), kPictureProperty, static_cast<float>(8 + menu_->view_point()));
         for (int r = 0; r < OptionMenu::kViewRows; ++r) s.set_visible(item(kView, 37 + r), active && r == row);
+        if (menu_->view_rows() > OptionMenu::kFpsRow) frame_fps(active, row == OptionMenu::kFpsRow);
+    }
+
+    // ---- FPS COUNTER (docs/dev/APP.md): ours, VIEW's line once more under the picture ----
+
+    void open_fps()
+    {
+        ScreenView& s = screen(kViewExtra);
+        s.play(kSlotIn, anim(kViewIn), false);
+        s.play(kSlotOut, anim(kViewOut), false);
+        for (const i32 id : {10, 19, 28, 38, 46, 50}) s.set_visible(item(kViewExtra, id), false); // VIEW POINT's line and picture
+        fps_frame_.attach(&s, kViewFrames);
+        fps_frame_.restart(-1, anim(FrameCursor::kPulseAnim));
+    }
+
+    void frame_fps(bool active, bool here)
+    {
+        ScreenView& s = screen(kViewExtra);
+        if (active) {
+            fps_frame_.set(here ? 0 : -1, anim(FrameCursor::kPulseAnim));
+            s.set_visible(item(kViewExtra, 11), menu_->fps() == 0);
+            s.set_visible(item(kViewExtra, 12), menu_->fps() != 0);
+        }
+        fps_frame_.advance();
+        set_text(s, 0, active ? ascii_to_glyphs(kFpsName) : std::vector<u16>{}, false);
+        for (int k = 0; k < 2; ++k) set_text(s, 1 + k, active ? str(k == 0 ? kOn : kOff) : std::vector<u16>{}, menu_->fps() == k);
+        s.set_visible(item(kViewExtra, 37), active && here);
+        if (here) own_help_ = kFpsHelp;
     }
 
     // ---- UNITS (docs/dev/APP.md "Metric units"): ours, GAME CONFIG's first line once more under the others ----
@@ -810,6 +859,20 @@ private:
         }
         own_help_ = on_touch_page() ? TouchSettings::help(static_cast<TouchSettings::Row>(menu_->touch_row()))
                                     : Graphics::help(static_cast<Graphics::Row>(menu_->graphics_row()));
+    }
+
+    // The race's display that the editor moves, and what to do; the rest is TouchControls'.
+    void draw_layout(GameContext& ctx, FrontEnd& fe)
+    {
+        if (!sample_ && !no_sample_) {
+            std::string error;
+            sample_ = HudSample::load(ctx, &error);
+            no_sample_ = !sample_;
+            if (no_sample_) TXRD2R_LOG_ERROR("layout editor: %s", error.c_str());
+        }
+        if (sample_) sample_->draw(ctx.renderer);
+        constexpr u32 kCentred = 0x12;
+        if (idle() && fe.text) fe.text->draw({kLayoutHelpLeft, kLayoutHelpTop, 456, kLayoutHelpTop + 16, 0, kCentred, 1, 0}, ascii_to_glyphs(kLayoutHelp));
     }
 
     // Each row's setting, and beside the chosen row's that there are others.
@@ -1061,8 +1124,10 @@ private:
     const KeyBindings* keys_ = nullptr; // the ones in use; null without KEYBOARD
     Graphics* graphics_ = nullptr; // the settings in use; null without GRAPHICS
     const Texture *icon_ = nullptr, *tab_ = nullptr; // GRAPHICS' own pictures; the renderer keeps them
+    std::unique_ptr<HudSample> sample_; // the layout editor's
+    bool no_sample_ = false;
     TouchSettings* touch_ = nullptr; // the same for TOUCH SCREEN
-    FrameCursor extra_device_frame_, touch_device_frame_, units_frame_, graphics_frame_;
+    FrameCursor extra_device_frame_, touch_device_frame_, units_frame_, fps_frame_, graphics_frame_;
     char places_ = 0; // its address names the lists of offer_to_touch()
     FrameCursor icon_frame_, game_frame_, sound_frame_, view_frame_, device_frame_, pad_frame_;
     std::array<FrameCursor, 2> button_frames_;

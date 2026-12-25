@@ -88,6 +88,7 @@ public:
         bool metric = false; // the port's own: km/h, km and metres
         std::array<int, 2> titles{}; // of the week, and
         int driver = 0;              // who the rival is: named in a spirit battle
+        bool sample = false;         // for the layout editor: the meters of both views at once
         bool versus = false;         // two players: the kinds of dev/ONLINE.md "Battle modes"
         std::array<std::string, 2> players{}; // and their names, the own first
     };
@@ -157,6 +158,7 @@ private:
     void show_duel(const Values& now);
     void show_spirits(float gap);
     void show_course_bar(const Values& now);
+    void draw_lying_bar(Renderer2D& r) const;
     void show_reverse(bool turned);
     void warn(std::size_t slot, std::size_t anim, bool on);
 
@@ -187,7 +189,7 @@ private:
     std::array<Spirit, 2> spirits_;
     std::array<int, 2> titles_{};
     int driver_ = 0;
-    bool versus_ = false;
+    bool versus_ = false, sample_ = false;
     std::array<std::string, 2> players_;
     int dark_ = 0;         // of 128
 };

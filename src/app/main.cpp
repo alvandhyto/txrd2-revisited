@@ -39,6 +39,7 @@
 #include "input/pad.hpp"
 #include "input/touch.hpp"
 #include "menu/tap_targets.hpp"
+#include "menu/fps_counter.hpp"
 #include "menu/touch_view.hpp"
 #include "net/room_code.hpp"
 #include "platform/phone.hpp"
@@ -533,6 +534,7 @@ int main(int argc, char** argv)
             else touch.finger_up(id);
         };
         bool was_away = false;
+        FpsCounter fps;
 
         // Fixed 60 Hz game ticks; frames are drawn as often as the display allows (CLAUDE.md, physics at 60 Hz).
         const Uint64 tick_ns = 1000000000ull / 60;
@@ -594,6 +596,7 @@ int main(int argc, char** argv)
                         layout_changed = true;
                     }
                     touch.set_layout(extras.touch.layout);
+                    touch.show_fps(extras.fps);
                     if (layout_changed && !touch.touched()) {
                         layout_changed = false;
                         if (opt.extras && !extras.save(opt.extras_file)) TXRD2R_LOG_ERROR("can't write %s", opt.extras_file.c_str());
@@ -639,9 +642,18 @@ int main(int argc, char** argv)
                 renderer.set_graphics(shown);
             }
             renderer.keep_sides_free(presence.shown());
+            renderer.set_moves(presence.shown() ? std::optional(hud_moves(extras.touch.layout, window_width())) : std::nullopt);
             renderer.begin_frame({0, 0, 0, 255});
             manager.draw(ctx);
             if (presence.shown()) draw_touch_controls(renderer, touch, 40 + 20 * extras.touch.opacity);
+            fps.frame(SDL_GetTicksNS());
+            const TouchControl counter = hud_control(HudPiece::Fps, opt.touch ? extras.touch.layout : TouchLayout{}, window_width());
+            if (extras.fps && fps.shown() >= 0 && !counter.hidden) { // over everything
+                const std::string name = "fps/" + std::to_string(fps.shown());
+                const Texture* t = renderer.find_texture(name);
+                if (!t) t = renderer.texture_from_rgba(name, kFpsPictureWidth, kFpsPictureHeight, draw_fps_picture(fps.shown()));
+                if (t) renderer.draw_over(*t, counter.at.x - counter.across, counter.at.y - counter.down, 2 * counter.across, 2 * counter.down);
+            }
             const bool last_frame = opt.frames >= 0 && static_cast<long>(ctx.frame) >= opt.frames;
             if (last_frame && !opt.shot.empty()) {
                 if (renderer.screenshot(opt.shot)) {

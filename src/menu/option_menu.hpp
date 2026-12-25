@@ -57,8 +57,9 @@ public:
     // `graphics`: the port's settings of the drawing. With them there is an eighth icon, GRAPHICS.
     // `most_samples`: how many samples a pixel can have (Graphics::step).
     // `touch`: the settings of a touch screen, where there is one. With them, and with `keys`, the device list has a fifth entry, TOUCH.
+    // `fps`: whether the pictures a second are shown. With it VIEW CONFIG has a third row, FPS COUNTER.
     OptionMenu(SystemConfig& config, int from_page, KeyBindings* keys = nullptr, bool* metric = nullptr, Graphics* graphics = nullptr,
-               int most_samples = 8, TouchSettings* touch = nullptr);
+               int most_samples = 8, TouchSettings* touch = nullptr, bool* fps = nullptr);
 
     // One frame of pad 1's menu code (0x293990), only while no state switch is under way. Plays the menu sounds.
     void input(MenuCode code);
@@ -96,6 +97,9 @@ public:
     int se() const { return se_; }
     int window() const { return window_; }
     int view_row() const { return view_row_; }
+    static constexpr int kFpsRow = kViewRows; // ours, not the original's
+    int view_rows() const { return kViewRows + (fps_ ? 1 : 0); }
+    int fps() const { return fps_value_; } // 0 on, 1 off, as in GAME CONFIG
     int view() const { return view_; }
     int view_point() const { return view_point_; }
     int dialog_cursor() const { return dialog_cursor_; } // ALL DEFAULT's YES (0) / NO (1)
@@ -175,6 +179,8 @@ private:
     KeyBindings* keys_ = nullptr;
     bool* metric_ = nullptr;
     int units_ = 0;
+    bool* fps_ = nullptr;
+    int fps_value_ = 1;
     Graphics* graphics_ = nullptr;
     int most_samples_ = 8;
     int graphics_row_ = 0;

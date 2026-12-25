@@ -295,6 +295,12 @@ knows miles, yards and mph; the metric pictures of the Japanese release aren't o
 - Checked: unit tests; pictures of a run by day and by night in both views, races against the clock, for points and against a rival, VIEW
   CONFIG, GO PASS, PRACTICE, PLAYER'S CAR and GEAR RATIO, with the software stand-in. Not seen: the panel of a spirit battle.
 
+### FPS counter (FPS COUNTER in VIEW CONFIG)
+An addition of the port (2026-12-26), off to begin with; `--no-extras` leaves it out. A third row, ON or OFF, made of the page's own screen 19,515: VIEW's
+line once more under the picture. Confirm keeps the choice, R1 DEFAULT and ALL DEFAULT turn it off; `fps_counter` in `extras.txt`. The number is
+how many pictures reached the window in the last half second, as a rate (`src/menu/fps_counter.*`), by the window's top left corner over
+everything. With the touch controls it can be moved (TOUCH.md).
+
 ### Graphics settings
 An addition of the port (2026-12-24); to begin with everything is drawn as before, and `--no-extras` leaves the page out.
 - **The icon.** GRAPHICS is an eighth one in GAME OPTION, after VIEW CONFIG (2026-12-25; before that a row of VIEW CONFIG). There is just room for it:
