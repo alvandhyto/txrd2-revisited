@@ -311,6 +311,46 @@ void ScreenView::Affine::apply(float x, float y, float& ox, float& oy) const
     oy = c * x + d * y + ty;
 }
 
+TapPlace ScreenView::place_of(std::size_t item) const
+{
+    TapPlace place;
+    bool any = false;
+    surround(file_.child_lists.size() - 1, {}, item, false, 0, place, any);
+    return place;
+}
+
+void ScreenView::surround(std::size_t list, const Affine& parent, std::size_t item, bool inside, int depth, TapPlace& place, bool& any) const
+{
+    if (depth > kMaxDepth) return;
+    const ScreenChildList& cl = file_.child_lists[list];
+    for (u32 k = 0; k < cl.count; ++k) {
+        const std::size_t index = cl.first + k;
+        const bool counts = inside || index == item;
+        const Affine m = parent.then(fword(index, W_X), fword(index, W_Y), fword(index, W_SCALE_X), fword(index, W_SCALE_Y), fword(index, W_ROTATION));
+        const auto corner = [&](float x, float y) {
+            float ax = 0, ay = 0;
+            m.apply(x, y, ax, ay);
+            place = any ? TapPlace{std::min(place.x0, ax), std::min(place.y0, ay), std::max(place.x1, ax), std::max(place.y1, ay)} : TapPlace{ax, ay, ax, ay};
+            any = true;
+        };
+        const ScreenItemType type = file_.items[index].type;
+        if (type == ScreenItemType::Group) {
+            const i32 child = iword(index, W_PARAM);
+            if (child >= 0 && static_cast<std::size_t>(child) + 1 < file_.child_lists.size())
+                surround(static_cast<std::size_t>(child), m, item, counts, depth + 1, place, any);
+        } else if (counts && type == ScreenItemType::Polygon) {
+            const u32 count = static_cast<u32>(std::clamp(iword(index, W_POLY_COUNT), 0, 16));
+            for (u32 i = 0; i < count; ++i) corner(fword(index, W_POLY_FIRST + 3 * i), fword(index, W_POLY_FIRST + 3 * i + 1));
+        } else if (counts && iword(index, W_WIDTH) > 0 && iword(index, W_HEIGHT) > 0) {
+            const float x = fword(index, W_ORIGIN_X), y = fword(index, W_ORIGIN_Y);
+            const float w = static_cast<float>(iword(index, W_WIDTH)), h = static_cast<float>(iword(index, W_HEIGHT));
+            for (const float ax : {x, x + w})
+                for (const float ay : {y, y + h}) corner(ax, ay);
+        }
+        if (index == item) return;
+    }
+}
+
 void ScreenView::draw(Renderer2D& r, TextRenderer* text, float offset_x, float offset_y, float opacity) const
 {
     Affine m;

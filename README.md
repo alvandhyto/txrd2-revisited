@@ -18,7 +18,7 @@ Without CMake:
 
 ```bash
 CORE="src/base/*.cpp src/disc/*.cpp src/formats/*.cpp src/vfs/*.cpp src/audio/menu_sound.cpp src/input/menu_code.cpp
-      src/input/key_bindings.cpp src/menu/cursor.cpp src/menu/key_pictures.cpp src/menu/option_menu.cpp src/save/*.cpp
+      src/input/key_bindings.cpp src/menu/cursor.cpp src/menu/key_pictures.cpp src/menu/option_menu.cpp src/menu/tap_targets.cpp src/menu/touch_pictures.cpp src/input/touch.cpp src/save/*.cpp
       src/physics/*.cpp src/render/car_scene.cpp src/render/course_scene.cpp src/render/course_sight.cpp src/render/graphics.cpp src/render/soft_raster.cpp src/game/parts.cpp src/game/tuned_spec.cpp src/game/car_setup.cpp
       src/game/course_cars.cpp src/game/course_ground.cpp src/game/course_line.cpp src/game/course_walls.cpp src/game/driving_controls.cpp src/game/car_hearing.cpp src/game/race_music.cpp src/game/course_echo.cpp src/audio/echo.cpp src/game/car_sounds.cpp src/game/engine_sound.cpp src/game/race_car.cpp src/game/car_lamps.cpp src/game/race_camera.cpp src/game/career.cpp src/game/race_records.cpp src/game/race_rules.cpp src/game/race_calendar.cpp src/game/race_session.cpp src/game/rival_driver.cpp src/game/versus_race.cpp src/net/*.cpp src/game/gearing.cpp src/game/car_record.cpp src/game/parts_shop.cpp src/game/used_stock.cpp"
 TESTS=$(ls tests/test_*.cpp | grep -v -e test_boot -e test_screen_view -e test_pad -e test_race_hud -e test_corner_arrows -e test_course_guide -e test_parts_motion -e test_race_results -e test_versus_room)  # those nine need SDL
@@ -81,6 +81,9 @@ TUNE UP's TEST RUN drives the garage's current car on any course. PAUSE goes bac
 
 Gamepads map by button position (south = Cross, east = Circle, north = Triangle, west = Square), the triggers are L2 and
 R2, and the left stick moves in menus.
+
+Touch screen: `--touch` shows on-screen controls (docs/dev/TOUCH.md). iPhone: `tools/make_ios_project.sh` makes the Xcode project
+(docs/dev/IOS.md).
 
 Headless (no window), for scripts and checks:
 `./build/txrd2r game.iso --headless --size 640x480 --frames 120 --shot frame.png [--press 60:start]`

@@ -209,6 +209,7 @@ void Renderer2D::update_view()
 void Renderer2D::begin_frame(Rgba clear)
 {
     update_view();
+    drawn_over_ = false;
     SDL_SetRenderViewport(renderer_, nullptr);
     SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255); // outside the 4:3 area
@@ -221,7 +222,39 @@ void Renderer2D::begin_frame(Rgba clear)
     fill(0, 0, kScreenWidth, kScreenHeight, clear);
 }
 
-void Renderer2D::put(Place place)
+void Renderer2D::put(Place where)
+{
+    place(sides_free_ && where != Place::Screen ? Place::Middle : where);
+}
+
+float Renderer2D::window_height() const
+{
+    int w = 0, h = 0;
+    SDL_GetCurrentRenderOutputSize(renderer_, &w, &h);
+    return static_cast<float>(std::max(h, 1));
+}
+
+std::array<float, 2> Renderer2D::to_screen(float x, float y) const
+{
+    const float h = window_height();
+    return {(x * h - view_x_) * kScreenWidth / view_w_, (y * h - view_y_) * kScreenHeight / view_h_};
+}
+
+void Renderer2D::draw_over(const Texture& tex, float x, float y, float w, float h, float opacity)
+{
+    drawn_over_ = true;
+    const float one = window_height();
+    SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+    SDL_SetRenderViewport(renderer_, nullptr);
+    SDL_SetTextureAlphaModFloat(tex.handle, opacity);
+    const SDL_FRect dst{x * one, y * one, w * one, h * one};
+    SDL_RenderTexture(renderer_, tex.handle, nullptr, &dst);
+    SDL_SetTextureAlphaModFloat(tex.handle, 1);
+    SDL_SetRenderScale(renderer_, view_w_ / kScreenWidth, view_h_ / kScreenHeight);
+    place(Place::Screen);
+}
+
+void Renderer2D::place(Place place)
 {
     const float across = view_w_ / kScreenWidth, down = view_h_ / kScreenHeight;
     SDL_Rect vp{static_cast<int>(std::lround(view_x_ / across)), static_cast<int>(std::lround(view_y_ / down)),
@@ -256,14 +289,14 @@ int Renderer2D::most_samples() const
 
 void Renderer2D::cover(const Texture& tex)
 {
-    put(Place::Left);
+    place(Place::Left);
     draw_scaled(tex, 0, 0, kScreenWidth + 2 * margin_, kScreenHeight);
     put(Place::Middle);
 }
 
 void Renderer2D::cover(Rgba color)
 {
-    put(Place::Left);
+    place(Place::Left);
     fill(0, 0, kScreenWidth + 2 * margin_, kScreenHeight, color);
     put(Place::Middle);
 }
@@ -332,7 +365,7 @@ bool Renderer2D::screenshot(const std::filesystem::path& path)
     // Read in window pixels: drop the scale and viewport temporarily.
     SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
     SDL_SetRenderViewport(renderer_, nullptr);
-    const float beside = margin_ * view_w_ / kScreenWidth;
+    const float beside = drawn_over_ ? view_x_ : margin_ * view_w_ / kScreenWidth;
     const SDL_Rect area{static_cast<int>(std::max(view_x_ - beside, 0.0f)), static_cast<int>(view_y_),
                         static_cast<int>(view_w_ + 2 * beside), static_cast<int>(view_h_)};
     SDL_Surface* raw = SDL_RenderReadPixels(renderer_, &area);

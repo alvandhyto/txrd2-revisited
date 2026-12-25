@@ -7,6 +7,7 @@
 
 #include "formats/anim.hpp"
 #include "formats/screen.hpp"
+#include "menu/tap_targets.hpp"
 #include "menu/text_draw.hpp"
 #include "render/renderer2d.hpp"
 
@@ -40,6 +41,8 @@ public:
     // Writes one record field by animation property number (anim.md §3). Ignored if the property doesn't apply.
     void set_property(std::size_t item, i32 property, float value);
     float property(std::size_t item, i32 property) const;
+    // The rectangle around an item and all that is in it, hidden or not, in 640x448 space; empty if it has none.
+    TapPlace place_of(std::size_t item) const;
     // One corner of a polygon in another colour (screen.md §2.4; alpha 255 is opaque).
     void set_vertex_colour(std::size_t item, int vertex, Rgba colour);
 
@@ -103,6 +106,7 @@ private:
     Clip text_clip(std::size_t item, int depth) const;
     void draw_texts(Renderer2D& r, TextRenderer& text, const std::vector<TextToDraw>& found) const;
     static void set_clip(Renderer2D& r, const Clip& c);
+    void surround(std::size_t list, const Affine& m, std::size_t item, bool inside, int depth, TapPlace& place, bool& any) const;
     void draw_list(Renderer2D& r, std::size_t list, const Affine& m, float opacity, int depth, const Clip& parent_clip,
                    std::vector<TextToDraw>* texts, i32 front, i32 back) const;
 

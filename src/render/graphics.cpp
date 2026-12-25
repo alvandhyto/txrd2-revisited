@@ -1,5 +1,7 @@
 #include "render/graphics.hpp"
 
+#include "platform/phone.hpp"
+
 #include <algorithm>
 #include <charconv>
 #include <vector>
@@ -41,7 +43,7 @@ std::span<const int> Graphics::choices(Row row)
 {
     switch (row) {
     case kQuality: return kQualities;
-    case kScreen:
+    case kScreen: return kPhone ? std::span<const int>(kSwitch).last(1) : kSwitch; // a phone has no windows
     case kAspect: return kSwitch;
     case kResolution: return kResolutions;
     case kSmoothing: return kSamples;

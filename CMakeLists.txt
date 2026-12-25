@@ -5,6 +5,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# iPhone (docs/dev/IOS.md): cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS, or tools/make_ios_project.sh. Only the app is built.
+if(IOS)
+    enable_language(C OBJC OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 20)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+    set(TXRD2R_IOS_TEAM "" CACHE STRING "Apple developer team that signs the iPhone app; empty: chosen in Xcode")
+    set(TXRD2R_IOS_BUNDLE_ID "org.txrd2r.game" CACHE STRING "The iPhone app's identifier; Apple wants one nobody else has used")
+endif()
+
 option(TXRD2R_BUILD_APP "Build the game itself (needs SDL3; fetched from GitHub if not installed)" ON)
 
 # Warnings for our own code only (third-party code such as SDL is built with its own flags).
@@ -62,6 +71,7 @@ add_library(txrd2r_core STATIC
     src/audio/menu_sound.cpp
     src/input/key_bindings.cpp
     src/input/menu_code.cpp
+    src/input/touch.cpp
     src/menu/cursor.cpp
     src/menu/key_pictures.cpp
     src/menu/keyboard_picture.cpp
@@ -69,6 +79,8 @@ add_library(txrd2r_core STATIC
     src/menu/metric_pictures.cpp
     src/menu/option_pictures.cpp
     src/menu/option_menu.cpp
+    src/menu/tap_targets.cpp
+    src/menu/touch_pictures.cpp
     src/save/memcard.cpp
     src/save/ps2_card_image.cpp
     src/save/save_state.cpp
@@ -92,6 +104,7 @@ if(WIN32)
     target_link_libraries(txrd2r_core PUBLIC ws2_32 iphlpapi) # src/net/udp_socket.cpp
 endif()
 
+if(NOT IOS)
 add_executable(txrd2rtool tools/txrd2rtool/main.cpp)
 target_link_libraries(txrd2rtool PRIVATE txrd2r_core)
 
@@ -117,15 +130,19 @@ add_executable(txrd2r_tests
     tests/test_mpeg2.cpp
     tests/test_net.cpp
     tests/test_physics.cpp
+    tests/test_touch.cpp
 )
 target_link_libraries(txrd2r_tests PRIVATE txrd2r_core Threads::Threads)
 
 enable_testing()
 # CI has no disc, so ctest runs unit tests only; disc tests skip themselves without TXRD2R_DISC.
 add_test(NAME unit COMMAND txrd2r_tests)
+endif()
 
 if(TXRD2R_BUILD_APP)
-    find_package(SDL3 CONFIG QUIET)
+    if(NOT IOS) # one that is installed is the computer's
+        find_package(SDL3 CONFIG QUIET)
+    endif()
     if(NOT SDL3_FOUND)
         message(STATUS "SDL3 not found: fetching it from GitHub")
         include(FetchContent)
@@ -234,6 +251,7 @@ if(TXRD2R_BUILD_APP)
         src/menu/hud_header.cpp
         src/menu/screen_view.cpp
         src/menu/text_draw.cpp
+        src/menu/touch_view.cpp
         src/render/renderer2d.cpp
         src/render/gpu_car.cpp
         src/render/gpu_course.cpp
@@ -241,6 +259,23 @@ if(TXRD2R_BUILD_APP)
         src/render/gpu_tools.cpp
     )
     target_link_libraries(txrd2r_game PUBLIC txrd2r_core SDL3::SDL3)
+
+    if(IOS)
+        set(icon src/platform/ios/Assets.xcassets)
+        add_executable(txrd2r MACOSX_BUNDLE src/app/main.cpp src/platform/ios/phone.mm ${icon})
+        set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+        set_source_files_properties(src/platform/ios/phone.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(txrd2r PRIVATE txrd2r_game "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers")
+        set_target_properties(txrd2r PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/ios/Info.plist.in
+            XCODE_GENERATE_SCHEME ON
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${TXRD2R_IOS_BUNDLE_ID}"
+            XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${TXRD2R_IOS_TEAM}"
+            XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+            XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY 1
+            XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon)
+        return()
+    endif()
 
     add_executable(txrd2r src/app/main.cpp)
     target_link_libraries(txrd2r PRIVATE txrd2r_game)

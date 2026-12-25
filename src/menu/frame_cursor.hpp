@@ -4,6 +4,7 @@
 
 #include "menu/screen_view.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace txrd2r {
@@ -45,8 +46,26 @@ public:
     }
     void advance()
     {
-        if (screen_) screen_->advance(slot_);
+        if (!screen_) return;
+        screen_->advance(slot_);
+        if (taps_ != Taps::None) offer(false);
     }
+
+    // Tells a touch screen what can be chosen here (tap_targets.hpp). `over`: this is a window over the page.
+    void offer(bool over) const // (Dialog's is one)
+    {
+        TapTargets* const taps = tap_targets();
+        if (!taps || !screen_ || current_ < 0) return;
+        std::vector<TapPlace> places;
+        places.reserve(children_.size());
+        for (const std::size_t c : children_) places.push_back(screen_->place_of(c));
+        taps->offer(this, current_, std::move(places), over, over || taps_ == Taps::AtOnce);
+    }
+
+    // What a tap does: goes to a choice, and confirms it with a second tap; or both at once, for the keys of a keyboard. None: the
+    // owner makes the offers.
+    enum class Taps : u8 { GoThere, AtOnce, None };
+    void set_taps(Taps taps) { taps_ = taps; }
 
 private:
     void show(int index, const Anim* pulse)
@@ -63,6 +82,7 @@ private:
     std::size_t slot_ = kSlot;
     std::vector<std::size_t> children_;
     int current_ = -1;
+    Taps taps_ = Taps::GoThere;
 };
 
 } // namespace txrd2r

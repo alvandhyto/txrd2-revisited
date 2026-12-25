@@ -83,11 +83,13 @@ void Dialog::frame(TextRenderer* text, int cursor, const std::vector<u16>& messa
     case Phase::Shown:
         if (kind_ == Kind::Message) {
             screen_->set_text(screen_->item_by_id(kMessageBox), message);
+            if (TapTargets* const taps = tap_targets()) taps->offer_anywhere();
         } else {
             const std::size_t frames = screen_->item_by_id(kFrames);
             if (frame_active_) frame_.set(cursor, pulse_);
             screen_->set_visible(frames, frame_active_);
             frame_.advance();
+            frame_.offer(true);
             screen_->set_text(screen_->item_by_id(kYesBox), str(yes_));
             screen_->set_text(screen_->item_by_id(kNoBox), str(no_));
             screen_->set_text(screen_->item_by_id(kQuestionBox), message);

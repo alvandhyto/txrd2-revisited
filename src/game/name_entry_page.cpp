@@ -70,6 +70,7 @@ public:
             screens_.push_back(std::move(*v));
         }
         keys_.attach(&kb(), kKeyFrames);
+        keys_.set_taps(FrameCursor::Taps::AtOnce);
         answers_.attach(&q(), kAnswerFrames);
         for (const std::size_t c : kb().children(kb().item_by_id(kLetters))) letters_.push_back(c);
         for (const std::size_t c : kb().children(kb().item_by_id(kReflections))) reflections_.push_back(c);

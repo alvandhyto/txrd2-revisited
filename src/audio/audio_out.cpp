@@ -30,6 +30,13 @@ bool AudioOutput::open()
     return true;
 }
 
+void AudioOutput::hold(bool on)
+{
+    if (!stream_) return;
+    if (on) SDL_PauseAudioStreamDevice(stream_);
+    else SDL_ResumeAudioStreamDevice(stream_);
+}
+
 void AudioOutput::play(std::shared_ptr<const std::vector<i16>> pcm, double rate, double pitch, float left,
                        float right)
 {

@@ -132,6 +132,7 @@ public:
         for (const i32 id : {162, 163}) rows_view().set_visible(rows_view().item_by_id(id), false);
         ScreenView& kb = screens_[kKeyboard];
         keys_.attach(&kb, 109);
+        keys_.set_taps(FrameCursor::Taps::AtOnce);
         letters_ = kb.children(kb.item_by_id(105));
         reflections_ = kb.children(kb.item_by_id(104));
 

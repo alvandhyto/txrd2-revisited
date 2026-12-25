@@ -16,6 +16,9 @@
 //     --run <c:d:w:n>       with --mode car_run: the course (0-20), the way round, the weather (0-5), night (0 or 1)
 //     --host [port]         open a room of VS BATTLE at once (docs/dev/ONLINE.md); headless runs then keep the clock's time
 //     --join <where>        go to a friend's room: its code, or an address with or without a port
+//     --touch               the touch controls (docs/dev/TOUCH.md), worked with the mouse where there is no touch screen
+//     --tap <F>[-<G>]:<x>,<y>[><x2>,<y2>]  with --touch, a finger on the window from frame F to G, moving to the second place; both in
+//                           shares of the window, 0 to 1; repeatable
 //     --mute                no sound (headless runs are muted unless --sound is given)
 
 #include "audio/audio_out.hpp"
@@ -33,7 +36,11 @@
 #include "save/system_data.hpp"
 #include "disc/exe_image.hpp"
 #include "input/pad.hpp"
+#include "input/touch.hpp"
+#include "menu/tap_targets.hpp"
+#include "menu/touch_view.hpp"
 #include "net/room_code.hpp"
+#include "platform/phone.hpp"
 #include "render/renderer2d.hpp"
 #include "vfs/vfs.hpp"
 
@@ -41,19 +48,27 @@
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace txrd2r;
 
 namespace {
+
+struct ScriptedFinger { // --tap
+    long from = 0, to = 0;
+    float x = 0, y = 0, x2 = 0, y2 = 0; // shares of the window
+};
 
 struct Options {
     std::string iso;
@@ -70,6 +85,8 @@ struct Options {
     bool extras = true; // --no-extras
     bool sized = false;     // --size was given
     std::vector<std::pair<std::string, std::string>> graphics; // --graphics, instead of the file's
+    bool touch = kPhone; // --touch
+    std::vector<ScriptedFinger> taps; // --tap
     bool mute = false;  // --mute; headless runs are muted unless --sound
     bool sound = false; // --controllers: pretend this many are connected (0 = what is plugged in)
     ModeId start = ModeId::Initialize; // --mode: start somewhere else, for scripted checks of one screen
@@ -135,6 +152,19 @@ bool parse_args(int argc, char** argv, Options* o)
             char* end = nullptr;
             const long from = std::strtol(v.c_str(), &end, 10), to = *end == '-' ? std::strtol(end + 1, nullptr, 10) : from;
             for (long f = from; f <= to; ++f) o->presses.emplace(f, b);
+        } else if (a == "--touch") {
+            o->touch = true;
+        } else if (a == "--tap") {
+            const std::string v = value();
+            ScriptedFinger t;
+            char* end = nullptr;
+            t.from = t.to = std::strtol(v.c_str(), &end, 10);
+            if (*end == '-') t.to = std::strtol(end + 1, &end, 10);
+            const int read = std::sscanf(end, ":%f,%f>%f,%f", &t.x, &t.y, &t.x2, &t.y2);
+            if (read != 2 && read != 4) return false;
+            if (read == 2) t.x2 = t.x, t.y2 = t.y;
+            o->touch = true;
+            o->taps.push_back(t);
         } else if (a == "--mute") {
             o->mute = true;
         } else if (a == "--sound") {
@@ -169,7 +199,7 @@ bool parse_args(int argc, char** argv, Options* o)
         else if (o->iso.empty()) o->iso = a;
         else return false;
     }
-    return !o->iso.empty() && o->width > 0 && o->height > 0;
+    return (kPhone || !o->iso.empty()) && o->width > 0 && o->height > 0;
 }
 
 // The window's shape: 16:9 for a wide picture, 4:3 else, as high as it is or as the display lets it be.
@@ -189,6 +219,63 @@ void shape_window(SDL_Window* window, bool wide)
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 }
 
+struct Disc {
+    std::unique_ptr<IsoImage> iso;
+    std::optional<DiscInfo> id;
+    std::unique_ptr<BuildArchive> archive;
+};
+
+std::optional<Disc> open_disc(const std::filesystem::path& path, std::string* error)
+{
+    Disc d;
+    d.iso = IsoImage::open(path, error);
+    if (!d.iso) return std::nullopt;
+    d.id = identify_disc(*d.iso, error);
+    if (!d.id) return std::nullopt;
+    if (!d.id->release) {
+        *error = "unsupported disc: " + d.id->cnf.exe_name + " (sha1 " + d.id->exe_sha1 + "). Supported: Tokyo Xtreme Racer: Drift 2, NTSC-U.";
+        return std::nullopt;
+    }
+    TXRD2R_LOG_INFO("disc: %s, %s", d.id->release->title, d.id->release->region);
+    d.archive = BuildArchive::open(*d.iso, error);
+    if (!d.archive) return std::nullopt;
+    return d;
+}
+
+#if defined(SDL_PLATFORM_IOS)
+// On a phone the player chooses the disc image once, and it is asked for again when it is gone or isn't the game.
+std::optional<Disc> phone_disc_of_player(SDL_Window* window, std::string* iso)
+{
+    std::string error;
+    std::filesystem::path path = phone_disc();
+    std::string reason = "This app has none of the game in it. It plays from your own disc image, an .iso file. Choose it in Files; it stays where it is.";
+    for (;;) {
+        if (!path.empty()) {
+            if (auto disc = open_disc(path, &error)) {
+                keep_phone_disc();
+                *iso = path.string();
+                return disc;
+            }
+            TXRD2R_LOG_ERROR("%s", error.c_str());
+            forget_phone_disc();
+            reason = "That file can't be played: " + error + "\n\nIf it is in iCloud, download it to the phone first.";
+        }
+        path = pick_phone_disc(window, reason);
+    }
+}
+#endif
+
+// While the app is out of sight a phone lets nothing be drawn, and stops it soon after. The system tells of it in the middle of
+// SDL's event handling, so this only takes a note.
+std::atomic<bool> g_away{false};
+
+bool SDLCALL watch_app(void*, SDL_Event* e)
+{
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_DID_ENTER_BACKGROUND) g_away = true;
+    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) g_away = false;
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -202,47 +289,51 @@ int main(int argc, char** argv)
     }
     if (opt.headless && !opt.sound) opt.mute = true;
 
-    // Disc first: nothing else is worth starting without a supported disc.
+    // Disc first: nothing else is worth starting without a supported disc. A phone needs its window to ask for one.
     std::string error;
-    auto iso = IsoImage::open(opt.iso, &error);
-    if (!iso) {
-        TXRD2R_LOG_ERROR("%s", error.c_str());
-        return 1;
+    std::optional<Disc> player_disc;
+    if (!kPhone) {
+        player_disc = open_disc(opt.iso, &error);
+        if (!player_disc) {
+            TXRD2R_LOG_ERROR("%s", error.c_str());
+            return 1;
+        }
     }
-    const auto disc = identify_disc(*iso, &error);
-    if (!disc) {
-        TXRD2R_LOG_ERROR("%s", error.c_str());
-        return 1;
-    }
-    if (!disc->release) {
-        TXRD2R_LOG_ERROR("unsupported disc: %s (sha1 %s). Supported: Tokyo Xtreme Racer: Drift 2, NTSC-U.",
-                         disc->cnf.exe_name.c_str(), disc->exe_sha1.c_str());
-        return 1;
-    }
-    TXRD2R_LOG_INFO("disc: %s, %s", disc->release->title, disc->release->region);
-    auto archive = BuildArchive::open(*iso, &error);
-    if (!archive) {
-        TXRD2R_LOG_ERROR("%s", error.c_str());
-        return 1;
-    }
-    Vfs vfs(*archive);
-    for (const auto& m : opt.mods) vfs.add_override_dir(m);
 
     if (opt.headless) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    }
+    if (opt.touch) {
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        if (!kPhone) SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
+    }
+    if (kPhone) {
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2"); // a thumb near the edge takes two swipes to leave the game
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         TXRD2R_LOG_ERROR("SDL_Init: %s", SDL_GetError());
         return 1;
     }
     SDL_Window* window = SDL_CreateWindow("Tokyo Xtreme Racer: Drift 2 (txrd2r)", opt.width, opt.height,
-                                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (kPhone ? SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS : 0));
     if (!window) {
         TXRD2R_LOG_ERROR("SDL_CreateWindow: %s", SDL_GetError());
         SDL_Quit();
         return 1;
     }
+    SDL_AddEventWatch(watch_app, nullptr);
+#if defined(SDL_PLATFORM_IOS)
+    player_disc = phone_disc_of_player(window, &opt.iso);
+    opt.cards = (phone_folder() / "memcards").string();
+    opt.keys = (phone_folder() / "keyboard.txt").string();
+    opt.extras_file = (phone_folder() / "extras.txt").string();
+#endif
+    const IsoImage* const iso = player_disc->iso.get();
+    const auto& disc = player_disc->id;
+    Vfs vfs(*player_disc->archive);
+    for (const auto& m : opt.mods) vfs.add_override_dir(m);
     // SDL_GPU (Vulkan / Metal) where it runs: the 2D renderer and the 3D car share one device (docs/dev/APP.md,
     // RENDER3D.md "GPU renderer"). Headless runs, TXRD2R_NO_GPU and machines without a usable GPU take SDL's
     // ordinary renderer, with the 3D drawn in software.
@@ -304,12 +395,17 @@ int main(int argc, char** argv)
         PadInput input;
         KeyBindings keys = opt.extras ? KeyBindings::load(opt.keys) : KeyBindings::defaults();
         Extras extras = opt.extras ? Extras::load(opt.extras_file) : Extras{};
+        if (std::error_code ec; kPhone && !std::filesystem::exists(opt.extras_file, ec)) { // the first start
+            extras.graphics.wide = true;
+            extras.graphics.resolution = 75; // of a phone's many pixels
+        }
+        if (kPhone) extras.graphics.full_screen = true;
         for (const auto& [name, setting] : opt.graphics)
             if (!extras.graphics.read(name, setting)) TXRD2R_LOG_ERROR("no such graphics setting: %s", name.c_str());
         Graphics shown = extras.graphics; // what the window and the renderer were told last
         renderer.set_graphics(shown);
-        if (!opt.sized && shown.wide) shape_window(window, true);
-        if (shown.full_screen) SDL_SetWindowFullscreen(window, true);
+        if (!kPhone && !opt.sized && shown.wide) shape_window(window, true);
+        if (!kPhone && shown.full_screen) SDL_SetWindowFullscreen(window, true);
         if (opt.controllers) input.force_controllers(opt.controllers);
         ModeManager manager(opt.start);
         set_mode_manager(&manager);
@@ -355,6 +451,25 @@ int main(int argc, char** argv)
             }
         }
 
+        // The touch controls. They go when a pad or a keyboard is used, and come back with the next touch, which does nothing else.
+        TouchControls touch;
+        TapTargets taps;
+        bool touch_shown = opt.touch;
+        if (opt.touch) set_tap_targets(&taps);
+        const auto window_width = [&] { // in heights
+            int w = 0, h = 0;
+            SDL_GetWindowSize(window, &w, &h);
+            return static_cast<float>(w) / static_cast<float>(std::max(h, 1));
+        };
+        const auto finger = [&](Uint32 type, u64 id, float x, float y) {
+            const TouchPoint p{x * window_width(), y};
+            if (type == SDL_EVENT_FINGER_DOWN && !std::exchange(touch_shown, true)) return;
+            if (type == SDL_EVENT_FINGER_DOWN) touch.finger_down(id, p);
+            else if (type == SDL_EVENT_FINGER_MOTION) touch.finger_moved(id, p);
+            else touch.finger_up(id);
+        };
+        bool was_away = false;
+
         // Fixed 60 Hz game ticks; frames are drawn as often as the display allows (CLAUDE.md, physics at 60 Hz).
         const Uint64 tick_ns = 1000000000ull / 60;
         Uint64 last = SDL_GetTicksNS();
@@ -364,9 +479,31 @@ int main(int argc, char** argv)
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_EVENT_QUIT) running = false;
                 // The system has its own ways in and out of the full screen: the setting follows.
-                if (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN)
+                if (!kPhone && (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN))
                     shown.full_screen = extras.graphics.full_screen = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+                if (opt.touch) {
+                    if (e.type == SDL_EVENT_FINGER_CANCELED) touch.lift_all();
+                    if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP)
+                        finger(e.type, e.tfinger.fingerID, e.tfinger.x, e.tfinger.y);
+                    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_KEY_DOWN) {
+                        touch_shown = false;
+                        touch.lift_all();
+                    }
+                }
                 input.handle_event(e);
+            }
+            if (g_away) { // nothing moves and nothing is drawn until the player is back, and then a race is paused
+                if (!std::exchange(was_away, true)) {
+                    audio.hold(true);
+                    touch.lift_all();
+                }
+                SDL_Delay(20);
+                continue;
+            }
+            if (std::exchange(was_away, false)) {
+                audio.hold(false);
+                touch.pause();
+                last = SDL_GetTicksNS();
             }
             const Uint64 now = SDL_GetTicksNS();
             accumulator += opt.headless && !versus ? tick_ns : now - last; // headless runs as fast as it can
@@ -376,6 +513,27 @@ int main(int argc, char** argv)
                 for (auto [it, end] = opt.presses.equal_range(static_cast<long>(ctx.frame)); it != end; ++it)
                     input.inject(it->second);
                 input.set_bindings(keys);
+                if (opt.touch) {
+                    for (std::size_t i = 0; i < opt.taps.size(); ++i) {
+                        const ScriptedFinger& t = opt.taps[i];
+                        const long f = static_cast<long>(ctx.frame);
+                        if (f < t.from || f > t.to + 1) continue;
+                        const float way = t.to > t.from ? static_cast<float>(std::min(f, t.to) - t.from) / static_cast<float>(t.to - t.from) : 1.0f;
+                        finger(f == t.from ? SDL_EVENT_FINGER_DOWN : f > t.to ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_MOTION, 1000 + i,
+                               t.x + (t.x2 - t.x) * way, t.y + (t.y2 - t.y) * way);
+                    }
+                    touch.set_window(window_width());
+                    touch.set_use(manager.touch_use());
+                    TouchFrame frame = touch.next_frame();
+                    if (frame.buttons != 0 || touch.use() != TouchUse::Menu) taps.forget();
+                    if (frame.tap) {
+                        const auto at = renderer.to_screen(frame.tap->x, frame.tap->y);
+                        taps.tap(at[0], at[1]);
+                    }
+                    frame.buttons |= taps.next_buttons();
+                    taps.begin_frame();
+                    input.set_touch(frame);
+                }
                 ctx.pad = input.next_frame();
                 if (ctx.versus) ctx.versus->tick(SDL_GetTicks());
                 manager.tick(ctx);
@@ -391,16 +549,19 @@ int main(int argc, char** argv)
             }
             if (accumulator > tick_ns) accumulator = tick_ns;
 
-            renderer.show_keys(opt.extras && ctx.pad.keyboard ? &keys : nullptr);
+            renderer.show_keys(opt.extras && ctx.pad.keyboard && !touch_shown ? &keys : nullptr);
             renderer.show_metric(ctx.metric());
             if (const Graphics& wanted = extras.graphics; !(wanted == shown)) {
-                if (wanted.full_screen != shown.full_screen) SDL_SetWindowFullscreen(window, wanted.full_screen);
+                if (kPhone) {} // the window is the screen
+                else if (wanted.full_screen != shown.full_screen) SDL_SetWindowFullscreen(window, wanted.full_screen);
                 else if (wanted.wide != shown.wide && !wanted.full_screen) shape_window(window, wanted.wide);
                 shown = wanted;
                 renderer.set_graphics(shown);
             }
+            renderer.keep_sides_free(touch_shown);
             renderer.begin_frame({0, 0, 0, 255});
             manager.draw(ctx);
+            if (touch_shown) draw_touch_controls(renderer, touch);
             const bool last_frame = opt.frames >= 0 && static_cast<long>(ctx.frame) >= opt.frames;
             if (last_frame && !opt.shot.empty()) {
                 if (renderer.screenshot(opt.shot)) {
@@ -413,6 +574,7 @@ int main(int argc, char** argv)
             renderer.end_frame();
             if (last_frame) running = false;
         }
+        set_tap_targets(nullptr);
         set_mode_manager(nullptr);
     }
     SDL_DestroyRenderer(sdl_renderer);

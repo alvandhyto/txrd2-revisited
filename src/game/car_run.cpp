@@ -328,6 +328,11 @@ public:
         if (beep != Countdown::Beep::None) play_system_sound(beep == Countdown::Beep::Go ? 2 : 1);
         sound_cars(sound_port(ctx.config ? ctx.config->se_volume : 15));
     }
+    TouchUse touch_use() const override
+    {
+        if (!run_ || !pause_ || pause_->paused() || results_) return TouchUse::Menu;
+        return run_->me.car.automatic ? TouchUse::Drive : TouchUse::DriveManual;
+    }
     void draw(GameContext& ctx) override
     {
         Renderer2D& r = ctx.renderer;

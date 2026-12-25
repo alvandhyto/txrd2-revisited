@@ -14,6 +14,7 @@ constexpr u32 kAnimsEntry = 19183;
 constexpr std::size_t kOpenSlot = 0, kCloseSlot = 1, kPulseAnim = 42;
 constexpr i32 kOpacity = 15, kPalette = 23; // properties (docs/formats/anim.md §3)
 constexpr u8 kConfirmSound = 5, kBackSound = 6, kStartSound = 9; // system sounds
+constexpr float kLinesEnd = 520; // where the lines end
 constexpr std::size_t kVibrationSwitch = 0; // row of GAME CONFIG
 
 // Strings of the race's bank (text.md §1): a row's name, and what follows it.
@@ -62,6 +63,7 @@ void PauseMenu::open(SystemConfig& config)
     se_before_ = config.se_volume;
     vibration_before_ = config.game_switches[kVibrationSwitch];
     at_ = 0;
+    cursor_.set_taps(FrameCursor::Taps::None);
     on_vibration_ = false;
     cursor_.attach(&screen_, layout_->vibration);
     cursor_.deactivate();
@@ -202,6 +204,15 @@ void PauseMenu::follow_cursor()
     }
     cursor_.set(on_vibration ? (config_->game_switches[kVibrationSwitch] ? 0 : 1) : at_, anims_.get(kPulseAnim));
     cursor_.advance();
+    // For a touch screen the menu is its lines, whichever frame the cursor has.
+    TapTargets* const taps = tap_targets();
+    if (!taps) return;
+    std::vector<TapPlace> lines;
+    for (i32 i = 0; i < rows(); ++i) {
+        lines.push_back(screen_.place_of(screen_.item_by_id(i))); // the names
+        lines.back().x1 = kLinesEnd;
+    }
+    taps->offer(this, at_, std::move(lines), false, false);
 }
 
 // 0x1ECF30

@@ -4,6 +4,7 @@
 
 #include "base/bytes.hpp"
 #include "input/key_bindings.hpp"
+#include "input/touch.hpp"
 
 #include <set>
 #include <string>
@@ -66,6 +67,8 @@ public:
     PadState next_frame();
     // For scripted runs (headless screenshots, tests): force buttons down for the next frame only.
     void inject(u16 buttons) { injected_ |= buttons; }
+    // What a touch screen gives for the next frame: as a keyboard does, and the left stick for steering.
+    void set_touch(const TouchFrame& frame);
     // For scripted runs: pretend a second controller is (or isn't) connected.
     void force_controllers(int n) { forced_controllers_ = n; }
 
@@ -80,6 +83,7 @@ private:
     u16 previous_ = 0;
     u16 previous_gamepad_ = 0;
     int gamepads_ = 0;
+    TouchFrame touch_;
     int forced_controllers_ = 0;
     u8 lx_ = 128, ly_ = 128, rx_ = 128, ry_ = 128, l2_ = 0, r2_ = 0;
 };

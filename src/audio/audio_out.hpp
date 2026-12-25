@@ -26,6 +26,7 @@ public:
 
     // Opens the default playback device. Returns false (and logs) when there's none; play() then does nothing.
     bool open();
+    void hold(bool on); // all of it stands still, for while the app is out of sight
     bool is_open() const { return stream_ != nullptr; }
 
     // Plays `pcm` (mono, `rate` Hz) once, resampled by `pitch`, with per-channel gains. `pcm` must outlive the

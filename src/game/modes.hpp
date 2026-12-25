@@ -8,6 +8,7 @@
 #include "base/bytes.hpp"
 #include "game/extras.hpp"
 #include "input/pad.hpp"
+#include "input/touch.hpp"
 
 #include <memory>
 #include <string>
@@ -86,6 +87,8 @@ public:
     // One 60 Hz tick of logic. Request a switch with ModeManager::request().
     virtual void tick(GameContext& ctx) = 0;
     virtual void draw(GameContext& ctx) = 0;
+    // What a touch screen should offer now (docs/dev/TOUCH.md).
+    virtual TouchUse touch_use() const { return TouchUse::Menu; }
 };
 
 class ModeManager {
@@ -100,6 +103,7 @@ public:
     // Runs one frame: switch if requested, then tick the current mode.
     void tick(GameContext& ctx);
     void draw(GameContext& ctx);
+    TouchUse touch_use() const { return mode_ ? mode_->touch_use() : TouchUse::Skip; }
 
 private:
     std::unique_ptr<Mode> create(ModeId id);

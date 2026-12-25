@@ -1,0 +1,104 @@
+// The controls on a touch screen (docs/dev/TOUCH.md). An addition of the port: the original has a pad only.
+//
+// What is where, and what the fingers on it ask for; without SDL and without drawing. Everything is measured in heights of the
+// window, from its top left corner, so that a button is as large on every screen.
+#pragma once
+
+#include "base/bytes.hpp"
+
+#include <map>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace txrd2r {
+
+struct TouchPoint {
+    float x = 0, y = 0;
+};
+
+// What the screen is needed for now; a mode says which (Mode::touch_use).
+enum class TouchUse : u8 {
+    Menu,        // a d-pad and buttons beside the picture; the picture takes taps and swipes
+    Drive,       // steering at the left, pedals at the right
+    DriveManual, // the same with the two buttons of a manual gearbox
+    Skip,        // movies: a tap anywhere is START and CROSS
+};
+
+struct TouchControl {
+    enum class Id : u8 {
+        DPad, Ok, Back, L1, L2, R1, R2, Start,                                                           // menus
+        Steer, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
+    };
+    Id id = Id::Ok;
+    TouchPoint at;             // the middle
+    float across = 0, down = 0; // half its width and height
+    float reach = 1;           // how far around it a finger still counts, in its own size
+    u16 buttons = 0;           // of the pad
+    u32 functions = 0;         // as keys give them (key_bindings.hpp)
+};
+
+// What the fingers gave since the last frame.
+struct TouchFrame {
+    u16 buttons = 0;
+    u32 functions = 0;
+    std::optional<float> steer; // -1 (left) to 1, while a finger steers
+    std::optional<TouchPoint> tap; // on the picture, beside every button
+};
+
+class TouchControls {
+public:
+    static constexpr float kFullLock = 0.16f; // how far the thumb goes from the middle to full lock
+
+    void set_window(float width); // in heights
+    void set_use(TouchUse use);   // fingers that are down count again only once they have been lifted
+    TouchUse use() const { return use_; }
+
+    void finger_down(u64 finger, TouchPoint p);
+    void finger_moved(u64 finger, TouchPoint p);
+    void finger_up(u64 finger);
+    void lift_all(); // the system took the fingers away
+    void pause();    // as if PAUSE were held for a moment, for when the player comes back to the app
+
+    TouchFrame next_frame(); // once a 60 Hz tick
+
+    // For drawing.
+    std::span<const TouchControl> controls() const { return controls_; }
+    bool pressed(TouchControl::Id id) const;
+    u16 dpad() const;                                  // the d-pad's directions that are down
+    TouchPoint steering_middle() const;                // where the thumb's middle is, or would be
+    float steering() const { return steer_.value_or(0.0f); }
+
+private:
+    struct Finger {
+        enum class On : u8 { Nothing, Buttons, DPad, Steer, Picture } on = On::Nothing;
+        TouchPoint start, now;
+        bool swiped = false;
+    };
+
+    void lay_out();
+    u32 hit(TouchPoint p) const; // one bit for each control
+    void press(Finger& f);
+    static u16 direction(TouchPoint from, TouchPoint p);
+    const TouchControl* find(TouchControl::Id id) const;
+
+    float width_ = 16.0f / 9;
+    TouchUse use_ = TouchUse::Skip;
+    std::vector<TouchControl> controls_;
+    std::map<u64, Finger> fingers_;
+    u32 struck_ = 0;          // controls touched since the last frame, however short
+    u16 struck_dpad_ = 0;
+    std::vector<u16> swipes_; // directions still to be given, one each second frame
+    bool swipe_gap_ = false;
+    std::optional<TouchPoint> tap_;
+    bool skip_ = false;
+    TouchPoint steer_middle_;
+    std::optional<float> steer_;
+    int pause_frames_ = 0;
+};
+
+// The left stick's place (PadState::lx) that steers this far: the original's stick does nothing for its first part and
+// everything a little before its end (driving_controls.md), which a thumb on glass can't feel.
+u8 stick_for_steering(float steer);
+
+} // namespace txrd2r

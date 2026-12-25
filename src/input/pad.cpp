@@ -85,6 +85,12 @@ void PadInput::handle_event(const SDL_Event& e)
     }
 }
 
+void PadInput::set_touch(const TouchFrame& frame)
+{
+    touch_ = frame;
+    if (frame.buttons != 0 || frame.functions != 0 || frame.steer) keyboard_ = false; // the menus show the pad's buttons, as ours do
+}
+
 PadState PadInput::next_frame()
 {
     PadState s;
@@ -97,7 +103,8 @@ PadState PadInput::next_frame()
     key_pressed_ = 0;
     s.pasted = std::exchange(pasted_, {});
     s.keyboard = keyboard_;
-    s.held = static_cast<u16>(keyboard | gamepad_ | injected_);
+    s.key_functions |= touch_.functions;
+    s.held = static_cast<u16>(keyboard | gamepad_ | injected_ | touch_.buttons);
     s.pressed = static_cast<u16>(s.held & ~previous_);
     s.released = static_cast<u16>(previous_ & ~s.held);
     previous_ = s.held;
@@ -107,10 +114,11 @@ PadState PadInput::next_frame()
     if (gamepad_ & kPadL2) s.l2 = l2_;
     if (gamepad_ & kPadR2) s.r2 = r2_;
     injected_ = 0;
-    s.lx = lx_;
+    s.lx = touch_.steer ? stick_for_steering(*touch_.steer) : lx_;
     s.ly = ly_;
     s.rx = rx_;
     s.ry = ry_;
+    touch_ = {};
     s.controllers = static_cast<u8>(forced_controllers_ ? forced_controllers_ : (gamepads_ >= 2 ? 2 : 1));
     return s;
 }

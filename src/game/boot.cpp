@@ -86,6 +86,8 @@ const std::vector<MovieQueueEntry>& boot_movie_queue()
 // its whole entry. Without a button the opening and the title movie play again and again.
 class MovieMode final : public Mode {
 public:
+    TouchUse touch_use() const override { return TouchUse::Skip; }
+
     void enter(GameContext& ctx) override
     {
         // A page's movies (page 0's Conquest opening: Start skips, no loop; frontend.md §9), or the boot queue.
@@ -201,6 +203,8 @@ private:
 // It loops the title movie and Start goes on to the main menu.
 class TitleMode final : public Mode {
 public:
+    TouchUse touch_use() const override { return TouchUse::Skip; }
+
     void tick(GameContext& ctx) override
     {
         if (!movie_ || movie_->finished()) movie_ = std::make_unique<MoviePlayer>(ctx.vfs, kTitleMovieEntry, ctx.audio);

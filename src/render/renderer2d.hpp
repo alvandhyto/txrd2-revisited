@@ -105,6 +105,8 @@ public:
     // race draw over the whole window, with the 640x448 space in its middle or at one of its sides.
     enum class Place : u8 { Screen, Middle, Left, Right };
     void put(Place place);
+    // For the touch controls: what a race has at the sides of a wide window stays by the middle, and leaves the sides to them.
+    void keep_sides_free(bool on) { sides_free_ = on; }
     bool in_middle() const { return margin_ > 0 && shift_ == margin_; }    // of a window that is wider
     float margin() const { return margin_; }                               // units on either side of the 4:3 area; 0 without
     float times_wide() const { return 1 + 2 * margin_ / kScreenWidth; }    // the whole window next to the 4:3 area
@@ -112,6 +114,12 @@ public:
     std::array<u32, 2> picture_size(float w, float h) const;
     void cover(const Texture& tex);     // draws a picture over the whole window
     void cover(Rgba color);             // the same with a colour, alpha-blended
+
+    // Over everything and anywhere in the window, in heights of it from its top left corner (input/touch.hpp).
+    void draw_over(const Texture& tex, float x, float y, float w, float h, float opacity = 1);
+    float window_height() const; // pixels
+    // From there to the 640x448 space of Place::Screen.
+    std::array<float, 2> to_screen(float x, float y) const;
 
     void begin_frame(Rgba clear);
     // Draws a texture stretched over a 640x448-space rectangle.
@@ -132,11 +140,12 @@ public:
     void debug_text(float x, float y, const std::string& text, Rgba color);
     void end_frame();
 
-    // Reads back the last frame's 4:3 area as RGBA8 and writes it as PNG.
+    // Reads back the last frame's 4:3 area (all of the window with a wide picture or something drawn over it) as RGBA8 and writes it as PNG.
     bool screenshot(const std::filesystem::path& path);
 
 private:
     void update_view();
+    void place(Place place);
 
     SDL_Renderer* renderer_;
     const Vfs& vfs_;
@@ -148,6 +157,7 @@ private:
     bool metric_ = false;
     Graphics graphics_;
     mutable int most_samples_ = 0;
+    bool sides_free_ = false, drawn_over_ = false;
     float margin_ = 0;
     float shift_ = 0; // from the viewport's left edge to that of the 640x448 space
     float view_x_ = 0, view_y_ = 0, view_w_ = 640, view_h_ = 480;

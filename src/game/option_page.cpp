@@ -146,6 +146,11 @@ public:
             menu_.emplace(*fe.config, fe.previous_page, ctx.keys, metric, graphics_, most_samples);
         }
         if (graphics_) make_graphics_pictures(ctx);
+        for (const auto& [ours, cursors] : {std::pair{menu_->with_graphics(), std::array{&icon_frame_, &graphics_frame_}},
+                                            {menu_->game_rows() > OptionMenu::kUnitsRow, {&game_frame_, &units_frame_}},
+                                            {menu_->devices() > OptionMenu::kDevices, {&device_frame_, &extra_device_frame_}}})
+            if (ours)
+                for (FrameCursor* c : cursors) c->set_taps(FrameCursor::Taps::None);
         open(OptionState::Icons, OptionState::Icons);
         opening_ = true;
         frame(); // the page draws in the frame it starts
@@ -477,6 +482,48 @@ private:
         }
         if (FrameCursor* f = frame_of(menu_->state())) f->advance();
         if (menu_->state() == OptionState::Buttons) button_frames_[1].advance();
+        offer_to_touch();
+    }
+
+    // The sections with something of ours in them have two cursors; for a touch screen (docs/dev/TOUCH.md) they are one list.
+    void offer_to_touch()
+    {
+        TapTargets* const taps = tap_targets();
+        if (!taps || !idle()) return;
+        const auto lines = [&](TapPlace first, float step, int count, int current) {
+            std::vector<TapPlace> places;
+            for (int n = 0; n < count; ++n) places.push_back({first.x0, first.y0 + step * static_cast<float>(n), first.x1, first.y1 + step * static_cast<float>(n)});
+            taps->offer(&places_, current, std::move(places), false, false);
+        };
+        const auto frame = [&](Screen of, i32 group, std::size_t n) { return screen(of).place_of(screen(of).children(item(of, group))[n]); };
+        switch (menu_->state()) {
+        case OptionState::Icons: {
+            if (!menu_->with_graphics()) return;
+            std::vector<TapPlace> places;
+            for (int n = 0; n <= OptionMenu::kIconCount; ++n) {
+                const float x = kIconsLeft + kIconStep * static_cast<float>(n);
+                places.push_back({x, kIconsTop, x + kIconSize, kIconsTop + kIconSize});
+            }
+            const int icon = menu_->icon();
+            taps->offer(&places_, icon == OptionMenu::kGraphicsIcon ? kGraphicsPlace : icon < kGraphicsPlace ? icon : icon + 1, std::move(places), false, false);
+            return;
+        }
+        case OptionState::Game:
+            if (menu_->game_rows() > OptionMenu::kUnitsRow) lines(frame(kGame, kGameFrames, 0), kCloseLines, menu_->game_rows(), menu_->game_row());
+            return;
+        case OptionState::Device:
+            if (menu_->devices() > OptionMenu::kDevices) {
+                const TapPlace first = frame(kDevice, kDeviceFrames, 0);
+                lines(first, frame(kDevice, kDeviceFrames, 1).y0 - first.y0, menu_->devices(), menu_->device());
+            }
+            return;
+        case OptionState::Graphics: {
+            constexpr float kFirst = 68, kLine = 32, kHigh = 26; // as draw_graphics() has them
+            lines({32, kFirst, 560, kFirst + kHigh}, kLine, Graphics::kRows, menu_->graphics_row());
+            return;
+        }
+        default: return; // their own cursors tell it
+        }
     }
 
     void advance_default()
@@ -979,6 +1026,7 @@ private:
     Graphics* graphics_ = nullptr; // the settings in use; null without GRAPHICS
     const Texture *icon_ = nullptr, *tab_ = nullptr; // GRAPHICS' own pictures; the renderer keeps them
     FrameCursor extra_device_frame_, units_frame_, graphics_frame_;
+    char places_ = 0; // its address names the lists of offer_to_touch()
     FrameCursor icon_frame_, game_frame_, sound_frame_, view_frame_, device_frame_, pad_frame_;
     std::array<FrameCursor, 2> button_frames_;
     bool closing_ = false, opening_ = false;

@@ -10,6 +10,8 @@ Code: `src/app/main.cpp`, `src/game/`, `src/render/`, `src/input/`. Targets: `tx
    on Windows Direct3D, on Linux Vulkan or OpenGL.
 3. Enter the mode loop in `INITIALIZE`, like the original (specs/boot.md §1).
 
+Touch controls: TOUCH.md. The iPhone app: IOS.md.
+
 ## Main loop
 - Game logic ticks at a fixed **60 Hz**. Drawing happens once per display frame, with vsync on.
 - After a stall, at most 4 ticks catch up, so the game slows down instead of spiralling.
