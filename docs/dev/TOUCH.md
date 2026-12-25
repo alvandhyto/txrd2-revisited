@@ -55,7 +55,8 @@ The same editor moves the parts of a race's display (`HudPiece`), only where the
   behind, the driver's, the tyre and brake bars, the mirror, and the FPS counter if it is on. All can be hidden.
 - `HudSample` draws them in the editor with the race's own code (`RaceHud::Setup::sample`: the meters of both views), without the page's name
   and help bar, whose places they have. `hud_control` has each part's rectangle of the 640x448 screen, which the frame and the finger go by.
-- TURN, there while the course bar is chosen, lays it on its side with the start at the left. G and S stay upright (`draw_lying_bar`).
+- TURN, there while the course bar is chosen, lays it on its side with the start at the left. It has a picture of our own then
+  (`draw_lying_bar_picture`): the game's has its ends cut for standing up, which looks crooked lying down.
 - `hud_moves` makes a `HudMove` of each: `ScreenView::lean` says what an item belongs to and `Renderer2D::put` applies it to what follows,
   anywhere in the window. The mirror's picture is moved and drawn at its new size.
 - In `extras.txt` as `touch_hud_<name>`, with a fifth number, 1, when turned.

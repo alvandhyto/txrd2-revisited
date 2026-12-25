@@ -14,5 +14,8 @@ inline constexpr float kTouchMargin = 0.18f;
 std::vector<u8> draw_touch_control(TouchControl::Id id, int width, int height, bool lit, u16 ways = 0);
 // The knob on the steering's track.
 std::vector<u8> draw_steering_knob(int width, int height, bool lit);
+// The course bar on its side, start at the left, as large and with the same place for the marks as the game's upright one.
+inline constexpr int kLyingBarWide = 224, kLyingBarHigh = 16;
+std::vector<u8> draw_lying_bar_picture();
 
 } // namespace txrd2r

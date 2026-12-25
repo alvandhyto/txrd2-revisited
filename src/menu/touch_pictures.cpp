@@ -248,4 +248,22 @@ std::vector<u8> draw_steering_knob(int width, int height, bool lit)
     });
 }
 
+std::vector<u8> draw_lying_bar_picture()
+{
+    constexpr Ink kSand{192, 158, 112, 0.745f}, kThinSand{192, 158, 112, 0.5f}, kLetter{191, 191, 191, 1};
+    constexpr float kEnd = 14, kRim = 2, kMiddle = kLyingBarHigh / 2.0f; // pixels
+    constexpr float kAcross = 1.8f, kDown = 1.5f, kPen = 1.9f, kOutline = 1.3f;
+    const auto letter = [](std::string_view text, float x) {
+        return text_lines(text, {x - text_across(text) * kAcross / 2, kMiddle - kLetterDown * kDown / 2}, kAcross, kDown);
+    };
+    const auto start = letter("S", kEnd / 2), goal = letter("G", kLyingBarWide - kEnd / 2);
+    return paint(kLyingBarWide, kLyingBarHigh, static_cast<float>(kLyingBarWide) / kLyingBarHigh, [&](PicturePoint p, Ink& ink) {
+        p = {p.x * kMiddle + kLyingBarWide / 2.0f, (p.y + 1) * kMiddle};
+        const float out = to_box(p, kEnd, 0, kLyingBarWide - kEnd, kLyingBarHigh);
+        if (out <= 0) ink = out > -kRim ? kSand : kThinSand;
+        const float away = std::min(distance_to(start, p), distance_to(goal, p)) - kPen / 2;
+        if (away < kOutline) ink = away <= 0 ? kLetter : kEdge;
+    });
+}
+
 } // namespace txrd2r

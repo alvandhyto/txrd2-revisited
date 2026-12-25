@@ -6,6 +6,7 @@
 #include "game/car_setup.hpp"
 #include "menu/metric_pictures.hpp"
 #include "menu/text_draw.hpp"
+#include "menu/touch_pictures.hpp"
 #include "render/renderer2d.hpp"
 #include "vfs/vfs.hpp"
 
@@ -565,27 +566,19 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
     return countdown_.frame(start_);
 }
 
-// The course bar on its side, for a touch screen's player: the picture's G and S, at its ends, stay upright.
+// The course bar on its side, for a touch screen's player: a picture of our own, as the game's has its ends cut for standing up.
 void RaceHud::draw_lying_bar(Renderer2D& r) const
 {
-    const std::size_t item = meters_.item_by_id(kCourseBar);
-    const auto& slots = meters_.file().picture_slots;
-    const auto number = static_cast<std::size_t>(std::max(meters_.property(item, kPicture), 0.0f));
-    if (number >= slots.size() || slots[number].picture < 0) return;
-    const Texture* t = r.texture(PictureRef{kMetersEntry, static_cast<u32>(meters_.file().tim2_offset), static_cast<u32>(slots[number].picture), 0}, false);
+    static const std::string kKey = "touch/course bar";
+    const Texture* t = r.find_texture(kKey);
+    if (!t) t = r.texture_from_rgba(kKey, kLyingBarWide, kLyingBarHigh, draw_lying_bar_picture());
     if (!t) return;
-    const TapPlace at = meters_.place_of(item);
-    const float letter = at.x1 - at.x0; // they are squares
+    const TapPlace at = meters_.place_of(meters_.item_by_id(kCourseBar));
+    constexpr Rgba kWhite{255, 255, 255, 255};
+    // What is up comes to the right.
+    const std::array<Vertex2D, 4> v{{{at.x0, at.y0, 1, 0, kWhite}, {at.x1, at.y0, 1, 1, kWhite}, {at.x0, at.y1, 0, 0, kWhite}, {at.x1, at.y1, 0, 1, kWhite}}};
     r.put(Renderer2D::Place::Left, HudPiece::CourseBar);
-    const auto part = [&](float y0, float y1, bool upright) {
-        const float v0 = (y0 - at.y0) / static_cast<float>(t->height), v1 = (y1 - at.y0) / static_cast<float>(t->height), u1 = letter / static_cast<float>(t->width);
-        std::array<Vertex2D, 4> v{{{at.x0, y0, 0, v0, {255, 255, 255, 255}}, {at.x1, y0, u1, v0, {255, 255, 255, 255}}, {at.x0, y1, 0, v1, {255, 255, 255, 255}}, {at.x1, y1, u1, v1, {255, 255, 255, 255}}}};
-        if (upright) v[0].u = u1, v[1].v = v1, v[2].v = v0, v[3].u = 0;
-        r.draw_strip(t, v.data(), v.size());
-    };
-    part(at.y0, at.y0 + letter, true);
-    part(at.y0 + letter, at.y1 - letter, false);
-    part(at.y1 - letter, at.y1, true);
+    r.draw_strip(t, v.data(), v.size());
     r.put(Renderer2D::Place::Middle);
 }
 

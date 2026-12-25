@@ -477,6 +477,21 @@ TXRD2R_TEST(touch_pictures_have_a_plate_and_a_mark)
     }
 }
 
+TXRD2R_TEST(lying_course_bar_is_level)
+{
+    const auto bar = draw_lying_bar_picture();
+    REQUIRE(bar.size() == 4u * kLyingBarWide * kLyingBarHigh);
+    const auto alpha = [&](int x, int y) { return bar[4 * static_cast<std::size_t>(y * kLyingBarWide + x) + 3]; };
+    int upper = 0, lower = 0;
+    for (int x = 0; x < kLyingBarWide; ++x) {
+        const bool in_bar = x >= 14 && x < kLyingBarWide - 14;
+        CHECK((alpha(x, 0) > 0) == in_bar && (alpha(x, 15) > 0) == in_bar); // nothing of it behind the letters
+        for (int y = 0; y < 8 && !in_bar; ++y) upper += alpha(x, y) > 0, lower += alpha(x, 15 - y) > 0;
+    }
+    CHECK(upper > 0 && std::abs(upper - lower) <= 4); // the letters are in the middle
+    CHECK(alpha(100, 8) == alpha(16, 8) && alpha(100, 8) == alpha(207, 8) && alpha(100, 8) < alpha(100, 0)); // where the marks go
+}
+
 TXRD2R_TEST(touch_controls_stay_when_a_pad_is_used_beside_them)
 {
     constexpr u64 second = 1000000000ull;
