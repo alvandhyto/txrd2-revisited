@@ -1,0 +1,3 @@
+# Binary files that may be in the repository, one path per line. Only our own work: never anything from the disc.
+# The iPhone app icon, drawn for this project.
+src/platform/ios/Assets.xcassets/AppIcon.appiconset/icon.png
