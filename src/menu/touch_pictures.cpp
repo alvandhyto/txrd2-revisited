@@ -216,6 +216,8 @@ std::vector<u8> draw_touch_control(Id id, int width, int height, bool lit, u16 w
             ink_of_mark = kTriangleGreen;
         } else if (id == Id::Start) {
             mark = word("START", 0.6f);
+        } else if (id == Id::Skip) {
+            mark = word("SKIP", 0.6f);
         } else if (id >= Id::Smaller) {
             mark = word(id == Id::Smaller ? "-" : id == Id::Bigger ? "+" : id == Id::Done ? "DONE" : id == Id::Hide ? (ways ? "SHOW" : "HIDE") : ways ? "SURE" : "RESET",
                         id <= Id::Bigger ? 1.1f : 0.6f);

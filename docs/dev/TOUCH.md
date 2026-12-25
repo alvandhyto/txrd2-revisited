@@ -15,11 +15,14 @@ Everything is measured in heights of the window from its top left corner. A mode
 | `Drive` | steering; lights, passing light | accelerator, brake, hand brake (P); pause, view, look back |
 | `DriveManual` | the same | and the two buttons of a manual gearbox |
 | `Edit` | all of driving's controls, to be moved, and the editor's own buttons | |
-| `Skip` (movies) | a tap anywhere is START and CROSS | |
+| `Skip` (movies) | a tap anywhere is START and CROSS | SKIP, which shows that it works |
+| `Watch` (what the original doesn't let one skip: the logo and the boot pictures) | | |
 
 - On a phone the menus' 4:3 picture stays free. In a race the panels and meters stay by the middle
   (`Renderer2D::keep_sides_free`) instead of going to the sides of a wide window, which the controls need.
-- They go when a pad or a keyboard is used; the next touch brings them back and does nothing else.
+- They go when a pad or a keyboard has been in use for five seconds without a touch (`TouchPresence`); the next touch brings them back
+  and does nothing else, except in a movie, which it skips. Playing with both keeps them on the screen: before round 83 every press of a
+  pad took them away and every touch brought them back, which flickered.
 - A finger that is down when the screen's use changes counts again only once it was lifted.
 
 The pictures (`touch_pictures.cpp`) are ours, in the style of the game's: squares with dark shapes and a little gold like the

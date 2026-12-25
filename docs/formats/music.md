@@ -50,6 +50,9 @@ by a byte of the save state (+0xD14), which matches HOME_DAY and HOME_NIGHT [I],
 condition; for page 15 itself it keeps what is playing. Values 0x47 and 0x48 are past the last track and are
 special. [?]
 
+When the front end hands over to a race or a movie (pages 52 and 53), 0x20D190 stops the stream (0x1D82F0) and notes 255 as the playing
+track, so the requested one starts again when the front end is back. [C] Ours: `MovieMode` stops the music, `HomeMenuMode` starts it again.
+
 Ours plays HOME_DAY on the main menu (there's no save data yet).
 
 A race chooses by the weather, the time of day and the course: specs/race_sound.md §7. [C]

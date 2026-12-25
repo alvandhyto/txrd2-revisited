@@ -114,7 +114,7 @@ bool TouchSettings::read(const std::string& name, const std::string& value)
 
 void TouchControls::set_window(float width)
 {
-    if (width == width_ && !controls_.empty()) return;
+    if (width == width_ && laid_out_) return;
     width_ = width;
     lay_out();
 }
@@ -124,7 +124,7 @@ void TouchControls::set_steering(TouchSettings::Steering choice, std::optional<f
     const bool same = choice == choice_ && gyro.has_value() == gyro_.has_value();
     choice_ = choice;
     gyro_ = gyro;
-    if (same || controls_.empty() || in_menu()) return;
+    if (same || !laid_out_ || in_menu()) return;
     for (auto& [id, f] : fingers_) // the pedals stay as they are
         if (f.on == Finger::On::Steer || f.on == Finger::On::Sides) f.on = Finger::On::Nothing;
     struck_ = 0;
@@ -137,12 +137,12 @@ void TouchControls::set_layout(const TouchLayout& layout)
 {
     if (layout == layout_) return;
     layout_ = layout;
-    if (!controls_.empty()) lay_out();
+    if (laid_out_) lay_out();
 }
 
 void TouchControls::set_use(TouchUse use)
 {
-    if (use == use_ && !controls_.empty()) return;
+    if (use == use_ && laid_out_) return; // called every frame: a use without controls must not start over
     use_ = use;
     for (auto& [id, f] : fingers_) f.on = Finger::On::Nothing;
     struck_ = 0;
@@ -160,6 +160,7 @@ void TouchControls::set_use(TouchUse use)
 // The menus' picture is 4:3 in the middle: on a phone all of it is free, with the buttons beside it.
 void TouchControls::lay_out()
 {
+    laid_out_ = true;
     controls_.clear();
     const float r = width_; // the right edge
     const auto key = [](KeyFunction f) { return key_function_bit(f); };
@@ -174,7 +175,9 @@ void TouchControls::lay_out()
             control(Id::Ok, r - 0.155f, 0.80f, 0.095f, 0.095f, 1.2f, kPadCross),
             control(Id::Back, r - 0.31f, 0.62f, 0.08f, 0.08f, 1.2f, kPadTriangle),
         };
-    } else if (use_ != TouchUse::Skip) {
+    } else if (use_ == TouchUse::Skip) {
+        controls_ = {control(Id::Skip, r - 0.22f, 0.10f, 0.085f, 0.045f, 1.35f, 0)}; // the whole screen does the same
+    } else if (use_ != TouchUse::Watch) {
         controls_ = {
             control(Id::Accel, r - 0.165f, 0.74f, 0.125f, 0.125f, 1.5f, 0, key(KeyFunction::Accel)),
             control(Id::Brake, r - 0.385f, 0.84f, 0.085f, 0.085f, 1.4f, 0, key(KeyFunction::Brake)),
@@ -275,6 +278,10 @@ void TouchControls::finger_down(u64 finger, TouchPoint p)
     f = {Finger::On::Picture, p, p};
     if (use_ == TouchUse::Skip) {
         skip_ = true;
+        return;
+    }
+    if (use_ == TouchUse::Watch) {
+        f.on = Finger::On::Nothing;
         return;
     }
     if (use_ == TouchUse::Edit) {
@@ -486,6 +493,7 @@ bool TouchControls::pressed(Id id) const
     if (id == Id::SteerLeft || id == Id::SteerRight)
         return std::ranges::any_of(fingers_, [&](const auto& f) { return f.second.on == Finger::On::Sides && (side(f.second.now) < 0) == (id == Id::SteerLeft); });
     if (id == Id::DPad) return dpad() != 0;
+    if (id == Id::Skip) return std::ranges::any_of(fingers_, [](const auto& f) { return f.second.on == Finger::On::Picture; });
     u32 hits = 0;
     for (const auto& [finger, f] : fingers_)
         if (f.on == Finger::On::Buttons) hits |= hit(f.now);
@@ -516,7 +524,7 @@ TouchFrame TouchControls::next_frame()
         const int struck_side = std::exchange(struck_side_, 0);
         if (any) out.steer = static_cast<float>(sides());
         else if (struck_side != 0) out.steer = static_cast<float>(struck_side);
-    } else if (!in_menu() && use_ != TouchUse::Skip && choice_ == TouchSettings::kGyro) {
+    } else if (!in_menu() && use_ != TouchUse::Skip && use_ != TouchUse::Watch && choice_ == TouchSettings::kGyro) {
         out.steer = gyro_;
     } else {
         out.steer = steer_;
@@ -561,6 +569,21 @@ void TiltSteering::step(const Axes& pull, const std::optional<Axes>& turning, fl
     else
         for (float& v : up) v /= far;
     up_ = up;
+}
+
+bool TouchPresence::touched()
+{
+    others_since_.reset();
+    return std::exchange(shown_, true);
+}
+
+bool TouchPresence::others_used(u64 now)
+{
+    if (!shown_) return false;
+    if (!others_since_) others_since_ = now;
+    if (now - *others_since_ < kPatience) return false;
+    shown_ = false;
+    return true;
 }
 
 std::optional<float> TiltSteering::steer(bool flipped, float full_lock_degrees) const

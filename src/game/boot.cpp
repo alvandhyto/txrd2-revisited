@@ -1,6 +1,7 @@
 #include "game/boot.hpp"
 
 #include "audio/menu_sound.hpp"
+#include "audio/music_player.hpp"
 #include "game/movie_player.hpp"
 #include "render/renderer2d.hpp"
 
@@ -86,10 +87,14 @@ const std::vector<MovieQueueEntry>& boot_movie_queue()
 // its whole entry. Without a button the opening and the title movie play again and again.
 class MovieMode final : public Mode {
 public:
-    TouchUse touch_use() const override { return TouchUse::Skip; }
+    TouchUse touch_use() const override
+    {
+        return entry_ < queue_->size() && (*queue_)[entry_].buttons_checked && !skipping_ ? TouchUse::Skip : TouchUse::Watch;
+    }
 
     void enter(GameContext& ctx) override
     {
+        if (ctx.music) ctx.music->play(-1); // the front end's stops when it hands over (0x20D190, music.md §3)
         // A page's movies (page 0's Conquest opening: Start skips, no loop; frontend.md §9), or the boot queue.
         if (!ctx.movie_request.empty()) {
             own_ = {{false, std::move(ctx.movie_request), true, false, kPadStart, -1, 0x17}};

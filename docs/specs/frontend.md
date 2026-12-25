@@ -804,7 +804,11 @@ mode 4). The name: child *i* of group 105 shows picture 13·row + column of its 
 are 40 wide): x = W/2 + (i − (n − 1)/2)·w − W/20, sliding over 15 frames (+0xE8) from the old length's layout
 (+0xE4). The question: text boxes 6 (2598 "Is this account name OK?"), 4 (711 YES) and 5 (712 NO) of 45, frames
 group 7 at +0xD4. Opening (0x323150): state 0 plays 576 on 43 (slot 0), 577 on 44 (578 when coming back from the
-question), 579 and 580 (looping); state 1 plays 581 and 582 on 45. [C for the calls; I for slot numbers in ours]
+question), 579 and 580 (looping); state 1 plays 581 and 582 on 45. [C]
+579 and 582 are the **closing** animations (slot 1): they wait until their state closes (0x322EB0, by §4.7), so the keyboard is gone
+before the question opens and the question before the keyboard comes back (578) or the page is left for the movie. Going back to page 15
+from the keyboard has no closing (+0x28 = 15). The opening (0x322FF0) advances slot 0 of 43 and 44, coming from the question of 44 alone. The
+question's texts are only there while the state is open (0x20C4C0). [C]
 
 **What YES writes** (0x23B390, the save state): a reset (0x23C730), **word +0 = 1** (the main menu's CONTINUE
 test, §4.3), the name at **+0x0C** (11 bytes, when not empty), then bitfields of 80 and 30 entries (0x238290),

@@ -83,7 +83,9 @@ public:
     {
         if (screens_.size() != 3) return;
         const MenuCode code = reader_.next(ctx.pad);
-        if (asking_) answer(code, ctx, fe);
+        if (phase_ == Phase::Closing) close(fe);
+        else if (phase_ == Phase::Opening) open();
+        else if (asking_) answer(code, ctx, fe);
         else type(code, fe);
         animate();
     }
@@ -106,28 +108,70 @@ private:
         return b ? b->string(id) : std::vector<u16>{};
     }
 
-    // 0x323150, state 0: 43 plays 576; 44 plays 577 (578 coming back from the question), 579 and 580 (loop).
+    // frontend.md §4.7: a state closes, the next one opens, and only then the keys work.
+    enum class Phase : u8 { Opening, Ready, Closing };
+    enum class After : u8 { Keyboard, Question, Movie }; // what comes when the state has closed
+    static constexpr std::size_t kOpenSlot = 0, kCloseSlot = 1, kLoopSlot = 2;
+
+    // 0x323150, state 0: 43 plays 576; 44 plays 577 (578 coming back from the question), and 580 all the time. 579 waits for the
+    // closing.
     void open_keyboard(bool from_question)
     {
         asking_ = false;
-        screens_[0].play(1, anim(576), false);
-        kb().play(1, anim(from_question ? 578 : 577), false);
-        kb().play(2, anim(579), false);
-        kb().play(3, anim(580), true);
+        phase_ = Phase::Opening;
+        if (!from_question) screens_[0].play(kOpenSlot, anim(576), false);
+        kb().play(kOpenSlot, anim(from_question ? 578 : 577), false);
+        kb().play(kCloseSlot, anim(579), false);
+        kb().play(kLoopSlot, anim(580), true);
         keys_.restart(row_ * kColumns + col_, anim(FrameCursor::kPulseAnim));
     }
 
-    // 0x323150, state 1: 45 plays 581 and 582; YES / NO frames, NO first? the answer starts at +0xD4 = 0, YES.
+    // 0x323150, state 1: 45 plays 581, and 582 when it closes; the answer starts at YES. Its texts come once it is open (0x323340).
     void open_question()
     {
         asking_ = true;
+        phase_ = Phase::Opening;
         answer_ = 0;
-        q().play(1, anim(581), false);
-        q().play(2, anim(582), false);
-        q().set_text(q().item_by_id(kQuestionBox), str(kQuestionText));
-        q().set_text(q().item_by_id(kYesBox), str(kYes));
-        q().set_text(q().item_by_id(kNoBox), str(kNo));
+        q().play(kOpenSlot, anim(581), false);
+        q().play(kCloseSlot, anim(582), false);
+        show_texts(false);
         answers_.restart(answer_, anim(FrameCursor::kPulseAnim));
+    }
+
+    void show_texts(bool on)
+    {
+        q().set_text(q().item_by_id(kQuestionBox), on ? str(kQuestionText) : std::vector<u16>{});
+        q().set_text(q().item_by_id(kYesBox), on ? str(kYes) : std::vector<u16>{});
+        q().set_text(q().item_by_id(kNoBox), on ? str(kNo) : std::vector<u16>{});
+    }
+
+    // 0x322FF0
+    void open()
+    {
+        const bool background = !asking_ && screens_[0].advance(kOpenSlot);
+        const bool screen = (asking_ ? q() : kb()).advance(kOpenSlot);
+        if (background || screen) return;
+        phase_ = Phase::Ready;
+        if (asking_) show_texts(true);
+    }
+
+    void leave_for(After next)
+    {
+        phase_ = Phase::Closing;
+        after_ = next;
+        (asking_ ? answers_ : keys_).deactivate();
+        if (asking_) show_texts(false);
+    }
+
+    // 0x322EB0: the keyboard is gone before the question comes, and the other way round.
+    void close(FrontEnd& fe)
+    {
+        if ((asking_ ? q() : kb()).advance(kCloseSlot)) return;
+        switch (after_) {
+        case After::Keyboard: open_keyboard(true); break;
+        case After::Question: open_question(); break;
+        case After::Movie: fe.request_page(kMoviePage, false); break;
+        }
     }
 
     // 0x323F70 and 0x323760 / 0x323650 in state 0.
@@ -165,7 +209,7 @@ private:
             break;
         default: break;
         }
-        keys_.set(row_ == kEndRow ? kEndRow * kColumns : row_ * kColumns + col_, anim(FrameCursor::kPulseAnim));
+        if (phase_ == Phase::Ready) keys_.set(row_ == kEndRow ? kEndRow * kColumns : row_ * kColumns + col_, anim(FrameCursor::kPulseAnim));
     }
 
     void press()
@@ -173,8 +217,7 @@ private:
         play_menu_sound(kMenuSoundConfirm);
         if (row_ == kEndRow) {
             if (name_.empty()) name_ = kDefaultName;
-            keys_.deactivate();
-            open_question();
+            leave_for(After::Question);
             return;
         }
         if (row_ == 4 && col_ == 12) { // Bs
@@ -195,8 +238,7 @@ private:
         } else if (code == MenuCode::Confirm) {
             if (answer_ == 1) {
                 play_menu_sound(kMenuSoundBack);
-                answers_.deactivate();
-                open_keyboard(true);
+                leave_for(After::Keyboard);
                 return;
             }
             play_menu_sound(kMenuSoundConfirm);
@@ -213,7 +255,8 @@ private:
             fe.player_name = name_;
             fe.movie_after_page = 2; // MV0/02_CNQOP.PSS
             fe.return_page = 12;
-            fe.request_page(kMoviePage, false);
+            leave_for(After::Movie);
+            return;
         }
         answers_.set(answer_, anim(FrameCursor::kPulseAnim));
     }
@@ -251,16 +294,9 @@ private:
                 kb().set_property(reflections_[i], kXProperty, x);
             }
         }
-        screens_[0].advance(1);
-        kb().advance(1);
-        kb().advance(2);
-        kb().advance(3);
-        keys_.advance();
-        if (asking_) {
-            q().advance(1);
-            q().advance(2);
-            answers_.advance();
-        }
+        kb().advance(kLoopSlot);
+        if (!asking_) keys_.advance();
+        else answers_.advance();
     }
 
     FrontEnd* fe_ = nullptr;
@@ -273,6 +309,8 @@ private:
     int row_ = 0, col_ = 0, answer_ = 0;
     int shown_len_ = 0, from_len_ = 0, slide_ = 0;
     bool asking_ = false;
+    Phase phase_ = Phase::Opening;
+    After after_ = After::Keyboard;
 };
 
 } // namespace

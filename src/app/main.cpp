@@ -512,11 +512,13 @@ int main(int argc, char** argv)
             }
         }
 
-        // The touch controls. They go when a pad or a keyboard is used, and come back with the next touch, which does nothing else.
+        // The touch controls. They go when a pad or a keyboard is used without a touch for a while, and come back with the next touch,
+        // which does nothing else but in a movie, where nobody could tell.
         TouchControls touch;
         TapTargets taps;
         PhoneTilt tilt;
-        bool touch_shown = opt.touch, layout_changed = false;
+        TouchPresence presence(opt.touch);
+        bool layout_changed = false;
         if (opt.touch) set_tap_targets(&taps);
         const auto window_width = [&] { // in heights
             int w = 0, h = 0;
@@ -525,7 +527,7 @@ int main(int argc, char** argv)
         };
         const auto finger = [&](Uint32 type, u64 id, float x, float y) {
             const TouchPoint p{x * window_width(), y};
-            if (type == SDL_EVENT_FINGER_DOWN && !std::exchange(touch_shown, true)) return;
+            if (type == SDL_EVENT_FINGER_DOWN && !presence.touched() && touch.use() != TouchUse::Skip) return;
             if (type == SDL_EVENT_FINGER_DOWN) touch.finger_down(id, p);
             else if (type == SDL_EVENT_FINGER_MOTION) touch.finger_moved(id, p);
             else touch.finger_up(id);
@@ -547,9 +549,10 @@ int main(int argc, char** argv)
                     if (e.type == SDL_EVENT_FINGER_CANCELED) touch.lift_all();
                     if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP)
                         finger(e.type, e.tfinger.fingerID, e.tfinger.x, e.tfinger.y);
-                    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_KEY_DOWN) {
-                        touch_shown = false;
-                        touch.lift_all();
+                    const bool far = e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(static_cast<int>(e.gaxis.value)) > 16384;
+                    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_KEY_DOWN || far) {
+                        if (touch.touched()) presence.touched(); // a thumb that rests on a pedal
+                        if (presence.others_used(SDL_GetTicksNS())) touch.lift_all();
                     }
                 }
                 input.handle_event(e);
@@ -597,7 +600,7 @@ int main(int argc, char** argv)
                     }
                     touch.set_use(manager.touch_use());
                     const auto steering = static_cast<TouchSettings::Steering>(extras.touch.steering);
-                    const bool turning = steering == TouchSettings::kGyro && touch_shown && (touch.use() == TouchUse::Drive || touch.use() == TouchUse::DriveManual);
+                    const bool turning = steering == TouchSettings::kGyro && presence.shown() && (touch.use() == TouchUse::Drive || touch.use() == TouchUse::DriveManual);
                     const auto turned = opt.tilt && turning ? std::clamp(*opt.tilt / extras.touch.gyro_degrees(), -1.0f, 1.0f)
                                                              : tilt.tick(turning, window, extras.touch.gyro_degrees());
                     touch.set_steering(steering, touch.use() == TouchUse::Edit ? std::optional(0.0f) : turned); // GYRO has no buttons to move
@@ -626,7 +629,7 @@ int main(int argc, char** argv)
             }
             if (accumulator > tick_ns) accumulator = tick_ns;
 
-            renderer.show_keys(opt.extras && ctx.pad.keyboard && !touch_shown ? &keys : nullptr);
+            renderer.show_keys(opt.extras && ctx.pad.keyboard && !presence.shown() ? &keys : nullptr);
             renderer.show_metric(ctx.metric());
             if (const Graphics& wanted = extras.graphics; !(wanted == shown)) {
                 if (kPhone) {} // the window is the screen
@@ -635,10 +638,10 @@ int main(int argc, char** argv)
                 shown = wanted;
                 renderer.set_graphics(shown);
             }
-            renderer.keep_sides_free(touch_shown);
+            renderer.keep_sides_free(presence.shown());
             renderer.begin_frame({0, 0, 0, 255});
             manager.draw(ctx);
-            if (touch_shown) draw_touch_controls(renderer, touch, 40 + 20 * extras.touch.opacity);
+            if (presence.shown()) draw_touch_controls(renderer, touch, 40 + 20 * extras.touch.opacity);
             const bool last_frame = opt.frames >= 0 && static_cast<long>(ctx.frame) >= opt.frames;
             if (last_frame && !opt.shot.empty()) {
                 if (renderer.screenshot(opt.shot)) {

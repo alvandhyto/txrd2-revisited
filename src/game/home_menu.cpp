@@ -486,6 +486,7 @@ public:
             if (ctx.race && tell_of_boss(ctx, *ctx.race)) return;
             const int back = ctx.home_menu_return_page;
             ctx.home_menu_return_page = -1;
+            if (ctx.music && ctx.music->track() < 0) ctx.music->play(kHomeDayTrack); // it starts again after a movie (music.md §3)
             if (back < 0 || !switch_to(ctx, back)) switch_to(ctx, kMainMenuPage);
         }
     }

@@ -25,7 +25,8 @@ enum class TouchUse : u8 {
     Drive,       // steering at the left, pedals at the right
     DriveManual, // the same with the two buttons of a manual gearbox
     Edit,        // all of driving's controls, to be moved and resized
-    Skip,        // movies: a tap anywhere is START and CROSS
+    Skip,        // movies: SKIP, or a tap anywhere, is START and CROSS
+    Watch,       // a movie or picture that can't be skipped: nothing
 };
 
 // Where the player put driving's controls, as changes to where they are to begin with.
@@ -72,6 +73,7 @@ struct TouchControl {
         DPad, Ok, Back, L1, L2, R1, R2, Start,                                                           // menus
         Steer, SteerLeft, SteerRight, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
         Smaller, Bigger, Hide, Reset, Done,                                                              // the editor's own
+        Skip,                                                                                            // movies
     };
     Id id = Id::Ok;
     TouchPoint at;             // the middle
@@ -146,6 +148,7 @@ private:
     float width_ = 16.0f / 9;
     TouchUse use_ = TouchUse::Skip;
     std::vector<TouchControl> controls_;
+    bool laid_out_ = false;
     std::map<u64, Finger> fingers_;
     u32 struck_ = 0;          // controls touched since the last frame, however short
     u16 struck_dpad_ = 0;
@@ -166,6 +169,22 @@ private:
     bool sure_ = false;                      // RESET was pressed once
     int struck_side_ = 0; // a steering button touched since the last frame, however short
     int pause_frames_ = 0;
+};
+
+// Whether the controls are on the screen. They go only when a pad or a keyboard has been in use for a while without a touch, so that
+// playing with both doesn't make them flicker. Times in nanoseconds.
+class TouchPresence {
+public:
+    static constexpr u64 kPatience = 5000000000ull;
+
+    explicit TouchPresence(bool shown) : shown_(shown) {}
+    bool shown() const { return shown_; }
+    bool touched(); // false: this touch only brought them back
+    bool others_used(u64 now); // a pad or a keyboard; true: they went just now
+
+private:
+    bool shown_;
+    std::optional<u64> others_since_; // their first use since the last touch
 };
 
 // Steering by turning the phone like a wheel, from its two sensors in the units and axes of SDL's (m/s2 and rad/s; x to the right

@@ -428,3 +428,39 @@ TXRD2R_TEST(touch_pictures_have_a_plate_and_a_mark)
         if (static_cast<Id>(id) != Id::Steer) CHECK(plain != lit);
     }
 }
+
+TXRD2R_TEST(touch_controls_stay_when_a_pad_is_used_beside_them)
+{
+    constexpr u64 second = 1000000000ull;
+    TouchPresence p(true);
+    CHECK(!p.others_used(10 * second)); // the first press takes nothing away
+    CHECK(!p.others_used(12 * second));
+    CHECK(p.touched());
+    CHECK(!p.others_used(16 * second)); // the time starts over with a touch
+    CHECK(p.shown());
+    CHECK(p.others_used(21 * second));
+    CHECK(!p.shown());
+    CHECK(!p.others_used(22 * second)); // gone already
+    CHECK(!p.touched()); // this one brings them back
+    CHECK(p.shown());
+    CHECK(p.touched());
+}
+
+TXRD2R_TEST(touch_a_movie_has_a_button_and_takes_a_tap_anywhere)
+{
+    TouchControls t = on_phone(TouchUse::Skip);
+    CHECK(t.controls().size() == 1);
+    t.finger_down(1, place(t, Id::Skip));
+    CHECK(t.pressed(Id::Skip));
+    t.finger_up(1);
+    CHECK(t.next_frame().buttons == (kPadStart | kPadCross));
+    CHECK(t.next_frame().buttons == 0);
+    t.finger_down(1, {0.1f, 0.9f});
+    t.set_use(TouchUse::Skip); // as the app does every frame; it once forgot the tap
+    CHECK(t.next_frame().buttons == (kPadStart | kPadCross));
+    t.set_use(TouchUse::Watch);
+    t.finger_up(1);
+    t.finger_down(1, {0.1f, 0.9f});
+    CHECK(t.controls().empty());
+    CHECK(t.next_frame().buttons == 0);
+}
