@@ -459,6 +459,8 @@ private:
 // HOMEMENU: the front-end state, the shared resources and the current page (frontend.md §2).
 class HomeMenuMode final : public Mode {
 public:
+    TouchUse touch_use() const override { return page_ && fe_.layout_open ? TouchUse::Edit : TouchUse::Menu; }
+
     void enter(GameContext& ctx) override
     {
         text_ = std::make_unique<TextRenderer>(ctx.vfs, ctx.renderer);

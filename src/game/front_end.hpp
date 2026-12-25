@@ -37,6 +37,8 @@ struct FrontEnd {
     int parts_library_mode = 0; // TUNE UP → page 23: 0 EQUIPMENT, 1 SCRAP PARTS, 2 TAKE OFF PARTS (frontend.md §16.3)
     int option_from_stash = -1;
 
+    bool layout_open = false; // GAME OPTION's editor for the touch buttons is up (docs/dev/TOUCH.md)
+
     bool versus_joins = false; // VS BATTLE goes to a friend's room instead of opening one
 
     TestRun test_run; // what page 42 hands to the race

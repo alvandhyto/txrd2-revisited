@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
+#include <string>
 
 using namespace txrd2r;
 
@@ -204,21 +206,98 @@ TXRD2R_TEST(touch_gyro_steers_without_a_finger_and_has_buttons_without_a_sensor)
     CHECK(!t.next_frame().steer);
 }
 
-TXRD2R_TEST(touch_pause_has_a_button_for_the_way_of_steering)
+TXRD2R_TEST(touch_editor_moves_resizes_hides_and_resets)
 {
-    TouchControls t = on_phone(TouchUse::Pause);
-    t.finger_down(1, place(t, Id::Steering));
-    CHECK(t.next_frame().next_steering);
-    CHECK(!t.next_frame().next_steering); // once for a finger
+    TouchControls t = on_phone(TouchUse::Edit);
+    const auto get = [](const TouchControls& of, Id id) {
+        for (const TouchControl& c : of.controls())
+            if (c.id == id) return c;
+        CHECK(false);
+        return TouchControl{};
+    };
+    const auto press = [&](Id id) {
+        t.finger_down(9, place(t, id));
+        t.finger_up(9);
+    };
+    const TouchPoint gas = place(t, Id::Accel);
+    // Dragged by its edge it moves with the finger, without jumping to it.
+    t.finger_down(1, {gas.x + 0.05f, gas.y});
+    CHECK(t.pressed(Id::Accel) && t.next_frame().functions == 0);
+    t.finger_moved(1, {gas.x - 0.15f, gas.y - 0.1f});
+    CHECK(near(place(t, Id::Accel).x, gas.x - 0.2f) && near(place(t, Id::Accel).y, gas.y - 0.1f));
+    t.finger_moved(1, {kPhoneWidth + 1, 2}); // it stays on the screen
+    CHECK(place(t, Id::Accel).x <= kPhoneWidth - 0.124f && place(t, Id::Accel).y <= 0.876f);
+    t.finger_moved(1, {gas.x - 0.15f, gas.y});
+    // A second finger pinches; when one goes the other moves nothing.
+    t.finger_down(2, {gas.x - 0.35f, gas.y});
+    t.finger_moved(2, {gas.x - 0.45f, gas.y});
+    CHECK(near(get(t, Id::Accel).across, 0.125f * 1.5f));
+    t.finger_up(2);
+    const TouchPoint now = place(t, Id::Accel);
+    t.finger_moved(1, {0.5f, 0.5f});
+    CHECK(place(t, Id::Accel).x == now.x);
     t.finger_up(1);
+    press(Id::Smaller);
+    CHECK(near(get(t, Id::Accel).across, 0.125f * 1.4f));
+    press(Id::Hide); // there is no driving without it
+    CHECK(!get(t, Id::Accel).hidden);
+    press(Id::Passing);
+    press(Id::Hide);
+    CHECK(get(t, Id::Passing).hidden && t.second_word(Id::Hide));
+
+    // Driving has it like that, and so does a file.
+    TouchSettings kept;
+    kept.layout = t.layout();
+    TouchSettings read;
+    std::istringstream lines(kept.to_text());
+    for (std::string name, equals, value; lines >> name >> equals >> value;) CHECK(read.read(name, value));
+    CHECK(read == kept);
+    TouchControls drive = on_phone(TouchUse::Drive);
+    drive.set_layout(read.layout);
+    CHECK(near(place(drive, Id::Accel).x, now.x) && near(get(drive, Id::Accel).across, 0.125f * 1.4f));
+    CHECK(std::ranges::none_of(drive.controls(), [](const TouchControl& c) { return c.id == Id::Passing; }));
+
+    press(Id::Reset);
+    CHECK(t.second_word(Id::Reset) && !(t.layout() == TouchLayout{}));
+    t.finger_down(1, {kPhoneWidth / 2, 0.9f}); // anything else takes it back
+    t.finger_up(1);
+    CHECK(!t.second_word(Id::Reset));
+    press(Id::Reset);
+    press(Id::Reset);
+    CHECK(t.layout() == TouchLayout{});
+    CHECK(t.next_frame().buttons == 0);
+    press(Id::Done);
+    CHECK(t.next_frame().buttons == kPadTriangle);
+}
+
+TXRD2R_TEST(touch_steering_works_wherever_it_was_put)
+{
+    const auto at = [](Id id) { return static_cast<std::size_t>(id) - static_cast<std::size_t>(Id::Steer); };
+    // Left-handed: steering at the right, the accelerator at the left.
+    TouchLayout swapped;
+    swapped.places[at(Id::SteerLeft)].x = 1500;
+    swapped.places[at(Id::SteerRight)].x = 1500;
+    swapped.places[at(Id::Accel)].x = -1700;
+    swapped.places[at(Id::Brake)].x = -1000;
+    swapped.places[at(Id::SideBrake)].x = -1700;
+    TouchControls t = on_phone(TouchUse::Drive);
+    t.set_layout(swapped);
+    t.finger_down(1, {1.6f, 0.5f}); // beside the buttons
+    CHECK(t.next_frame().steer == -1.0f);
+    t.finger_down(2, place(t, Id::Accel));
     TouchFrame f = t.next_frame();
-    CHECK(!f.next_steering && !f.tap && f.buttons == 0);
-    t.finger_down(1, place(t, Id::Steering));
-    t.finger_up(1);
-    CHECK(t.next_frame().next_steering);
-    t.finger_down(1, {kPhoneWidth / 2, 0.5f}); // the picture still takes taps
-    t.finger_up(1);
-    CHECK(t.next_frame().tap.has_value());
+    CHECK(f.steer == -1.0f && f.functions == key_function_bit(KeyFunction::Accel));
+    // One button at each side: only they steer, not the halves around them.
+    TouchLayout apart;
+    apart.places[at(Id::SteerRight)].x = 1650;
+    apart.places[at(Id::Accel)].y = -300;
+    TouchControls u = on_phone(TouchUse::Drive);
+    u.set_layout(apart);
+    u.finger_down(1, {0.7f, 0.5f});
+    CHECK(!u.next_frame().steer);
+    u.finger_up(1);
+    u.finger_down(1, place(u, Id::SteerRight));
+    CHECK(u.next_frame().steer == 1.0f);
 }
 
 TXRD2R_TEST(tilt_follows_the_phone_like_a_wheel)
@@ -262,8 +341,12 @@ TXRD2R_TEST(touch_settings_are_kept_as_text)
     t.step(TouchSettings::kGyroTurn, 1);
     CHECK(t.steering == TouchSettings::kGyro && t.gyro_turn == 2);
     TouchSettings back;
-    CHECK(back.read("steering", "GYRO") && back.read("gyro", "SHORT") && !back.read("wide", "1"));
-    CHECK(back == t && t.to_text() == "steering = GYRO\ngyro = SHORT\n");
+    CHECK(back.read("steering", "GYRO") && back.read("gyro", "SHORT") && !back.read("wide", "1") && !back.read("friend", "1"));
+    CHECK(back == t && t.to_text() == "steering = GYRO\ngyro = SHORT\ntouch_opacity = 80%\n");
+    CHECK(back.read("touch_accel", "nonsense") && back.read("touch_accel", "1,2") && back == t);
+    CHECK(back.read("touch_accel", "-100,20,900,1"));
+    CHECK(back.layout.places[3] == (TouchLayout::Place{-100, 20, TouchLayout::kMost, false}));
+    back = t;
     CHECK(back.read("steering", "NONSENSE") && back == t);
 }
 
@@ -338,10 +421,10 @@ TXRD2R_TEST(tap_a_window_over_the_page_comes_first_and_takes_one_tap)
 
 TXRD2R_TEST(touch_pictures_have_a_plate_and_a_mark)
 {
-    for (int id = 0; id <= static_cast<int>(Id::Pause); ++id) {
+    for (int id = 0; id <= static_cast<int>(Id::Done); ++id) {
         const auto plain = draw_touch_control(static_cast<Id>(id), 60, 60, false), lit = draw_touch_control(static_cast<Id>(id), 60, 60, true, kPadUp);
         CHECK(plain.size() == 60 * 60 * 4 && plain[3] == 0); // the corner is clear
         CHECK(std::ranges::any_of(plain, [](u8 v) { return v > 200; }));
-        if (static_cast<Id>(id) != Id::Steer && static_cast<Id>(id) != Id::Steering) CHECK(plain != lit);
+        if (static_cast<Id>(id) != Id::Steer) CHECK(plain != lit);
     }
 }

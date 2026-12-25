@@ -346,6 +346,12 @@ TXRD2R_TEST(option_touch_screen)
     press(m, MenuCode::Down);
     press(m, MenuCode::Right);
     CHECK(m.touch_row() == TouchSettings::kGyroTurn && touch.gyro_turn == 2);
+    press(m, MenuCode::Down);
+    press(m, MenuCode::Down);
+    press(m, MenuCode::Confirm); // BUTTON LAYOUT
+    CHECK(m.state() == OptionState::Layout);
+    press(m, MenuCode::Back);
+    CHECK(m.state() == OptionState::Touch && m.touch_row() == TouchSettings::kLayout);
     press(m, MenuCode::Back); // what was changed stays
     CHECK(m.state() == OptionState::Device && touch.steering == TouchSettings::kSlider);
     press(m, MenuCode::Confirm);

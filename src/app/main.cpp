@@ -516,7 +516,7 @@ int main(int argc, char** argv)
         TouchControls touch;
         TapTargets taps;
         PhoneTilt tilt;
-        bool touch_shown = opt.touch;
+        bool touch_shown = opt.touch, layout_changed = false;
         if (opt.touch) set_tap_targets(&taps);
         const auto window_width = [&] { // in heights
             int w = 0, h = 0;
@@ -585,18 +585,24 @@ int main(int argc, char** argv)
                                t.x + (t.x2 - t.x) * way, t.y + (t.y2 - t.y) * way);
                     }
                     touch.set_window(window_width());
-                    touch.set_use(manager.touch_use());
-                    const auto steering = static_cast<TouchSettings::Steering>(extras.touch.steering);
-                    const bool turning = steering == TouchSettings::kGyro && touch_shown && !touch.in_menu() && touch.use() != TouchUse::Skip;
-                    const auto turned = opt.tilt && turning ? std::clamp(*opt.tilt / extras.touch.gyro_degrees(), -1.0f, 1.0f)
-                                                             : tilt.tick(turning, window, extras.touch.gyro_degrees());
-                    touch.set_steering(steering, turned);
-                    TouchFrame frame = touch.next_frame();
-                    if (frame.buttons != 0 || !touch.in_menu()) taps.forget();
-                    if (frame.next_steering) {
-                        extras.touch.step(TouchSettings::kSteering, 1);
+                    // The editor's changes, written once the fingers are off.
+                    if (touch.use() == TouchUse::Edit && !(touch.layout() == extras.touch.layout)) {
+                        extras.touch.layout = touch.layout();
+                        layout_changed = true;
+                    }
+                    touch.set_layout(extras.touch.layout);
+                    if (layout_changed && !touch.touched()) {
+                        layout_changed = false;
                         if (opt.extras && !extras.save(opt.extras_file)) TXRD2R_LOG_ERROR("can't write %s", opt.extras_file.c_str());
                     }
+                    touch.set_use(manager.touch_use());
+                    const auto steering = static_cast<TouchSettings::Steering>(extras.touch.steering);
+                    const bool turning = steering == TouchSettings::kGyro && touch_shown && (touch.use() == TouchUse::Drive || touch.use() == TouchUse::DriveManual);
+                    const auto turned = opt.tilt && turning ? std::clamp(*opt.tilt / extras.touch.gyro_degrees(), -1.0f, 1.0f)
+                                                             : tilt.tick(turning, window, extras.touch.gyro_degrees());
+                    touch.set_steering(steering, touch.use() == TouchUse::Edit ? std::optional(0.0f) : turned); // GYRO has no buttons to move
+                    TouchFrame frame = touch.next_frame();
+                    if (frame.buttons != 0 || !touch.in_menu()) taps.forget();
                     if (frame.tap) {
                         const auto at = renderer.to_screen(frame.tap->x, frame.tap->y);
                         taps.tap(at[0], at[1]);
@@ -632,7 +638,7 @@ int main(int argc, char** argv)
             renderer.keep_sides_free(touch_shown);
             renderer.begin_frame({0, 0, 0, 255});
             manager.draw(ctx);
-            if (touch_shown) draw_touch_controls(renderer, touch);
+            if (touch_shown) draw_touch_controls(renderer, touch, 40 + 20 * extras.touch.opacity);
             const bool last_frame = opt.frames >= 0 && static_cast<long>(ctx.frame) >= opt.frames;
             if (last_frame && !opt.shot.empty()) {
                 if (renderer.screenshot(opt.shot)) {

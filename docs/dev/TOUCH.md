@@ -12,9 +12,9 @@ Everything is measured in heights of the window from its top left corner. A mode
 | Use | Left | Right |
 |---|---|---|
 | `Menu` | d-pad, L1, L2 | CROSS (OK), TRIANGLE (back), START, R1, R2 |
-| `Pause` | the same, and the way of steering | the same |
 | `Drive` | steering; lights, passing light | accelerator, brake, hand brake (P); pause, view, look back |
 | `DriveManual` | the same | and the two buttons of a manual gearbox |
+| `Edit` | all of driving's controls, to be moved, and the editor's own buttons | |
 | `Skip` (movies) | a tap anywhere is START and CROSS | |
 
 - On a phone the menus' 4:3 picture stays free. In a race the panels and meters stay by the middle
@@ -26,14 +26,24 @@ The pictures (`touch_pictures.cpp`) are ours, in the style of the game's: square
 menus' icons for driving; round grey buttons that turn gold inside, and the help bar's colours for CROSS and TRIANGLE, for the menus.
 
 ## Steering
-Chosen in GAME OPTION, BUTTON CONFIG, TOUCH SCREEN, or with the button at the left of the pause menu; kept in `extras.txt`
-(`TouchSettings`: `steering = TOUCH|SLIDER|GYRO`, `gyro = FAR|NORMAL|SHORT`).
+Chosen in GAME OPTION, BUTTON CONFIG, TOUCH SCREEN; kept in `extras.txt`
+(`TouchSettings`: `steering = TOUCH|SLIDER|GYRO`, `gyro = FAR|NORMAL|SHORT`, `touch_opacity = 40%|60%|80%|100%`).
 - **TOUCH** (to begin with): two buttons. The whole left half below the small buttons counts, split between the two, and a thumb can
   slide from one to the other. Full lock each way; how fast the wheels follow is the original's, as with the d-pad.
 - **GYRO**: the phone is turned like a wheel. `TiltSteering` takes which way is up from SDL's accelerometer and gyroscope; level is
   straight ahead however far the phone leans back, 1.5 degrees around it do nothing, and GYRO TURN sets where full lock is: 45, 30
   or 20 degrees. The sensors run only while driving. Without a sensor there are TOUCH's buttons.
 - **SLIDER**: as below.
+
+## Button layout
+TOUCH SCREEN's BUTTON LAYOUT opens an editor (`OptionState::Layout`, `TouchUse::Edit`) with every driving control, the gearbox's too:
+- A finger drags a control and chooses it. A second finger anywhere pinches it, or - and + change it by 10 %, from 50 to 200 %.
+- HIDE takes a control away for driving, but not steering, accelerator, brake or pause. RESET asks once more (SURE), DONE goes back.
+- `TouchLayout` keeps for each control how far it is from its first place, in thousandths of the window's height, its size and
+  whether it is hidden, as `touch_<name> = x,y,size,hidden` in `extras.txt`; only what was changed is written. R1 DEFAULT on the
+  page and ALL DEFAULT reset it too.
+- The area around the steering is the half of the screen its buttons are in; with one button in each half only they steer.
+  A larger slider needs a longer way to full lock.
 
 ## Driving
 - SLIDER's steering begins where the thumb lands, anywhere in the left half below the small buttons. 0.16 heights from there is full lock;
@@ -45,7 +55,8 @@ Chosen in GAME OPTION, BUTTON CONFIG, TOUCH SCREEN, or with the button at the le
 
 ## Menus
 - The buttons are the pad's. A swipe over the picture is the d-pad: the finger pulls, so to the left is RIGHT.
-- A tap on a choice moves the cursor there; a tap on the choice under the cursor confirms. In a YES/NO window and on the
+- A tap on a choice moves the cursor there; a tap on the choice under the cursor confirms, or takes the next setting on the pages
+  whose rows are settings (GAME CONFIG, GRAPHICS, TOUCH SCREEN). In a YES/NO window and on the
   letters' keyboard one tap does both; a message goes with a tap anywhere.
 - The pages know nothing of it: `FrameCursor::advance` offers the frames of its group each frame, and `TapTargets` turns a tap into
   the d-pad's presses that lead there. If the cursor doesn't follow within 24 frames it tries the other axis once and gives up.
@@ -58,5 +69,5 @@ Chosen in GAME OPTION, BUTTON CONFIG, TOUCH SCREEN, or with the button at the le
 
 ## Known gaps
 - NEW CAR DEALER, NUMBER PLATE and the KEYBOARD page have no `FrameCursor`: d-pad, buttons and swipes only.
-- No choice of layout or size, no vibration. GYRO has only had made-up readings so far.
+- The menus' buttons can't be moved. The editor doesn't show where a race has its meters and map. No vibration. GYRO has only had made-up readings so far.
 - Only seen with scripted fingers and with the software and Vulkan renderers, never on a phone yet.

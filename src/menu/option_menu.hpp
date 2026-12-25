@@ -32,7 +32,8 @@ enum class OptionState : u8 {
     DefaultDone = 10, // "Restored all option settings to default."
     Keyboard = 11,    // ours, not the original's: the keyboard's keys (docs/dev/APP.md "Keyboard")
     Graphics = 12,    // ours too: how the game is drawn (docs/dev/APP.md "Graphics settings")
-    Touch = 13,       // ours too: the touch screen's steering (docs/dev/TOUCH.md)
+    Touch = 13,       // ours too: the touch screen's settings (docs/dev/TOUCH.md)
+    Layout = 14,      // and its editor, where the driving buttons are moved
 };
 
 // frontend.md §6.3: a value a navigator steps through. Options wrap around (0x2185C0, 0x2186D0); sliders stop at

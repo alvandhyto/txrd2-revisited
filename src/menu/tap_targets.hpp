@@ -5,7 +5,7 @@
 // under the cursor becomes the confirm button.
 #pragma once
 
-#include "base/bytes.hpp"
+#include "input/pad.hpp"
 
 #include <vector>
 
@@ -21,8 +21,8 @@ class TapTargets {
 public:
     void begin_frame() { offers_.clear(); } // before the game's tick
     // `who`: the same from frame to frame. `over`: a window over the page: only it can be tapped. `at_once`: one tap both chooses and
-    // confirms.
-    void offer(const void* who, int current, std::vector<TapPlace> places, bool over, bool at_once);
+    // confirms. `confirm`: the button for a tap on the chosen one.
+    void offer(const void* who, int current, std::vector<TapPlace> places, bool over, bool at_once, u16 confirm = kPadCross);
     void offer_anywhere(); // a message that waits for the confirm button
 
     void tap(float x, float y);
@@ -35,6 +35,7 @@ private:
         int current;
         std::vector<TapPlace> places;
         bool over, at_once;
+        u16 confirm;
     };
     const Offer* find(const void* who) const;
 
@@ -43,6 +44,7 @@ private:
     int wanted_ = 0, from_ = -1, wait_ = 0, steps_ = 0;
     bool then_confirm_ = false, other_way_ = false, gap_ = false;
     bool confirm_ = false;
+    u16 confirm_with_ = kPadCross;
 };
 
 // The one in use; null without a touch screen.

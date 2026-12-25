@@ -128,33 +128,6 @@ std::optional<Ink> drawing_at(Id id, PicturePoint p)
     }
 }
 
-// The way of steering in use, over its name.
-std::optional<Ink> steering_at(TouchSettings::Steering steering, PicturePoint p)
-{
-    p.y += 0.32f;
-    switch (steering) {
-    case TouchSettings::kTouch:
-        for (const float s : {-1.0f, 1.0f})
-            if (in_shape(p, {{s * 0.72f, 0}, {s * 0.24f, -0.42f}, {s * 0.24f, 0.42f}})) return kDark;
-        return in_box(p, -0.07f, -0.36f, 0.07f, 0.36f) ? std::optional(kGold) : std::nullopt;
-    case TouchSettings::kSlider:
-        if (in_ring(p, 0.3f, 0, 0, 0.36f)) return in_ring(p, 0.3f, 0, 0, 0.22f) ? kGold : kDark;
-        return in_box(p, -0.85f, -0.13f, 0.85f, 0.13f, 0.13f) ? std::optional(kDark) : std::nullopt;
-    case TouchSettings::kGyro: {
-        const float c = std::cos(0.38f), s = std::sin(0.38f);
-        const PicturePoint q{p.x * c + p.y * s, p.y * c - p.x * s};
-        if (in_box(q, -0.56f, -0.24f, 0.5f, 0.24f)) return kPlate;
-        if (in_box(q, -0.68f, -0.34f, 0.68f, 0.34f, 0.09f)) return kDark;
-        const float turn = std::fabs(std::atan2(p.y, std::fabs(p.x)) + 0.28f);
-        const bool right = p.x > 0;
-        if (in_ring(p, 0, 0, 0.8f, 0.92f) && turn < 0.3f && right) return kGold;
-        if (in_ring(p, 0, 0, 0.8f, 0.92f) && std::fabs(std::atan2(p.y, -p.x) - 0.28f) < 0.3f && !right) return kGold;
-        return std::nullopt;
-    }
-    default: return std::nullopt;
-    }
-}
-
 using Shade = std::function<void(PicturePoint, Ink&)>;
 
 void lay_over(Ink& under, Ink ink, float share)
@@ -230,7 +203,7 @@ std::vector<u8> draw_touch_control(Id id, int width, int height, bool lit, u16 w
             if (in_shape({x, p.y}, {{side - 0.4f, 0}, {side - 1.0f, -0.5f}, {side - 1.0f, 0.5f}})) ink = kDark;
         });
     // The menus' buttons are round and turn gold inside, like the menus' own; those of driving are squares like the menus' icons.
-    const bool round = id == Id::Ok || id == Id::Back || id == Id::L1 || id == Id::L2 || id == Id::R1 || id == Id::R2 || id == Id::Start;
+    const bool round = id == Id::Ok || id == Id::Back || id == Id::L1 || id == Id::L2 || id == Id::R1 || id == Id::R2 || id == Id::Start || id >= Id::Smaller;
     if (round) {
         std::vector<PictureLine> mark;
         float pen = 0.2f;
@@ -243,6 +216,9 @@ std::vector<u8> draw_touch_control(Id id, int width, int height, bool lit, u16 w
             ink_of_mark = kTriangleGreen;
         } else if (id == Id::Start) {
             mark = word("START", 0.6f);
+        } else if (id >= Id::Smaller) {
+            mark = word(id == Id::Smaller ? "-" : id == Id::Bigger ? "+" : id == Id::Done ? "DONE" : id == Id::Hide ? (ways ? "SHOW" : "HIDE") : ways ? "SURE" : "RESET",
+                        id <= Id::Bigger ? 1.1f : 0.6f);
         } else {
             mark = word(id == Id::L1 ? "L1" : id == Id::L2 ? "L2" : id == Id::R1 ? "R1" : "R2", 0.84f);
             pen = 0.24f;
@@ -253,12 +229,9 @@ std::vector<u8> draw_touch_control(Id id, int width, int height, bool lit, u16 w
             if (distance_to(mark, p) < pen / 2) ink = ink_of_mark;
         });
     }
-    const auto steering = static_cast<TouchSettings::Steering>(ways);
-    const std::vector<PictureLine> name = id == Id::Steering ? word(TouchSettings::text(TouchSettings::kSteering, steering), 0.36f) : std::vector<PictureLine>{};
     return picture([&](PicturePoint p, Ink& ink) {
         plate(p, ink, lit ? kPaleGold : kPlate, [&](PicturePoint q) { return to_box(q, -side, -1, side, 1); }, 0.045f);
-        if (const auto drawn = id == Id::Steering ? steering_at(steering, p) : drawing_at(id, p)) ink = *drawn;
-        if (!name.empty() && distance_to(name, {p.x, p.y - 0.58f}) < 0.06f) ink = kEdge;
+        if (const auto drawn = drawing_at(id, p)) ink = *drawn;
     });
 }
 

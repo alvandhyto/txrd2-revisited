@@ -83,7 +83,8 @@ constexpr u32 kHighlightPalette = 3;
 constexpr const char* kKeyboardName = "KEYBOARD";
 constexpr const char* kKeyboardHelp = "Assign keys to functions.";
 constexpr const char* kTouchName = "TOUCH SCREEN"; // as KEYBOARD, a line lower
-constexpr const char* kTouchHelp = "Choose how to steer on the touch screen.";
+constexpr const char* kTouchHelp = "Change the steering and the buttons on the screen.";
+constexpr const char* kLayoutHelp = "Drag to move. Pinch, or use - and +, to resize.";
 constexpr const char* kKeysHelp = "Confirm, then press the new key. It works at once.";
 constexpr const char* kKeysWaitHelp = "Press the new key, or the same one to remove it.";
 constexpr const char* kOwnFunctionNames[] = {"PAUSE", "MENU OK", "MENU CANCEL", "UP", "DOWN", "LEFT", "RIGHT",
@@ -224,7 +225,7 @@ public:
         const int s = static_cast<int>(menu_->state());
         const bool graphics = menu_->state() == OptionState::Graphics;
         if (graphics && tab_) r.draw(*tab_, kTabLeft, kTabTop); // under OPTION
-        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || menu_->state() == OptionState::Touch || graphics) screens_[kTab].draw(r, fe.text);
+        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || menu_->state() == OptionState::Touch || menu_->state() == OptionState::Layout || graphics) screens_[kTab].draw(r, fe.text);
         switch (menu_->state()) {
         case OptionState::Icons:
         case OptionState::DefaultAsk:
@@ -470,6 +471,7 @@ private:
         screen(kBackground).advance(kSlotLoop);
         default_visible_ = false;
         own_help_ = nullptr;
+        fe_->layout_open = menu_->state() == OptionState::Layout && idle();
         switch (menu_->state()) {
         case OptionState::Icons: frame_icons(); break;
         case OptionState::Game: frame_game(); break;
@@ -479,6 +481,7 @@ private:
         case OptionState::Keyboard: frame_keys(); break;
         case OptionState::Graphics:
         case OptionState::Touch: frame_rows(); break;
+        case OptionState::Layout: own_help_ = kLayoutHelp; break; // the rest is TouchControls'
         case OptionState::Pad: frame_pad(); break;
         case OptionState::Buttons: frame_buttons(); break;
         case OptionState::DefaultAsk:
@@ -503,10 +506,10 @@ private:
     {
         TapTargets* const taps = tap_targets();
         if (!taps || !idle()) return;
-        const auto lines = [&](TapPlace first, float step, int count, int current) {
+        const auto lines = [&](TapPlace first, float step, int count, int current, u16 confirm = kPadCross) {
             std::vector<TapPlace> places;
             for (int n = 0; n < count; ++n) places.push_back({first.x0, first.y0 + step * static_cast<float>(n), first.x1, first.y1 + step * static_cast<float>(n)});
-            taps->offer(&places_, current, std::move(places), false, false);
+            taps->offer(&places_, current, std::move(places), false, false, confirm);
         };
         const auto frame = [&](Screen of, i32 group, std::size_t n) { return screen(of).place_of(screen(of).children(item(of, group))[n]); };
         switch (menu_->state()) {
@@ -522,7 +525,7 @@ private:
             return;
         }
         case OptionState::Game:
-            if (menu_->game_rows() > OptionMenu::kUnitsRow) lines(frame(kGame, kGameFrames, 0), kCloseLines, menu_->game_rows(), menu_->game_row());
+            if (menu_->game_rows() > OptionMenu::kUnitsRow) lines(frame(kGame, kGameFrames, 0), kCloseLines, menu_->game_rows(), menu_->game_row(), kPadRight); // its next setting
             return;
         case OptionState::Device:
             if (menu_->devices() > OptionMenu::kDevices) {
@@ -533,7 +536,7 @@ private:
         case OptionState::Graphics:
         case OptionState::Touch: {
             constexpr float kFirst = 68, kLine = 32, kHigh = 26; // as draw_rows() has them
-            lines({32, kFirst, 560, kFirst + kHigh}, kLine, row_count(), row_here());
+            lines({32, kFirst, 560, kFirst + kHigh}, kLine, row_count(), row_here(), opens(row_here()) ? kPadCross : kPadRight);
             return;
         }
         default: return; // their own cursors tell it
@@ -773,6 +776,7 @@ private:
     bool on_touch_page() const { return menu_->state() == OptionState::Touch; }
     int row_count() const { return on_touch_page() ? static_cast<int>(TouchSettings::kRows) : static_cast<int>(Graphics::kRows); }
     int row_here() const { return on_touch_page() ? menu_->touch_row() : menu_->graphics_row(); }
+    bool opens(int n) const { return on_touch_page() && n == TouchSettings::kLayout; }
     const char* row_name(int n) const
     {
         return on_touch_page() ? TouchSettings::name(static_cast<TouchSettings::Row>(n)) : Graphics::name(static_cast<Graphics::Row>(n));
@@ -818,7 +822,7 @@ private:
         for (int n = 0; n < row_count(); ++n) {
             const int y = kFirst + kLine * n;
             fe_->text->draw({kLeft, y, kRight, y + 16, 0, kCentred, 1, kHighlightPalette}, ascii_to_glyphs(row_text(n)));
-            if (n != row_here()) continue;
+            if (n != row_here() || opens(n)) continue;
             fe_->text->draw({kLeft, y, kLeft + kArrow, y + 16, 0, kAtLeft, 1, 0}, ascii_to_glyphs("<"));
             fe_->text->draw({kRight - kArrow, y, kRight, y + 16, 0, kAtRight, 1, 0}, ascii_to_glyphs(">"));
         }

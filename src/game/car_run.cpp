@@ -330,8 +330,7 @@ public:
     }
     TouchUse touch_use() const override
     {
-        if (!run_ || !pause_ || results_) return TouchUse::Menu;
-        if (pause_->paused()) return TouchUse::Pause;
+        if (!run_ || !pause_ || pause_->paused() || results_) return TouchUse::Menu;
         return run_->me.car.automatic ? TouchUse::Drive : TouchUse::DriveManual;
     }
     void draw(GameContext& ctx) override

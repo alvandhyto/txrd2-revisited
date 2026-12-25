@@ -1,7 +1,5 @@
 #include "menu/tap_targets.hpp"
 
-#include "input/pad.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -27,13 +25,13 @@ bool is_list(const std::vector<TapPlace>& places)
 TapTargets* tap_targets() { return g_targets; }
 void set_tap_targets(TapTargets* targets) { g_targets = targets; }
 
-void TapTargets::offer(const void* who, int current, std::vector<TapPlace> places, bool over, bool at_once)
+void TapTargets::offer(const void* who, int current, std::vector<TapPlace> places, bool over, bool at_once, u16 confirm)
 {
     if (current < 0 || static_cast<std::size_t>(current) >= places.size()) return;
-    offers_.push_back({who, current, std::move(places), over, at_once});
+    offers_.push_back({who, current, std::move(places), over, at_once, confirm});
 }
 
-void TapTargets::offer_anywhere() { offers_.push_back({&kAnywhere, 0, {{-1e6f, -1e6f, 1e6f, 1e6f}}, true, true}); }
+void TapTargets::offer_anywhere() { offers_.push_back({&kAnywhere, 0, {{-1e6f, -1e6f, 1e6f, 1e6f}}, true, true, kPadCross}); }
 
 const TapTargets::Offer* TapTargets::find(const void* who) const
 {
@@ -65,6 +63,7 @@ void TapTargets::tap(float x, float y)
         }
     }
     if (!on) return;
+    confirm_with_ = on->confirm;
     if (index == on->current) {
         confirm_ = true;
         return;
@@ -79,7 +78,7 @@ void TapTargets::tap(float x, float y)
 
 u16 TapTargets::next_buttons()
 {
-    if (std::exchange(confirm_, false)) return kPadCross;
+    if (std::exchange(confirm_, false)) return confirm_with_;
     if (!who_ || std::exchange(gap_, false)) return 0;
     const Offer* o = find(who_);
     if (!o || static_cast<std::size_t>(wanted_) >= o->places.size()) {

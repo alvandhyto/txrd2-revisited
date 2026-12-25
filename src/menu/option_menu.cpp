@@ -401,8 +401,12 @@ void OptionMenu::confirm()
     case OptionState::Sound:
     case OptionState::View:
     case OptionState::Graphics: // whose changes are kept already
-    case OptionState::Touch:
+    case OptionState::Layout:
         forward = false; // back to the icon row, keeping the changes
+        break;
+    case OptionState::Touch:
+        if (touch_row_ == TouchSettings::kLayout) target = OptionState::Layout;
+        else forward = false;
         break;
     case OptionState::Device:
         if (device_ == kKeyboardDevice) {
@@ -512,7 +516,7 @@ void OptionMenu::complete_switch()
     }
     if (requested_ == OptionState::Keyboard) key_row_ = key_first_row_ = key_slot_ = 0;
     if (requested_ == OptionState::Graphics) graphics_row_ = 0;
-    if (requested_ == OptionState::Touch) touch_row_ = 0;
+    if (requested_ == OptionState::Touch && state_ != OptionState::Layout) touch_row_ = 0;
     state_ = requested_;
 }
 

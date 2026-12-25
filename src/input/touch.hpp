@@ -22,23 +22,40 @@ struct TouchPoint {
 // What the screen is needed for now; a mode says which (Mode::touch_use).
 enum class TouchUse : u8 {
     Menu,        // a d-pad and buttons beside the picture; the picture takes taps and swipes
-    Pause,       // the same, with a button for the way of steering
     Drive,       // steering at the left, pedals at the right
     DriveManual, // the same with the two buttons of a manual gearbox
+    Edit,        // all of driving's controls, to be moved and resized
     Skip,        // movies: a tap anywhere is START and CROSS
 };
 
-// BUTTON CONFIG's TOUCH page.
+// Where the player put driving's controls, as changes to where they are to begin with.
+struct TouchLayout {
+    struct Place {
+        int x = 0, y = 0;   // thousandths of the window's height
+        int size = 100;     // percent
+        bool hidden = false;
+        bool operator==(const Place&) const = default;
+    };
+    static constexpr int kLeast = 50, kMost = 200;
+    static constexpr std::size_t kPlaces = 13; // TouchControl::Id from Steer to Pause
+    std::array<Place, kPlaces> places{};
+
+    bool operator==(const TouchLayout&) const = default;
+};
+
+// BUTTON CONFIG's TOUCH SCREEN page.
 struct TouchSettings {
-    enum Row { kSteering, kGyroTurn, kRows };
+    enum Row { kSteering, kGyroTurn, kOpacity, kLayout, kRows }; // the last opens the editor
     enum Steering { kTouch, kSlider, kGyro }; // buttons, a slider under the thumb, or turning the phone
 
     int steering = kTouch;
     int gyro_turn = 1; // how far the phone is turned for full lock: 0 far to 2 little
+    int opacity = 2;   // of driving's controls: 40, 60, 80 or 100 percent
+    TouchLayout layout;
 
     bool operator==(const TouchSettings&) const = default;
 
-    int value(Row row) const { return row == kSteering ? steering : gyro_turn; }
+    int value(Row row) const { return row == kSteering ? steering : row == kGyroTurn ? gyro_turn : row == kOpacity ? opacity : 0; }
     void step(Row row, int by); // round at the ends
     static const char* name(Row row);
     static const char* help(Row row);
@@ -52,8 +69,9 @@ struct TouchSettings {
 
 struct TouchControl {
     enum class Id : u8 {
-        DPad, Ok, Back, L1, L2, R1, R2, Start, Steering,                                                 // menus
+        DPad, Ok, Back, L1, L2, R1, R2, Start,                                                           // menus
         Steer, SteerLeft, SteerRight, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
+        Smaller, Bigger, Hide, Reset, Done,                                                              // the editor's own
     };
     Id id = Id::Ok;
     TouchPoint at;             // the middle
@@ -61,6 +79,8 @@ struct TouchControl {
     float reach = 1;           // how far around it a finger still counts, in its own size
     u16 buttons = 0;           // of the pad
     u32 functions = 0;         // as keys give them (key_bindings.hpp)
+    bool hidden = false;       // by the player: only the editor still has it
+    TouchPoint home{};         // where it is until the player moves it
 };
 
 // What the fingers gave since the last frame.
@@ -69,7 +89,6 @@ struct TouchFrame {
     u32 functions = 0;
     std::optional<float> steer; // -1 (left) to 1, while a finger steers
     std::optional<TouchPoint> tap; // on the picture, beside every button
-    bool next_steering = false;    // the button for the way of steering
 };
 
 class TouchControls {
@@ -79,10 +98,14 @@ public:
     void set_window(float width); // in heights
     void set_use(TouchUse use);   // fingers that are down count again only once they have been lifted
     TouchUse use() const { return use_; }
-    bool in_menu() const { return use_ == TouchUse::Menu || use_ == TouchUse::Pause; }
+    bool in_menu() const { return use_ == TouchUse::Menu; }
     // `gyro`: how far the turned phone steers (TiltSteering), without a value when it can't tell; then there are buttons.
     void set_steering(TouchSettings::Steering choice, std::optional<float> gyro = std::nullopt);
-    TouchSettings::Steering steering_choice() const { return choice_; }
+    // The editor (TouchUse::Edit) changes it: a finger drags a control, a second one makes it larger or smaller.
+    void set_layout(const TouchLayout& layout);
+    const TouchLayout& layout() const { return layout_; }
+    bool touched() const { return !fingers_.empty(); }
+    bool second_word(TouchControl::Id id) const; // of the editor's buttons: SHOW for HIDE, SURE for RESET
 
     void finger_down(u64 finger, TouchPoint p);
     void finger_moved(u64 finger, TouchPoint p);
@@ -97,11 +120,12 @@ public:
     bool pressed(TouchControl::Id id) const;
     u16 dpad() const;                                  // the d-pad's directions that are down
     TouchPoint steering_middle() const;                // where the thumb's middle is, or would be
+    float full_lock() const { return full_lock_; }     // kFullLock in the size the slider has
     float steering() const { return steer_.value_or(0.0f); }
 
 private:
     struct Finger {
-        enum class On : u8 { Nothing, Buttons, DPad, Steer, Sides, Picture } on = On::Nothing;
+        enum class On : u8 { Nothing, Buttons, DPad, Steer, Sides, Picture, Move, Pinch } on = On::Nothing;
         TouchPoint start, now;
         bool swiped = false;
     };
@@ -109,6 +133,11 @@ private:
     void lay_out();
     u32 hit(TouchPoint p) const; // one bit for each control
     void press(Finger& f);
+    void press_editor(TouchControl::Id id);
+    void drag(TouchPoint to);
+    void pinch();
+    void resize(int percent);
+    TouchLayout::Place* chosen_place();
     static u16 direction(TouchPoint from, TouchPoint p);
     const TouchControl* find(TouchControl::Id id) const;
     int side(TouchPoint p) const; // which steering button a thumb there presses: -1 or 1
@@ -128,7 +157,13 @@ private:
     std::optional<float> steer_;
     TouchSettings::Steering choice_ = TouchSettings::kTouch;
     std::optional<float> gyro_;
-    bool steering_held_ = false;
+    TouchLayout layout_;
+    float full_lock_ = kFullLock;
+    std::optional<TouchControl::Id> chosen_; // in the editor
+    TouchPoint grip_;                        // from the finger to the chosen control's middle
+    float pinch_from_ = 0;                   // how far apart the two fingers were
+    int size_from_ = 100;
+    bool sure_ = false;                      // RESET was pressed once
     int struck_side_ = 0; // a steering button touched since the last frame, however short
     int pause_frames_ = 0;
 };

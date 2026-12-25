@@ -18,23 +18,25 @@ int pixels(float heights) { return static_cast<int>(std::lround(heights * kScree
 const Texture* picture(Renderer2D& r, const std::string& name, float across, float down, const std::function<std::vector<u8>(int, int)>& draw)
 {
     const int w = pixels(2 * across), h = pixels(2 * down);
-    const std::string key = "touch/" + name;
+    const std::string key = "touch/" + name + "/" + std::to_string(w) + "x" + std::to_string(h);
     if (const Texture* t = r.find_texture(key)) return t;
     return r.texture_from_rgba(key, static_cast<u32>(w), static_cast<u32>(h), draw(w, h));
 }
 
 } // namespace
 
-void draw_touch_controls(Renderer2D& r, const TouchControls& touch)
+void draw_touch_controls(Renderer2D& r, const TouchControls& touch, int percent)
 {
-    const bool driving = touch.use() == TouchUse::Drive || touch.use() == TouchUse::DriveManual;
-    const float opacity = driving ? 0.78f : 1.0f;
+    const bool driving = touch.use() == TouchUse::Drive || touch.use() == TouchUse::DriveManual, editing = touch.use() == TouchUse::Edit;
+    float opacity = 1;
     const auto put = [&](const Texture* t, TouchPoint at, float across, float down) {
         if (t) r.draw_over(*t, at.x - across, at.y - down, 2 * across, 2 * down, opacity);
     };
     for (const TouchControl& c : touch.controls()) {
         const bool lit = touch.pressed(c.id);
-        const u16 ways = c.id == TouchControl::Id::DPad ? touch.dpad() : c.id == TouchControl::Id::Steering ? static_cast<u16>(touch.steering_choice()) : u16{0};
+        const bool placed = driving || (editing && c.id < TouchControl::Id::Smaller);
+        opacity = !placed ? 1.0f : c.hidden ? 0.25f : static_cast<float>(percent) / 100;
+        const u16 ways = c.id == TouchControl::Id::DPad ? touch.dpad() : static_cast<u16>(touch.second_word(c.id));
         const float across = c.across + kTouchMargin * c.down, down = c.down * (1 + kTouchMargin);
         const std::string name = std::to_string(static_cast<int>(c.id)) + (lit ? "/lit" : "") + std::to_string(ways);
         const Texture* t = picture(r, name, across, down, [&](int w, int h) { return draw_touch_control(c.id, w, h, lit, ways); });
@@ -45,9 +47,9 @@ void draw_touch_controls(Renderer2D& r, const TouchControls& touch)
         // The track lies where the thumb is, and its knob under it.
         const TouchPoint middle = touch.steering_middle();
         put(t, middle, across, down);
-        constexpr float kKnob = 0.085f * (1 + kTouchMargin);
-        const Texture* knob = picture(r, lit ? "knob/lit" : "knob", kKnob, kKnob, [&](int w, int h) { return draw_steering_knob(w, h, lit); });
-        put(knob, {middle.x + touch.steering() * TouchControls::kFullLock, middle.y}, kKnob, kKnob);
+        const float knob_size = 1.4f * c.down * (1 + kTouchMargin);
+        const Texture* knob = picture(r, lit ? "knob/lit" : "knob", knob_size, knob_size, [&](int w, int h) { return draw_steering_knob(w, h, lit); });
+        put(knob, {middle.x + touch.steering() * touch.full_lock(), middle.y}, knob_size, knob_size);
     }
 }
 

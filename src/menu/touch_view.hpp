@@ -7,6 +7,6 @@ namespace txrd2r {
 
 class Renderer2D;
 
-void draw_touch_controls(Renderer2D& r, const TouchControls& touch);
+void draw_touch_controls(Renderer2D& r, const TouchControls& touch, int opacity); // of driving's controls, percent
 
 } // namespace txrd2r
