@@ -89,12 +89,28 @@ void RaceCamera::set_view(View view, CoursePlace at)
     frame();
 }
 
+void RaceCamera::look_back(bool held, CoursePlace at) // 0x132F60
+{
+    if (held == looking_back()) return;
+    if (held) {
+        kept_ = view_;
+        set_view(View::Driver, at);
+    } else {
+        const View before = *kept_;
+        kept_.reset();
+        set_view(before, at);
+    }
+}
+
 void RaceCamera::frame()
 {
     if (view_ == View::Driver)
         from_driver();
     else
         from_behind();
+    if (!looking_back()) return;
+    camera_.forward = times(camera_.forward, -1);
+    camera_.right = times(camera_.right, -1);
 }
 
 CourseCamera RaceCamera::reflection() const { return reflection_at(plain(car_->body.origin), camera_); }

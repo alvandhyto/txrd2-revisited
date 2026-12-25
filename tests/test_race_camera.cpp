@@ -92,6 +92,23 @@ TXRD2R_DISC_TEST(race_cameras)
     const CourseCamera m = seat.mirror(); // straight back; what is on the driver's right is on its right
     CHECK(m.mirrored && m.eye == seat.camera().eye && dot(m.forward, seat.camera().forward) < -0.9999F && m.right == seat.camera().right);
     CHECK(std::fabs(m.focal_x - 0.96045F) < 1e-4F && std::fabs(m.focal_y - 3.5056F) < 1e-3F); // 92.3 degrees across
+
+    // BACK VIEW: from the driver's seat straight back, whatever the view was, and that one again.
+    const CoursePlace beside = on.footing.tracker[4].line;
+    for (const auto view : {RaceCamera::View::Driver, RaceCamera::View::Behind}) {
+        RaceCamera c(car, spec->size_mm, &line, view, 0, beside);
+        const V before = c.camera().forward;
+        c.look_back(true, beside);
+        for (int i = 0; i < 3; ++i) {
+            CHECK(c.looking_back() && c.view() == RaceCamera::View::Driver);
+            CHECK(dot(c.camera().forward, ahead) < -0.99F && dot(c.camera().right, seat.camera().right) < -0.99F && dot(c.camera().up, seat.camera().up) > 0.99F);
+            CHECK(std::hypot(c.camera().eye[0] - seat.camera().eye[0], c.camera().eye[2] - seat.camera().eye[2]) < 0.01F);
+            c.look_back(true, beside);
+            c.frame();
+        }
+        c.look_back(false, beside);
+        CHECK(!c.looking_back() && c.view() == view && dot(c.camera().forward, before) > 0.999F);
+    }
 }
 
 // Where the road comes back beside itself, the eye stays over the leg the car is on.

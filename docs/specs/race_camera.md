@@ -1,6 +1,7 @@
 # Spec: what a race is seen from, and where the car's pieces stand
 
 Changelog
+- 2026-12-26: §1: BACK VIEW, traced.
 - 2026-12-24: §4: the two shadows of a car, traced; they no longer go out in the air.
 - 2026-12-23: §5: the light of another car's headlights.
 - 2026-12-23: §7: the driver's mirror.
@@ -20,7 +21,12 @@ point is copied from the configuration (+0x29, 0x133494). Both are 55° wide (ha
 
 The car's length, height and width come from the car database, +0x2CC on (formats/car_db.md).
 
-BACK VIEW, replays and the views of two players are not traced. [?]
+BACK VIEW (controls' bit 0x80, held; 0x132F60): with the press the kind in use is remembered and the driver's camera set. Every frame
+the driver's camera runs as always, then its target goes to the other side of the eye: straight back, up stays up. The view has no
+mirror for that time (its flag +0xC, which the mirror's frame asks too, 0x1F8DC0), but for all else it is the driver's: his dials
+show and his own car isn't drawn (0x156400). Letting go sets the remembered kind again, from its beginning.
+
+What VIEW CHANGE does while BACK VIEW is held is not traced (ours: nothing). Replays and the views of two players aren't either. [?]
 
 ## 2. From behind [C]
 

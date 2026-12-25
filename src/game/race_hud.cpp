@@ -492,7 +492,7 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
     for (const i32 id : kDriversGroups) show(id, with_meters_ && drivers_view);
     for (const i32 id : kBehindGroups) show(id, with_meters_ && !drivers_view);
 
-    show(kMirrorGroup, with_mirror_ && drivers_view);
+    show(kMirrorGroup, with_mirror_ && drivers_view && !now.looks_back);
 
     const int gear = now.gear < 0 ? 18 : now.gear == 0 ? 17 : one_gear_ ? 16 : now.gear + 7;
     for (std::size_t layout = 0; layout < 2; ++layout) {

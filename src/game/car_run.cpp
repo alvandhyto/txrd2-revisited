@@ -301,7 +301,10 @@ public:
             if (TyreSmoke::smokes_in(ctx.test_run.weather)) d->smoke.frame(tyres_of(d->car, d->on->footing));
         }
         const CoursePlace beside = run_->me.on->footing.tracker[4].line;
-        if (c.has(DrivingControls::kViewChange)) // 0x131FA0
+        const bool back = c.has(DrivingControls::kBackView);
+        if (back != run_->camera->looking_back())
+            run_->camera->look_back(back, beside);
+        else if (c.has(DrivingControls::kViewChange) && !back) // 0x131FA0
             run_->camera->set_view(run_->camera->view() == RaceCamera::View::Driver ? RaceCamera::View::Behind : RaceCamera::View::Driver, beside);
         else
             run_->camera->frame();
@@ -316,6 +319,7 @@ public:
             now.rival_share = run_->share(*run_->rival);
         }
         now.share = run_->share(run_->me);
+        now.looks_back = back;
         now.wrong_way = run_->me.racer.wrong_way && started && over_ == 0;
         if (now.wrong_way) {
             run_->corners.forget();
@@ -348,6 +352,7 @@ public:
         const auto [w, h] = r.picture_size(kScreenWidth * r.times_wide(), kScreenHeight);
         const CourseCamera camera = run_->camera->camera().widened(r.times_wide());
         const bool shown = run_->camera->view() == RaceCamera::View::Behind;
+        const bool mirror = with_mirror_ && !shown && !run_->camera->looking_back();
         struct Drawn {
             Driven* car;
             std::array<PartPlace, kCarParts> parts;
@@ -387,10 +392,10 @@ public:
         turn_glows(camera);
         turn_smoke(camera);
         const auto beam = run_->me.lamps->beam(run_->me.car.frame); // only the first car's (0x13AA30)
-        gpu_course_->covered = !shown && with_mirror_ ? std::array{r.margin() + kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4} : std::array<float, 4>{};
+        gpu_course_->covered = mirror ? std::array{r.margin() + kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4} : std::array<float, 4>{};
         if (SDL_GPUTexture* t = gpu_course_->draw(camera, w, h, cars_from(camera), beam ? &*beam : nullptr))
             if (const Texture* tex = r.wrap_gpu_texture("course", t, w, h)) r.cover(*tex);
-        if (!shown && with_mirror_) { // under its frame (0x18DE80)
+        if (mirror) { // under its frame (0x18DE80)
             const u32 across = r.picture_size(kMirrorWidth, kMirrorWidth / 4)[0];
             const CourseCamera back = run_->camera->mirror();
             turn_glows(back);

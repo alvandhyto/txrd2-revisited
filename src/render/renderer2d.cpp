@@ -209,7 +209,8 @@ void Renderer2D::update_view()
 void Renderer2D::begin_frame(Rgba clear)
 {
     update_view();
-    drawn_over_ = false;
+    drawn_over_ = clipped_ = false;
+    SDL_SetRenderClipRect(renderer_, nullptr);
     SDL_SetRenderViewport(renderer_, nullptr);
     SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255); // outside the 4:3 area
@@ -246,6 +247,7 @@ void Renderer2D::draw_over(const Texture& tex, float x, float y, float w, float 
     const float one = window_height();
     SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
     SDL_SetRenderViewport(renderer_, nullptr);
+    clear_clip();
     SDL_SetTextureAlphaModFloat(tex.handle, opacity);
     const SDL_FRect dst{x * one, y * one, w * one, h * one};
     SDL_RenderTexture(renderer_, tex.handle, nullptr, &dst);
@@ -266,6 +268,7 @@ void Renderer2D::place(Place place)
         shift_ = place == Place::Left ? 0 : place == Place::Right ? 2 * margin_ : margin_;
     }
     SDL_SetRenderViewport(renderer_, &vp);
+    clear_clip();
 }
 
 std::array<u32, 2> Renderer2D::picture_size(float w, float h) const
@@ -311,9 +314,19 @@ void Renderer2D::set_clip(int x0, int y0, int x1, int y1)
 {
     const SDL_Rect r{x0 + static_cast<int>(shift_), y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
     SDL_SetRenderClipRect(renderer_, &r);
+    clipped_ = true;
 }
 
-void Renderer2D::clear_clip() { SDL_SetRenderClipRect(renderer_, nullptr); }
+// SDL's GPU renderer (3.4.22) goes from a clip rectangle back to the viewport of that moment and stays there when the viewport
+// changes: what is drawn beside it later in the frame is lost. So after the first one there is always one, as large as the viewport.
+void Renderer2D::clear_clip()
+{
+    if (!clipped_) return;
+    SDL_Rect all{};
+    SDL_GetRenderViewport(renderer_, &all);
+    all.x = all.y = 0;
+    SDL_SetRenderClipRect(renderer_, &all);
+}
 
 void Renderer2D::draw_strip(const Texture* tex, const Vertex2D* vertices, std::size_t count, Blend blend,
                             float color_scale)

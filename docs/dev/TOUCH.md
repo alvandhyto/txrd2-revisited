@@ -21,8 +21,9 @@ Everything is measured in heights of the window from its top left corner. A mode
 - On a phone the menus' 4:3 picture stays free. In a race the panels and meters stay by the middle
   (`Renderer2D::keep_sides_free`) instead of going to the sides of a wide window, which the controls need.
 - They go when a pad or a keyboard has been in use for five seconds without a touch (`TouchPresence`); the next touch brings them back
-  and does nothing else, except in a movie, which it skips. Playing with both keeps them on the screen: before round 83 every press of a
-  pad took them away and every touch brought them back, which flickered.
+  and does nothing else, except in a movie, which it skips. Playing with both keeps them on the screen.
+- They are drawn beside the 4:3 picture, where SDL's GPU renderer lost them whenever a menu had cut something off in the same frame, for
+  example while the main menu's background changes: `Renderer2D::clear_clip` keeps a clip rectangle as large as the viewport (round 84).
 - A finger that is down when the screen's use changes counts again only once it was lifted.
 
 The pictures (`touch_pictures.cpp`) are ours, in the style of the game's: squares with dark shapes and a little gold like the

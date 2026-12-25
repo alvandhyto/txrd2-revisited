@@ -8,6 +8,7 @@
 #include "render/gpu_course.hpp"
 
 #include <array>
+#include <optional>
 
 namespace txrd2r {
 
@@ -26,6 +27,8 @@ public:
 
     void set_view(View view, CoursePlace at); // `at`: the segment of the line the car is beside
     View view() const { return view_; }
+    void look_back(bool held, CoursePlace at); // BACK VIEW: the driver's view the other way for as long as it is held
+    bool looking_back() const { return kept_.has_value(); }
     void frame();                             // once a frame, after the car's step
 
     const CourseCamera& camera() const { return camera_; }
@@ -40,6 +43,7 @@ private:
     const physics::Car* car_;
     const CourseLine* line_;
     View view_;
+    std::optional<View> kept_; // while looking back: what comes again
     int view_point_;
     float length_, height_;             // m
     std::array<float, 4> turn_{};       // the car's, behind by some frames

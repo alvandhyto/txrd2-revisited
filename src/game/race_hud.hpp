@@ -106,6 +106,7 @@ public:
         bool rival_touched_wall = false;
         float share = 0, rival_share = 0; // of the way from the start to the goal, 0 to 1
         bool wrong_way = false;           // in the race itself
+        bool looks_back = false;          // then there is no mirror
         std::vector<CornersAhead::Corner> corners;
     };
 

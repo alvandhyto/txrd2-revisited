@@ -158,6 +158,7 @@ private:
     Graphics graphics_;
     mutable int most_samples_ = 0;
     bool sides_free_ = false, drawn_over_ = false;
+    bool clipped_ = false; // in this frame
     float margin_ = 0;
     float shift_ = 0; // from the viewport's left edge to that of the 640x448 space
     float view_x_ = 0, view_y_ = 0, view_w_ = 640, view_h_ = 480;
