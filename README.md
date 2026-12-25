@@ -52,9 +52,9 @@ Controls (keyboard). These are the defaults; GAME OPTION, BUTTON CONFIG, KEYBOAR
 While the keyboard is in use the menus show these keys in place of the pad's buttons; press something on a gamepad and the pad's
 buttons are back. `--no-extras` always shows the pad's.
 
-Miles or km: GAME OPTION, VIEW CONFIG, UNITS. The choice is kept in `extras.txt` (`--extras file`); `--no-extras` leaves the row out.
+Miles or km: GAME OPTION, GAME CONFIG, UNITS. The choice is kept in `extras.txt` (`--extras file`); `--no-extras` leaves the row out.
 
-Graphics: GAME OPTION, VIEW CONFIG, GRAPHICS: quality, full screen, widescreen, resolution, anti-aliasing, textures, draw distance and
+Graphics: GAME OPTION, GRAPHICS: quality, full screen, widescreen, resolution, anti-aliasing, textures, draw distance and
 reflections, kept in `extras.txt` too. To begin with everything is as in the game. `--graphics name=value` sets one for a run
 (`--graphics wide=1 --graphics quality=3`; the names are those of `extras.txt`, and quality 0 to 3).
 

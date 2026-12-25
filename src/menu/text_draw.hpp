@@ -20,6 +20,7 @@ struct TextBox {
     u32 align = 0x11;
     float opacity = 1;
     u32 palette = 0; // the colour until the string switches it
+    bool squeeze = false; // a line wider than the box is drawn narrower (the port's own pages)
 };
 
 class TextRenderer {

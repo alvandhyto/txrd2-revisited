@@ -4,6 +4,7 @@
 
 #include "game/system_config.hpp"
 #include "menu/option_menu.hpp"
+#include "menu/option_pictures.hpp"
 #include "render/graphics.hpp"
 
 #include <sstream>
@@ -86,23 +87,46 @@ TXRD2R_TEST(graphics_are_kept_as_text)
     CHECK(!other.read("units", "metric") && other == Graphics{});
 }
 
+TXRD2R_TEST(option_pictures_graphics)
+{
+    const std::vector<u8> icon = draw_graphics_icon(64);
+    CHECK(icon.size() == 4 * 64 * 64);
+    CHECK(icon[3] == 0 && icon[4 * (45 * 64 + 32) + 3] == 255); // clear at the corner, the screen's frame below
+    CHECK(draw_graphics_icon(0).empty());
+
+    // The tab: the old words go, and nothing beside or under them changes.
+    std::vector<u8> tab(4 * 256 * 32, 100);
+    for (std::size_t y = 5; y < 18; ++y)
+        for (std::size_t x = 92; x < 230; ++x) tab[4 * (y * 256 + x)] = 250;
+    const std::vector<u8> old = tab;
+    write_graphics_tab(256, 32, tab);
+    CHECK(tab[4 * (10 * 256 + 220)] == 100);
+    CHECK(tab != old && std::equal(tab.begin() + 4 * 256 * 20, tab.end(), old.begin() + 4 * 256 * 20));
+    std::vector<u8> small(16, 1);
+    write_graphics_tab(2, 2, small);
+    CHECK(small == std::vector<u8>(16, 1));
+}
+
 TXRD2R_TEST(option_menu_graphics)
 {
     SystemConfig c;
     bool metric = false;
     Graphics g;
     OptionMenu m(c, 15, nullptr, &metric, &g, 4);
-    CHECK(m.view_rows() == 4);
-    for (int i = 0; i < 3; ++i) m.input(MenuCode::Right);
+    // The icons go round with GRAPHICS after VIEW CONFIG, and as they were without it.
+    for (const int icon : {1, 2, 3, 7, 4, 5, 6, 0}) {
+        m.input(MenuCode::Right);
+        CHECK(m.icon() == icon);
+    }
+    OptionMenu original(c, 15);
+    for (const int icon : {6, 5, 4, 3}) {
+        original.input(MenuCode::Left);
+        CHECK(original.icon() == icon);
+    }
+    for (int i = 0; i < 4; ++i) m.input(MenuCode::Left);
+    CHECK(m.icon() == OptionMenu::kGraphicsIcon);
     press(m, MenuCode::Confirm);
-    m.input(MenuCode::Down);
-    m.input(MenuCode::Right); // the view point
-    m.input(MenuCode::Down);
-    m.input(MenuCode::Down);
-    CHECK(m.view_row() == OptionMenu::kGraphicsRow);
-    m.input(MenuCode::Right); // nothing to choose there
-    press(m, MenuCode::Confirm);
-    CHECK(m.state() == OptionState::Graphics && m.graphics_row() == 0 && c.view_point == 3);
+    CHECK(m.state() == OptionState::Graphics && m.graphics_row() == 0);
 
     m.input(MenuCode::Down);
     m.input(MenuCode::Down);
@@ -113,16 +137,15 @@ TXRD2R_TEST(option_menu_graphics)
     m.input(MenuCode::Right);
     CHECK(g.samples == 1); // round: the card has no more than four
     press(m, MenuCode::Back);
-    CHECK(m.state() == OptionState::View && m.view_row() == OptionMenu::kGraphicsRow && g.wide);
+    CHECK(m.state() == OptionState::Icons && m.icon() == OptionMenu::kGraphicsIcon && g.wide);
 
     press(m, MenuCode::Confirm);
     m.input(MenuCode::R1);
     CHECK(g == Graphics{});
     press(m, MenuCode::Confirm); // back as well
-    CHECK(m.state() == OptionState::View);
+    CHECK(m.state() == OptionState::Icons);
 
     g.distance = 200;
-    press(m, MenuCode::Back);
     for (int i = 0; i < 3; ++i) m.input(MenuCode::Right); // ALL DEFAULT
     for (int i = 0; i < 3; ++i) press(m, MenuCode::Confirm);
     CHECK(m.state() == OptionState::Icons && g == Graphics{});

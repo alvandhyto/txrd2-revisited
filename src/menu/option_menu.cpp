@@ -95,6 +95,21 @@ void OptionMenu::load_working()
     units_ = metric_ && *metric_ ? 1 : 0;
 }
 
+// Left and right over the icons, round at the ends.
+OptionMenu::Move OptionMenu::move_icon(int step)
+{
+    static constexpr std::array<int, kIconCount + 1> kOurs{kGameConfig, kSoundConfig, kButtonConfig, kViewConfig, kGraphicsIcon, kLoad, kSave, kAllDefault};
+    if (!graphics_) {
+        const CursorMove m = step_wrapping(icon_, kIconCount, step);
+        icon_ = m.index;
+        return {true, m.kind};
+    }
+    const int at = static_cast<int>(std::ranges::find(kOurs, icon_) - kOurs.begin());
+    const CursorMove m = step_wrapping(at, static_cast<int>(kOurs.size()), step);
+    icon_ = kOurs[static_cast<std::size_t>(m.index)];
+    return {true, m.kind};
+}
+
 OptionMenu::Move OptionMenu::navigate(MenuCode code)
 {
     // frontend.md §6.3: the navigator of the state. A list handles up and down; the option of the row under the list
@@ -107,12 +122,13 @@ OptionMenu::Move OptionMenu::navigate(MenuCode code)
     switch (state_) {
     case OptionState::Icons:
         if (is_step(code, MenuCode::Left, MenuCode::Right, &step))
-            return apply(icon_, step_wrapping(icon_, kIconCount, step));
+            return move_icon(step);
         break;
     case OptionState::Game:
         if (is_step(code, MenuCode::Up, MenuCode::Down, &step))
-            return apply(game_row_, step_wrapping(game_row_, kGameRows, step));
+            return apply(game_row_, step_wrapping(game_row_, game_rows(), step));
         if (is_step(code, MenuCode::Left, MenuCode::Right, &step)) {
+            if (game_row_ == kUnitsRow) return apply(units_, step_wrapping(units_, 2, step));
             int& v = game_[static_cast<std::size_t>(game_row_)];
             return apply(v, step_wrapping(v, game_value_count(game_row_), step));
         }
@@ -129,11 +145,9 @@ OptionMenu::Move OptionMenu::navigate(MenuCode code)
         break;
     case OptionState::View:
         if (is_step(code, MenuCode::Up, MenuCode::Down, &step))
-            return apply(view_row_, step_wrapping(view_row_, view_rows(), step));
+            return apply(view_row_, step_wrapping(view_row_, kViewRows, step));
         if (is_step(code, MenuCode::Left, MenuCode::Right, &step)) {
             if (view_row_ == 0) return apply(view_, step_wrapping(view_, 2, step));
-            if (view_row_ == kGraphicsRow) break;
-            if (view_row_ == kUnitsRow) return apply(units_, step_wrapping(units_, 2, step));
             return apply(view_point_, step_wrapping(view_point_, kViewPoints, step));
         }
         break;
@@ -254,6 +268,7 @@ void OptionMenu::restore_section()
         d.reset_game_section();
         for (std::size_t r = 0; r < 9; ++r) game_[r] = game_byte(d.game_switches[r]);
         game_[9] = d.ca_sign;
+        units_ = 0;
         break;
     case OptionState::Sound:
         d.reset_sound_section();
@@ -266,7 +281,6 @@ void OptionMenu::restore_section()
         d.reset_view_section();
         view_ = d.view;
         view_point_ = d.view_point;
-        units_ = 0;
         break;
     case OptionState::Pad: {
         const PlayerControls defaults; // 0x157B40
@@ -367,17 +381,14 @@ void OptionMenu::confirm()
             break;
         case kAllDefault: target = OptionState::DefaultAsk; break;
         case kButtonConfig: target = OptionState::Device; break;
+        case kGraphicsIcon: target = OptionState::Graphics; break;
         default: break;
         }
         break;
-    case OptionState::View:
-        if (view_row_ == kGraphicsRow) {
-            target = OptionState::Graphics;
-            break;
-        }
-        [[fallthrough]];
     case OptionState::Game:
     case OptionState::Sound:
+    case OptionState::View:
+    case OptionState::Graphics: // whose changes are kept already
         forward = false; // back to the icon row, keeping the changes
         break;
     case OptionState::Device:
@@ -395,7 +406,6 @@ void OptionMenu::confirm()
         target = OptionState::Pad;
         break;
     case OptionState::Pad: target = OptionState::Buttons; break;
-    case OptionState::Graphics: forward = false; break; // back to VIEW CONFIG
     case OptionState::Keyboard:
         waiting_for_key_ = true;
         play_menu_sound(kMenuSoundConfirm);
@@ -453,12 +463,12 @@ void OptionMenu::complete_switch()
         case OptionState::Game:
             for (std::size_t r = 0; r < 9; ++r) config_.game_switches[r] = game_setting(game_[r]);
             config_.ca_sign = static_cast<u8>(game_[9]);
+            if (metric_) *metric_ = units_ == 1;
             break;
         case OptionState::Sound: config_.window = window_ == 1 ? 1 : 0; break;
         case OptionState::View:
             config_.view = static_cast<u8>(view_);
             config_.view_point = static_cast<u8>(view_point_);
-            if (metric_) *metric_ = units_ == 1;
             break;
         case OptionState::DefaultDone:
             config_.reset_to_defaults();

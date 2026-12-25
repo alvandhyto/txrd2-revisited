@@ -249,6 +249,11 @@ An addition of the port; `--no-extras` leaves it out, and then the device list i
   `option_page.cpp` for the drawing). It is made of the game's own screens: 19,511's third line drawn once more 32 lower,
   and the button page 19,518 without what belongs to two controllers. Twenty-three rows, ten on screen: the ten functions of
   the button page, PAUSE, twelve menu functions (OK, CANCEL, the arrows, and L1, R1, L2, R2, SELECT and START in menus). A row shows its two keys as pictures ("Key pictures" below). The names the game doesn't have, and the help lines, are our own text.
+- **The drawing** beside the device list (2026-12-25, `src/menu/keyboard_picture.*`) is ours too, made from lines when it is first shown, so
+  nothing comes from the disc. Its style was measured in the game's controller and wheel (19,511 pictures 4 and 5): 256x224, outlines two
+  pixels wide and details one, RGB 161,150,143 at the top to 190 grey at the bottom, and a black shadow 3 right and 5 down, spread by 2
+  pixels, at 0.4. W A S D, the arrows and SPACE stand out: the default driving keys. The drawing doesn't follow changed keys. It takes the
+  place and the opacity of item 30, so it fades in and out with the list.
 - **Use.** Left and right choose one of the row's two keys, confirm waits for the new one. The key counts and is written to the file
   at once; nothing has to be confirmed at the end (until 2026-12-23 a SAVE row had to be, and back dropped the changes: easily
   missed). The key already there is removed by pressing it again. A key that another function of the same set has changes places
@@ -266,11 +271,12 @@ An addition of the port; `--no-extras` leaves it out, and then the device list i
   without a version is from the time of one key each: its changed keys are kept, the others become today's defaults.
 - Checked: unit tests, and every state of the page drawn with the software stand-in. Not yet run in the app.
 
-### Metric units (UNITS in VIEW CONFIG)
-An addition of the port, off to begin with; `--no-extras` leaves it out, and then VIEW CONFIG is the original's. The original only
+### Metric units (UNITS in GAME CONFIG)
+An addition of the port, off to begin with; `--no-extras` leaves it out, and then GAME CONFIG is the original's. The original only
 knows miles, yards and mph; the metric pictures of the Japanese release aren't on this disc.
-- **The row.** A third one in VIEW CONFIG, MILES or KM, made of the page's own screen 19,515: its first row drawn once more 208 lower,
-  under the picture. Confirm keeps the choice, back drops it, R1 DEFAULT and ALL DEFAULT go back to miles.
+- **The row.** An eleventh one in GAME CONFIG (2026-12-25; before that in VIEW CONFIG), MILES or KM, made of the page's own screen 19,513: its first
+  row drawn once more under the others. For the room the rows stand 29 apart instead of 32, and since the white circles of the first nine are one tall
+  picture, CA SIGN's single ones stand in for them. Confirm keeps the choice, back drops it, R1 DEFAULT and ALL DEFAULT go back to miles.
 - **Kept** in `extras.txt` (`--extras <file>`), a text file for the settings of what the port adds (`src/game/extras.*`); the original's system data isn't
   touched. A race takes the setting when it starts.
 - **Numbers.** Speed as km/h, the way to the goal as km, the distance to a rival as metres (`race_hud.cpp`, `course_guide.cpp`); how far
@@ -289,7 +295,10 @@ knows miles, yards and mph; the metric pictures of the Japanese release aren't o
 
 ### Graphics settings
 An addition of the port (2026-12-24); to begin with everything is drawn as before, and `--no-extras` leaves the page out.
-- **The page.** VIEW CONFIG's fourth row, GRAPHICS, opens it on confirm: GAME CONFIG's screen 19,513 without its ON and OFF, eight rows with our
+- **The icon.** GRAPHICS is an eighth one in GAME OPTION, after VIEW CONFIG (2026-12-25; before that a row of VIEW CONFIG). There is just room for it:
+  the three that follow move on by one, and a second copy of screen 19,510 has the square and its frame. The picture is ours
+  (`src/menu/option_pictures.*`), 64x64 pixels like the original icons: at 256x256 it looked too sharp beside them. So are the letters of the page's tab, GRAPHICS; the band under them is that of 19,512's own tabs.
+- **The page.** GAME CONFIG's screen 19,513 without its ON and OFF, eight rows with our
   words. Left and right change a row, which counts at once; R1 DEFAULT and ALL DEFAULT go back to the start. `src/render/graphics.*` has the rows, what they
   can be, their words and their lines in `extras.txt`; `OptionMenu` the input. `--graphics name=value` sets one for a run.
 - **When it shows.** SCREEN and ASPECT at once, the others in the next race, lot or car that is loaded.

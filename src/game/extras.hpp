@@ -9,7 +9,7 @@
 namespace txrd2r {
 
 struct Extras {
-    bool metric = false; // UNITS in VIEW CONFIG: km/h, km and metres for mph, miles and yards
+    bool metric = false; // UNITS in GAME CONFIG: km/h, km and metres for mph, miles and yards
     Graphics graphics;   // the GRAPHICS page
     std::string friend_address; // where VS BATTLE joined last: a room's code or an address
 

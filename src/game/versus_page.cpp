@@ -8,6 +8,7 @@
 #include "formats/car_db.hpp"
 #include "formats/text.hpp"
 #include "game/car_record.hpp"
+#include "game/car_view.hpp"
 #include "game/course_picture.hpp"
 #include "game/front_end.hpp"
 #include "game/race_session.hpp"
@@ -22,6 +23,7 @@
 #include "menu/text_draw.hpp"
 #include "net/room_code.hpp"
 #include "render/renderer2d.hpp"
+#include "save/save_state.hpp"
 #include "save/system_data.hpp"
 #include "vfs/vfs.hpp"
 
@@ -45,7 +47,7 @@ constexpr std::array<u32, kScreenCount> kEntries{19297, 19413, 19414, 19298, 192
 enum class State : u8 { Room, Course, Options, Mode, Contact, Shift, Leave, Entry, Calling, Result, Message };
 
 constexpr std::size_t kEnterSlot = 0, kExitSlot = 1, kLoopSlot = 2, kTitleSlot = 3, kPulseSlot = 4, kSlideRightSlot = 11, kSlideLeftSlot = 12;
-constexpr i32 kPictureProperty = 0, kXProperty = 2, kWidthProperty = 8, kOpacityProperty = 15;
+constexpr i32 kPictureProperty = 0, kXProperty = 2, kYProperty = 3, kWidthProperty = 8, kOpacityProperty = 15;
 constexpr float kDimmed = 0.3f;
 constexpr u32 kLabelPalette = 4, kChosenPalette = 3;
 
@@ -54,6 +56,15 @@ constexpr u32 kSlope = 819, kTime = 831, kWayLabel = 1000, kWeatherLabel = 999, 
               kWeatherHelp = 963, kTimeHelp = 964, kContactQuestion = 10290, kShiftQuestion = 835;
 constexpr std::array<u32, 6> kWeatherName{825, 826, 829, 827, 828, 830};
 constexpr std::array<u32, VersusSettings::kCourses> kCourseName{714, 722, 713, 717, 723, 716, 725, 715, 719, 718, 724, 733, 726, 727, 728, 729, 731, 732, 730};
+
+// The room's pictures: 1PLAYER's car, the course and 2PLAYER's car over the lines. Units of the 640x448 screen; the port's own.
+constexpr int kStripTop = 57, kStripHeight = 122, kPanelWidth = 176, kPanelStep = 184, kPanelLeft = 48, kTextHeight = 16;
+constexpr int kLinePitch = 32, kRoomPitch = 25, kRoomDrop = 116; // GAME CONFIG's lines, and the room's under the pictures
+constexpr Rgba kPanel{255, 255, 255, 56}, kBand{0, 0, 0, 110};
+// Pictures of the conditions' page (19,298)
+constexpr std::array<u32, 2> kWayPicture{21, 23}, kTimePicture{20, 24};
+constexpr std::array<u32, 6> kWeatherPicture{22, 25, 26, 19, 28, 27}; // by weather, as weather_of() and the page's icons have them
+constexpr u32 kTilePicture = 30;
 
 constexpr int kHomeTrack = 1; // HOME_DAY, once the music of the result is over with (music.md §3)
 
@@ -166,8 +177,15 @@ public:
         advance();
         fill();
         fe.help_hints = HelpBar::kHintOk | HelpBar::kHintCancel;
-        if (picture_shown()) picture_.tick(ctx, choice_.course, choice_.night != 0);
-        else picture_.hide();
+        if (strip_shown()) {
+            const VersusSettings& s = room().settings();
+            picture_.tick(ctx, s.course, s.night != 0);
+            show_cars(ctx);
+        } else if (picture_shown()) {
+            picture_.tick(ctx, choice_.course, choice_.night != 0);
+        } else {
+            picture_.hide();
+        }
     }
 
     void draw(GameContext& ctx, FrontEnd& fe) override
@@ -202,6 +220,7 @@ public:
             put(kTab);
             put(kRows);
             draw_lines();
+            if (strip_shown()) draw_strip(ctx);
             break;
         }
         if (question_.shown()) question_.draw(r, fe.text);
@@ -212,7 +231,7 @@ public:
     }
 
 private:
-    enum Row : int { kRoom, kOwn, kOther, kCourse, kConditions, kMode, kContact, kCar, kShift, kReady, kRowCount };
+    enum Row : int { kRoom, kCourse, kConditions, kMode, kContact, kCar, kShift, kReady, kRowCount };
     enum class Phase : u8 { Opening, Steady, Closing };
     struct Line { // of the room or of the result
         std::string label;
@@ -236,6 +255,8 @@ private:
         const State s = shown_state();
         return s == State::Room || s == State::Calling || s == State::Result;
     }
+    // The room has pictures over its lines; the other pages with lines have none.
+    bool strip_shown() const { return shown_state() == State::Room && ctx_->versus != nullptr; }
     bool picture_shown() const { return shown_state() == State::Course || shown_state() == State::Options; }
     VersusLobby& room() { return *ctx_->versus; }
     const VersusLobby& room() const { return *ctx_->versus; }
@@ -664,8 +685,7 @@ private:
         const auto refuse = [] { play_menu_sound(kMenuSoundRefused); };
         if (down != 0) {
             play_menu_sound(kMenuSoundCursor);
-            do row_ = (row_ + down + kRowCount) % kRowCount;
-            while (row_ == kOwn || row_ == kOther);
+            row_ = (row_ + down + kRowCount) % kRowCount;
             return;
         }
         if (code == MenuCode::Back) {
@@ -894,11 +914,6 @@ private:
             const int ping = r.link().ping();
             out.push_back({"CONNECTION", ascii_to_glyphs(ping < 0 ? "OK" : std::to_string(ping) + " ms")});
         }
-        for (std::size_t i = 0; i < 2; ++i) {
-            const VersusPlayer& p = r.player(i);
-            const bool here = r.here(i);
-            out.push_back({std::string(i == 0 ? "1P " : "2P ") + (here ? p.name : ""), here ? car_name(p) : ascii_to_glyphs("Waiting..."), false, r.ready(i)});
-        }
         out.push_back({"COURSE", str(kCourseName[c.course]), host});
         std::vector<u16> conditions = str(kSlope + c.direction);
         for (const u32 id : {kWeatherName[c.weather], kTime + c.night}) {
@@ -939,9 +954,11 @@ private:
         ScreenView& v = rows_view();
         const auto all = lines();
         const bool steady = phase_ == Phase::Steady || asks(state_);
-        for (int i = 0; i < kRowCount; ++i) {
+        for (int i = 0; i < kMostLines; ++i) {
             const auto at = static_cast<std::size_t>(i);
             const bool there = at < all.size();
+            const auto y = static_cast<float>(strip_shown() ? kRoomDrop + kRoomPitch * i : kLinePitch * i);
+            for (const i32 group : {31, 111, 151}) v.set_property(v.item_by_id(group + i), kYProperty, y);
             v.set_visible(v.item_by_id(151 + i), there);
             v.set_visible(v.item_by_id(111 + i), there && steady && shown_state() == State::Room && i == row_);
             v.set_text(v.item_by_id(i == 9 ? 30 : 3 * i + 2), there && steady ? ascii_to_glyphs(all[at].label) : std::vector<u16>{});
@@ -950,16 +967,76 @@ private:
     void draw_lines() const
     {
         if (!fe_->text || (phase_ != Phase::Steady && !asks(state_))) return;
-        constexpr int kLeft = 256, kRight = 560, kFirst = 73, kLine = 32, kArrow = 16; // px, of GAME CONFIG's page
+        constexpr int kLeft = 256, kRight = 560, kFirst = 73, kArrow = 16; // px, of GAME CONFIG's page
         constexpr u32 kCentred = 0x12, kAtLeft = 0x11, kAtRight = 0x14;
         const auto all = lines();
         for (std::size_t i = 0; i < all.size(); ++i) {
             const Line& l = all[i];
-            const int y = kFirst + kLine * static_cast<int>(i);
+            const int at = static_cast<int>(i), y = kFirst + (strip_shown() ? kRoomDrop + kRoomPitch * at : kLinePitch * at);
             fe_->text->draw({kLeft, y, kRight, y + 16, 0, kCentred, 1, l.lit ? kChosenPalette : 0}, l.value);
             if (!l.arrows || shown_state() != State::Room || static_cast<int>(i) != row_) continue;
             fe_->text->draw({kLeft, y, kLeft + kArrow, y + 16, 0, kAtLeft, 1, 0}, ascii_to_glyphs("<"));
             fe_->text->draw({kRight - kArrow, y, kRight, y + 16, 0, kAtRight, 1, 0}, ascii_to_glyphs(">"));
+        }
+    }
+
+    // --- The room's pictures ---
+    void show_cars(GameContext& ctx)
+    {
+        for (std::size_t i = 0; i < 2; ++i) {
+            const VersusPlayer& p = room().player(i);
+            const auto car = room().here(i) ? SaveState::record_car(p.record) : SaveState::GarageCar{};
+            const bool there = db_ && car.car >= 0 && db_->car(car.car);
+            if (db_) cars_[i].show(ctx, *db_, there ? car.car : -1, there && car.colour >= 0 ? car.colour : -1, there ? car_tuning(p.record) : CarTuning{});
+            cars_[i].turn();
+        }
+    }
+    void draw_strip(GameContext& ctx)
+    {
+        if (phase_ != Phase::Steady && !asks(state_)) return;
+        draw_player(ctx, 0, kPanelLeft);
+        draw_course(ctx.renderer, kPanelLeft + kPanelStep);
+        draw_player(ctx, 1, kPanelLeft + 2 * kPanelStep);
+    }
+    void draw_player(GameContext& ctx, std::size_t i, int x)
+    {
+        constexpr int kEdge = 4;
+        constexpr float kCarWidth = 216, kCarHeight = kCarWidth * kScreenHeight / kScreenWidth; // the showroom's picture has much air
+        Renderer2D& r = ctx.renderer;
+        const VersusPlayer& p = room().player(i);
+        const bool here = room().here(i);
+        r.fill(static_cast<float>(x), kStripTop, kPanelWidth, kStripHeight, kPanel);
+        r.set_clip(x, kStripTop, x + kPanelWidth, kStripTop + kStripHeight);
+        if (here) cars_[i].draw(ctx, static_cast<float>(x) + (kPanelWidth - kCarWidth) / 2, kStripTop + (kStripHeight - kCarHeight) / 2, kCarWidth, kCarHeight);
+        r.clear_clip();
+        if (!fe_->text) return;
+        const auto line = [&](int y, u32 align, const std::vector<u16>& text, u32 palette) {
+            fe_->text->draw({x + kEdge, y, x + kPanelWidth - kEdge, y + kTextHeight, 0, align, 1, palette, true}, text);
+        };
+        line(kStripTop + 2, 0x11, ascii_to_glyphs(std::string(i == 0 ? "1P " : "2P ") + (here ? p.name : "")), 0);
+        if (!here) return line(kStripTop + (kStripHeight - kTextHeight) / 2, 0x12, ascii_to_glyphs("Waiting..."), 0);
+        const int name_at = kStripTop + kStripHeight - kTextHeight - 2;
+        line(name_at, 0x12, car_name(p), 0);
+        if (room().ready(i)) line(name_at - kTextHeight, 0x12, ascii_to_glyphs("READY"), kChosenPalette);
+    }
+    void draw_course(Renderer2D& r, int x) const
+    {
+        constexpr float kTile = 30, kGap = 4, kNameHeight = 17.6f;
+        const VersusSettings& s = room().settings();
+        const ScreenView& page = screens_[kOptions];
+        const auto picture = [&](u32 number) {
+            return r.texture({page.entry(), static_cast<u32>(page.file().tim2_offset), number, 0}, false);
+        };
+        picture_.draw_in(r, x, kStripTop, kPanelWidth, kStripHeight);
+        const auto left = static_cast<float>(x);
+        r.fill(left, kStripTop, kPanelWidth, kNameHeight + 8, kBand); // the name is white, and so is snow
+        if (const Texture* name = picture(s.course)) r.draw_scaled(*name, left - 4, kStripTop + 4, kPanelWidth, kNameHeight);
+        float at = left + kGap;
+        const float y = kStripTop + kStripHeight - kGap - kTile;
+        for (const u32 icon : {kWayPicture[s.direction], kWeatherPicture[s.weather], kTimePicture[s.night]}) {
+            if (const Texture* tile = picture(kTilePicture)) r.draw_scaled(*tile, at, y, kTile * 80 / 64, kTile * 80 / 64); // of 80 units under icons of 64
+            if (const Texture* t = picture(icon)) r.draw_scaled(*t, at, y, kTile, kTile);
+            at += kTile + kGap;
         }
     }
 
@@ -1035,6 +1112,7 @@ private:
         return m.help ? ascii_to_glyphs(m.help) : str(m.help_id);
     }
 
+    static constexpr int kMostLines = 10;   // GAME CONFIG's
     static constexpr int kDealerCars = 300; // no id is as high
 
     FrontEnd* fe_ = nullptr;
@@ -1062,6 +1140,7 @@ private:
     std::size_t slide_slot_ = kSlideRightSlot;
     FrameCursor options_, icons_, keys_;
     CoursePicture picture_;
+    std::array<CarView, 2> cars_{CarView{"versus-car-1", kGarageStudioEntry}, CarView{"versus-car-2", kGarageStudioEntry}};
 
     std::string told_;
     int after_message_ = 0;

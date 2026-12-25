@@ -18,7 +18,7 @@ constexpr std::array<u32, CoursePicture::kCourses> kDayMovie{3072, 3068, 3075, 3
 constexpr std::array<u32, CoursePicture::kLongCourses> kNightMovie{3073, 3069, 3076, 3071, 3078, 3080,
                                                                    3082, 3090, 3085, 3093, 3097};
 constexpr u32 kDayStills = 3099, kNightStills = 3100;
-constexpr float kX = 353, kY = 0;
+constexpr float kX = 353, kY = 0, kWidth = 288, kHeight = 400;
 constexpr int kRest = 12; // ours: ticks the course stays put before its movie is read
 
 int picture_of(int course) { return kPictureOfCourse[static_cast<std::size_t>(course)]; }
@@ -50,14 +50,24 @@ void CoursePicture::tick(GameContext& ctx, int course, bool night)
     if (movie_) movie_->tick();
 }
 
-void CoursePicture::draw(Renderer2D& r) const
+void CoursePicture::draw(Renderer2D& r) const { draw_at(r, kX, kY, 1); }
+
+void CoursePicture::draw_in(Renderer2D& r, int x, int y, int w, int h) const
+{
+    const float scale = static_cast<float>(w) / kWidth;
+    r.set_clip(x, y, x + w, y + h);
+    draw_at(r, static_cast<float>(x), static_cast<float>(y) - (kHeight * scale - static_cast<float>(h)) / 2, scale);
+    r.clear_clip();
+}
+
+void CoursePicture::draw_at(Renderer2D& r, float x, float y, float scale) const
 {
     if (movie_ && movie_->has_picture()) {
-        movie_->draw_at(r, kX, kY);
+        movie_->draw_at(r, x, y, scale);
         return;
     }
     const u32 stills = by_night(course_, night_) ? kNightStills : kDayStills;
-    if (const Texture* t = r.texture({stills, 0, static_cast<u32>(picture_of(course_)), 0}, true)) r.draw(*t, kX, kY);
+    if (const Texture* t = r.texture({stills, 0, static_cast<u32>(picture_of(course_)), 0}, true)) r.draw_scaled(*t, x, y, scale * static_cast<float>(t->width), scale * static_cast<float>(t->height));
 }
 
 } // namespace txrd2r

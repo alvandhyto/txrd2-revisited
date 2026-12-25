@@ -40,8 +40,8 @@ CursorMove step_clamped(int value, int count, int step);
 
 class OptionMenu {
 public:
-    // The icons in order (frontend.md §6.4).
-    enum Icon : u8 { kGameConfig, kSoundConfig, kButtonConfig, kViewConfig, kLoad, kSave, kAllDefault, kIconCount };
+    // The icons in order (frontend.md §6.4), and the port's own, which stands after VIEW CONFIG.
+    enum Icon : u8 { kGameConfig, kSoundConfig, kButtonConfig, kViewConfig, kLoad, kSave, kAllDefault, kIconCount, kGraphicsIcon = kIconCount };
     static constexpr int kGameRows = 10, kSoundRows = 3, kViewRows = 2;
     static constexpr int kViewPoints = 5;
     static constexpr int kDevices = 3, kKeyboardDevice = 3, kPadRows = 2, kButtonRows = 10;
@@ -50,8 +50,8 @@ public:
 
     // 0x296F10: `from_page` is the page the player came from (+0x260), where back leads.
     // `keys`: the keyboard's keys. With them the device list has a fourth entry, KEYBOARD; without, it is the original's.
-    // `metric`: whether metric units are shown. With it VIEW CONFIG has a third row, UNITS; without, it is the original's.
-    // `graphics`: the port's settings of the drawing. With them, and with units, VIEW CONFIG has a fourth row that opens GRAPHICS.
+    // `metric`: whether metric units are shown. With it GAME CONFIG has an eleventh row, UNITS; without, it is the original's.
+    // `graphics`: the port's settings of the drawing. With them there is an eighth icon, GRAPHICS.
     // `most_samples`: how many samples a pixel can have (Graphics::step).
     OptionMenu(SystemConfig& config, int from_page, KeyBindings* keys = nullptr, bool* metric = nullptr, Graphics* graphics = nullptr,
                int most_samples = 8);
@@ -80,9 +80,13 @@ public:
     int from_page() const { return from_page_; }
     // 0x296F10 coming back from page 1: the icon cursor from page 1's stash.
     void restore_icon(int icon) { if (icon >= 0 && icon < kIconCount) icon_ = static_cast<u8>(icon); }
+    bool with_graphics() const { return graphics_ != nullptr; }
     int game_row() const { return game_row_; }
     int game_value(int row) const { return game_[static_cast<std::size_t>(row)]; } // 0 = ON / AT / MAN
     static int game_value_count(int row) { return row == 9 ? 3 : 2; }
+    static constexpr int kUnitsRow = kGameRows; // ours, not the original's (docs/dev/APP.md "Metric units")
+    int game_rows() const { return kGameRows + (metric_ ? 1 : 0); }
+    int units() const { return units_; } // 0 miles, 1 km
     int sound_row() const { return sound_row_; }
     int bgm() const { return bgm_; }
     int se() const { return se_; }
@@ -90,10 +94,6 @@ public:
     int view_row() const { return view_row_; }
     int view() const { return view_; }
     int view_point() const { return view_point_; }
-    static constexpr int kUnitsRow = kViewRows; // ours, not the original's (docs/dev/APP.md "Metric units")
-    static constexpr int kGraphicsRow = kUnitsRow + 1; // ours too; confirm opens the page
-    int view_rows() const { return kViewRows + (metric_ ? 1 : 0) + (metric_ && graphics_ ? 1 : 0); }
-    int units() const { return units_; } // 0 miles, 1 km
     int dialog_cursor() const { return dialog_cursor_; } // ALL DEFAULT's YES (0) / NO (1)
     int device() const { return device_; }               // 0 CONTROLLER, 1 Driving Force, 2 Driving Force Pro
     int pad_row() const { return pad_row_; }
@@ -127,6 +127,7 @@ private:
         MoveKind kind = MoveKind::Stayed;
     };
     Move navigate(MenuCode code);
+    Move move_icon(int step);
     void live_apply();     // 0x292CD0
     void back();           // 0x292E50
     void confirm();        // 0x293050

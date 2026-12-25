@@ -1,6 +1,7 @@
 # Spec: front-end pages (HOMEMENU)
 
 Changelog
+- 2026-12-25: §10.7, §12, §15.3: the YES/NO questions of END GAME, NEW CAR DEALER and "Ride in this car?" answer to up and down, not to left and right.
 - 2026-12-24: §25: state 12 shows the prize in 3D (formats/prize_model.md).
 - 2026-12-24: page 43, TIE-UP SPONSOR, has its own spec (sponsors.md). §25: the slides go forward with the first of their two animations, and the assist question answers to up and down.
 - 2026-12-24: page 4, COURSE INFORMATION, has its own spec (course_data.md), and pages 2, 10 and 26 lead there now (§14, §25, §26).
@@ -924,6 +925,9 @@ announcements), alternating states 3 and 4 per item, then state 0. Not traced fu
   +0xBC / +0x3C).
 - State 6 asks 2561 "Save?". YES → 0x31DF20(1) and page 1 (the memory card page; a save job [I]); NO → page 15, the
   main menu. Both with the timer.
+- Both questions are the vertical option (method table 0x3E37D0, set in the constructor at 0x24551C and 0x24557C): up and down
+  (0x2185C0, 0x2186D0) go round the two answers, left and right do nothing. "Ride in this car?" (§15, 0x2C1DA8) is the same; NEW CAR
+  DEALER's questions are its masked form (0x3E3CC0, §12). [C]
 - Close runs the window's close (0x21CFE0) until it's gone.
 
 ### 10.8 Open

@@ -33,8 +33,8 @@ public:
     bool finished() const { return finished_; }
     // Draws the current frame over the whole 640x448 screen.
     void draw(Renderer2D& r);
-    // Draws it with its top-left at (x, y), at its own size.
-    void draw_at(Renderer2D& r, float x, float y);
+    // Draws it with its top-left at (x, y), at `scale` times its own size.
+    void draw_at(Renderer2D& r, float x, float y, float scale = 1);
     bool has_picture() const { return !rgba_.empty(); }
 
 private:

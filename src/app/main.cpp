@@ -10,8 +10,8 @@
 //     --controllers <1|2>   pretend one or two controllers are connected
 //     --cards <dir>         where the emulated memory cards live (default: memcards beside the disc image; card 1 is <dir>/card1)
 //     --keys <file>         where BUTTON CONFIG's KEYBOARD keeps the keys (default: keyboard.txt)
-//     --extras <file>       where the port's own settings are kept, such as VIEW CONFIG's UNITS (default: extras.txt)
-//     --no-extras           leave out what the original doesn't have (KEYBOARD in BUTTON CONFIG, UNITS and GRAPHICS in VIEW CONFIG)
+//     --extras <file>       where the port's own settings are kept, such as GAME CONFIG's UNITS (default: extras.txt)
+//     --no-extras           leave out what the original doesn't have (KEYBOARD in BUTTON CONFIG, UNITS in GAME CONFIG, GRAPHICS)
 //     --graphics <name=value>  one of GRAPHICS' settings for this run, by its name in the extras file; repeatable
 //     --run <c:d:w:n>       with --mode car_run: the course (0-20), the way round, the weather (0-5), night (0 or 1)
 //     --host [port]         open a room of VS BATTLE at once (docs/dev/ONLINE.md); headless runs then keep the clock's time

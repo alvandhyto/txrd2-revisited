@@ -362,9 +362,9 @@ private:
 
     void handle_ride(MenuCode code)
     {
-        if (code == MenuCode::Left || code == MenuCode::Right) {
+        if (code == MenuCode::Up || code == MenuCode::Down) { // 0x2C0DD0: a vertical option, round the ends
             play_menu_sound(kMenuSoundCursor);
-            answer_ = code == MenuCode::Left ? 0 : 1;
+            answer_ = 1 - answer_;
         } else if (code == MenuCode::Confirm || code == MenuCode::Back) {
             const bool yes = code == MenuCode::Confirm && answer_ == 0;
             play_menu_sound(code == MenuCode::Back ? kMenuSoundBack : kMenuSoundConfirm);

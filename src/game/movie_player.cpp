@@ -96,9 +96,9 @@ void MoviePlayer::draw(Renderer2D& r)
     if (const Texture* tex = texture(r)) r.draw_scaled(*tex, 0, 0, kScreenWidth, kScreenHeight);
 }
 
-void MoviePlayer::draw_at(Renderer2D& r, float x, float y)
+void MoviePlayer::draw_at(Renderer2D& r, float x, float y, float scale)
 {
-    if (const Texture* tex = texture(r)) r.draw(*tex, x, y);
+    if (const Texture* tex = texture(r)) r.draw_scaled(*tex, x, y, scale * static_cast<float>(width_), scale * static_cast<float>(height_));
 }
 
 } // namespace txrd2r

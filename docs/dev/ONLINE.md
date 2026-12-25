@@ -11,13 +11,14 @@ their machines but the name of the save, the car's record and what they press.
 
 Main menu → VS BATTLE → HOST A RACE or JOIN A RACE, page 47 (`src/game/versus_page.cpp`).
 
-- **The room**, the port's own: GAME CONFIG's lines (19,513) on VS BATTLE's background (19,299).
+- **The room**, the port's own: GAME CONFIG's lines (19,513) on VS BATTLE's background (19,299), and over them what is chosen, for both to see:
+  1PLAYER's car, the course and 2PLAYER's car. The cars are the garage's turning ones with their parts, READY over the name of who is. The course is
+  the picture behind its page (frontend.md §21.4: the movie or the still, by night where it has one) with its name and the icons of the way, the weather and the time (19,298).
 
 | Row | Who | |
 |---|---|---|
 | ROOM CODE | host | LEFT and RIGHT go through the machine's addresses, the likeliest first. The help line has the address itself |
 | CONNECTION | guest | the way there and back, ms |
-| 1P, 2P | | name and car; the car's name turns orange when that player is ready |
 | COURSE | host | LEFT and RIGHT, or OK for the original's pages: the course, then its conditions |
 | CONDITIONS | host | the second of those |
 | BATTLE MODE, COLLISION | host | LEFT and RIGHT, or OK for the original's page and question |

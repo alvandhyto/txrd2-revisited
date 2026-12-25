@@ -25,8 +25,12 @@ public:
     void tick(GameContext& ctx, int course, bool night);
     void hide();
     void draw(Renderer2D& r) const;
+    // The middle of the same picture in a smaller frame, as wide as the frame.
+    void draw_in(Renderer2D& r, int x, int y, int w, int h) const;
 
 private:
+    void draw_at(Renderer2D& r, float x, float y, float scale) const;
+
     std::unique_ptr<MoviePlayer> movie_;
     u32 entry_ = 0;
     int rest_ = 0, course_ = 0;

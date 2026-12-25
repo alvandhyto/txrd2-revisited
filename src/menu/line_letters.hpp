@@ -1,4 +1,4 @@
-// Letters drawn from lines, for the pictures the port draws itself (key_pictures.*, metric_pictures.*). The art is our own.
+// Letters drawn from lines, for the pictures the port draws itself (key_pictures.*, metric_pictures.*, option_pictures.*). The art is our own.
 #pragma once
 
 #include <string_view>

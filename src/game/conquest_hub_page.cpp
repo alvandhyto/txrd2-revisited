@@ -467,10 +467,10 @@ private:
 
     void handle_question(MenuCode code)
     {
-        if (code == MenuCode::Left || code == MenuCode::Right) {
-            const int to = code == MenuCode::Left ? kYes : kNo;
-            play_menu_sound(to == answer_ ? kMenuSoundRefused : kMenuSoundCursor);
-            answer_ = to;
+        // frontend.md §10.7: the answers stand one above the other; up and down go round them, left and right do nothing.
+        if (code == MenuCode::Up || code == MenuCode::Down) {
+            play_menu_sound(kMenuSoundCursor);
+            answer_ = answer_ == kYes ? kNo : kYes;
             return;
         }
         if (code == MenuCode::Back) {

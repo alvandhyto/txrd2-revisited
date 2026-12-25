@@ -459,9 +459,9 @@ private:
             }
             break;
         case Step::Switch:
-            if (code == MenuCode::Left || code == MenuCode::Right) {
+            if (code == MenuCode::Up || code == MenuCode::Down) { // 0x2910B0: a vertical option, round the ends
                 play_menu_sound(kMenuSoundCursor);
-                answer_ = code == MenuCode::Left ? 0 : 1;
+                answer_ = 1 - answer_;
             } else if (code == MenuCode::Confirm) {
                 play_menu_sound(kMenuSoundConfirm);
                 const int id = car();

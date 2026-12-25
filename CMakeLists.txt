@@ -64,8 +64,10 @@ add_library(txrd2r_core STATIC
     src/input/menu_code.cpp
     src/menu/cursor.cpp
     src/menu/key_pictures.cpp
+    src/menu/keyboard_picture.cpp
     src/menu/line_letters.cpp
     src/menu/metric_pictures.cpp
+    src/menu/option_pictures.cpp
     src/menu/option_menu.cpp
     src/save/memcard.cpp
     src/save/ps2_card_image.cpp

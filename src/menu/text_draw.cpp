@@ -116,9 +116,13 @@ void TextRenderer::draw(const TextBox& box, const std::vector<u16>& g)
 
     for (i32 li = 0; li < n; ++li) {
         const auto [b, e] = lines[static_cast<std::size_t>(li)];
-        const i32 w = line_width(box.slot, g, b, e);
+        const i32 full = line_width(box.slot, g, b, e), room = box.x1 - box.x0;
+        const bool narrow = box.squeeze && full > room && room > 0;
+        const i32 w = narrow ? room : full;
+        const float squeeze = narrow ? static_cast<float>(room) / static_cast<float>(full) : 1.0f;
         // screen.md §2.5: horizontal flags 0x1 left, 0x2 centre, 0x4 right (0x8 spread: drawn left for now).
         i32 x = box.x0;
+        i32 along = 0; // the line's width so far, unsqueezed
         if (box.align & 0x4) x = box.x1 - w;
         else if (box.align & 0x2) x = half(box.x0 + box.x1 - w);
         // Vertical flags 0x10 top, 0x40 bottom, 0x20 middle (0x80 spread: drawn top for now).
@@ -149,8 +153,8 @@ void TextRenderer::draw(const TextBox& box, const std::vector<u16>& g)
                     const float v0 = static_cast<float>(f->cell_y(c) / f->cell_height * (f->cell_height + 2 * kBorder) + kBorder) / static_cast<float>(tex->height);
                     const float u1 = u0 + static_cast<float>(f->cell_width) / static_cast<float>(tex->width);
                     const float v1 = v0 + static_cast<float>(f->cell_height) / static_cast<float>(tex->height);
-                    const float fx = static_cast<float>(x), fy = static_cast<float>(y);
-                    const float fw = static_cast<float>(f->cell_width), fh = static_cast<float>(f->cell_height);
+                    const float fx = static_cast<float>(x) + squeeze * static_cast<float>(along), fy = static_cast<float>(y);
+                    const float fw = squeeze * static_cast<float>(f->cell_width), fh = static_cast<float>(f->cell_height);
                     Vertex2D v[4] = {{fx, fy, u0, v0, {255, 255, 255, a}},
                                      {fx + fw, fy, u1, v0, {255, 255, 255, a}},
                                      {fx, fy + fh, u0, v1, {255, 255, 255, a}},
@@ -158,7 +162,7 @@ void TextRenderer::draw(const TextBox& box, const std::vector<u16>& g)
                     renderer_.draw_strip(tex, v, 4);
                 }
             }
-            x += f->advance(c);
+            along += f->advance(c);
         }
     }
 }

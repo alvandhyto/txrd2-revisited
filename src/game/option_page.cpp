@@ -8,6 +8,7 @@
 // buttons), pad 2's column of the button assignment (shown, not driven), LOAD / SAVE SYSTEM DATA (page 1).
 #include "base/log.hpp"
 #include "formats/text.hpp"
+#include "formats/tim2.hpp"
 #include "game/front_end.hpp"
 #include "game/system_config.hpp"
 #include "input/menu_code.hpp"
@@ -15,12 +16,18 @@
 #include "menu/frame_cursor.hpp"
 #include "menu/help_bar.hpp"
 #include "menu/key_pictures.hpp"
+#include "menu/keyboard_picture.hpp"
 #include "menu/option_menu.hpp"
+#include "menu/option_pictures.hpp"
 #include "menu/screen_view.hpp"
 #include "menu/text_draw.hpp"
 #include "render/renderer2d.hpp"
+#include "vfs/vfs.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <initializer_list>
 #include <optional>
 #include <string>
 
@@ -33,13 +40,13 @@ namespace {
 enum Screen : std::size_t {
     kBackground, kIcons, kTab, kGame, kSound, kView, kDefault, kDevice, kPad, kButtons,
     kDeviceExtra, kKeys, // KEYBOARD (ours): a fourth line for the device list, and the button page with keys in it
-    kViewExtra, // UNITS (ours): a third line for VIEW CONFIG
-    kViewLast, kGraphics, // GRAPHICS (ours): a fourth one, and GAME CONFIG's page with other rows
+    kGameExtra, // UNITS (ours): an eleventh line for GAME CONFIG
+    kIconsExtra, kGraphics, // GRAPHICS (ours): an eighth icon, and GAME CONFIG's page with other rows
     kScreenCount
 };
 constexpr std::array<u32, kScreenCount> kScreenEntries{19509, 19510, 19512, 19513, 19514, 19515, 19519,
-                                                       19511, 19516, 19518, 19511, 19518, 19515,
-                                                       19515, 19513};
+                                                       19511, 19516, 19518, 19511, 19518, 19513,
+                                                       19510, 19513};
 
 // Animation slots and numbers (frontend.md §6.7).
 constexpr std::size_t kSlotIn = 1, kSlotOut = 2, kSlotLoop = 3, kSlotIconsIn2 = 5;
@@ -54,6 +61,9 @@ constexpr std::size_t kSlotDefault2 = 4, kSecondFrameSlot = 15;
 constexpr u32 kDefaultLoop = 491; // R1 DEFAULT
 
 // frontend.md §6.7: the frame widgets' groups.
+constexpr i32 kGameTexts = 161, kGameCircles = 163, kGameHere = 164, kGameLines = 165; // GAME CONFIG's groups [C: 19,513]
+constexpr i32 kTallCircles = 72, kCaSignCircles = 78;                                 // in its circles
+constexpr std::array<i32, 4> kLineGroups{31, 62, 111, 151};                           // a line's words, marks, light and back
 constexpr i32 kIconFrames = 27, kGameFrames = 162, kSoundFrames = 86, kViewFrames = 48;
 constexpr i32 kDeviceFrames = 28, kPadFrames = 39, kButtonFrames = 215; // 216 for pad 2
 
@@ -76,18 +86,22 @@ constexpr const char* kKeysHelp = "Confirm, then press the new key. It works at 
 constexpr const char* kKeysWaitHelp = "Press the new key, or the same one to remove it.";
 constexpr const char* kOwnFunctionNames[] = {"PAUSE", "MENU OK", "MENU CANCEL", "UP", "DOWN", "LEFT", "RIGHT",
                                                "MENU L1", "MENU R1", "MENU L2", "MENU R2", "SHORT CUT MENU", "MENU START"};
-// UNITS' own words, and how far under the screen's first line it is drawn: below the picture of the view point.
+// UNITS' own words, and how far apart GAME CONFIG's lines are with it: eleven in the room of ten.
 constexpr const char* kUnitsName = "UNITS";
 constexpr const char* kUnitNames[] = {"MILES", "KM"};
 constexpr const char* kUnitsHelp = "Select units for speeds and distances.";
-constexpr float kUnitsLine = 208;
-// GRAPHICS: the line under that; the page takes its other words from Graphics.
+constexpr float kCloseLines = 29;
+// GRAPHICS: its icon's words, the page takes its others from Graphics; and its place, that of the fifth icon, whose followers move on.
 constexpr const char* kGraphicsName = "GRAPHICS";
-constexpr const char* kGraphicsHelp = "Confirm to set how the game is drawn.";
-constexpr float kGraphicsLine = kUnitsLine + 32;
+constexpr const char* kGraphicsHelp = "Change how the game is drawn.";
+constexpr int kGraphicsPlace = 4;
+constexpr float kIconStep = 72, kIconSize = 64, kIconsLeft = 32, kIconsTop = 184; // [C: 19,510]
+constexpr int kIconPixels = 64; // as the icons beside it: a finer one stands out
+constexpr float kTabLeft = 56, kTabTop = 24; // of the section's name [C: 19,512]
+constexpr i32 kTabName = 1, kViewTab = 4;    // the item, and VIEW CONFIG's picture
 constexpr float kDeviceLine = 32; // from one line of the device list to the next [C: 19,511]
 
-constexpr i32 kPictureProperty = 0, kOpacityProperty = 15, kPaletteProperty = 23; // anim.md §3
+constexpr i32 kPictureProperty = 0, kXProperty = 2, kYProperty = 3, kOpacityProperty = 15, kPaletteProperty = 23; // anim.md §3
 
 // text.md §3 [I]: 0xFFFA inserts a number argument; ours writes it in decimal.
 std::vector<u16> format_number(const std::vector<u16>& format, int value)
@@ -131,6 +145,7 @@ public:
         } else {
             menu_.emplace(*fe.config, fe.previous_page, ctx.keys, metric, graphics_, most_samples);
         }
+        if (graphics_) make_graphics_pictures(ctx);
         open(OptionState::Icons, OptionState::Icons);
         opening_ = true;
         frame(); // the page draws in the frame it starts
@@ -198,25 +213,24 @@ public:
         // The page's draw method (0x296780): background, the tab in states 1..8, then the state's own screens.
         screens_[kBackground].draw(r, fe.text);
         const int s = static_cast<int>(menu_->state());
-        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || menu_->state() == OptionState::Graphics) screens_[kTab].draw(r, fe.text);
+        const bool graphics = menu_->state() == OptionState::Graphics;
+        if (graphics && tab_) r.draw(*tab_, kTabLeft, kTabTop); // under OPTION
+        if ((s > 0 && s < 9) || menu_->state() == OptionState::Keyboard || graphics) screens_[kTab].draw(r, fe.text);
         switch (menu_->state()) {
         case OptionState::Icons:
         case OptionState::DefaultAsk:
         case OptionState::DefaultDone:
-            screens_[kIcons].draw(r, fe.text);
+            draw_icons(r);
             yes_no_.draw(r, fe.text);
             message_.draw(r, fe.text);
             break;
-        case OptionState::Game: draw_with_default(r, kGame); break;
+        case OptionState::Game: draw_game(r); break;
         case OptionState::Sound: draw_with_default(r, kSound); break;
-        case OptionState::View:
-            draw_with_default(r, kView);
-            if (menu_->view_rows() > OptionMenu::kUnitsRow) screens_[kViewExtra].draw(r, fe.text, 0, kUnitsLine);
-            if (menu_->view_rows() > OptionMenu::kGraphicsRow) screens_[kViewLast].draw(r, fe.text, 0, kGraphicsLine);
-            break;
+        case OptionState::View: draw_with_default(r, kView); break;
         case OptionState::Device:
             screens_[kDevice].draw(r, fe.text);
             if (menu_->devices() > OptionMenu::kDevices) screens_[kDeviceExtra].draw(r, fe.text, 0, kDeviceLine);
+            if (menu_->device() == OptionMenu::kKeyboardDevice) draw_keyboard(r);
             break;
         case OptionState::Keyboard: draw_keys(r); break;
         case OptionState::Graphics: draw_graphics(r); break;
@@ -272,6 +286,7 @@ private:
         if (FrameCursor* f = frame_of(menu_->state())) f->deactivate();
         extra_device_frame_.deactivate();
         units_frame_.deactivate();
+        graphics_frame_.deactivate();
         if (menu_->state() == OptionState::Buttons) button_frames_[1].deactivate();
         closing_ = true;
         if (menu_->state() == OptionState::Sound) {
@@ -287,13 +302,12 @@ private:
         if (menu_->entering()) return false; // leaving the page: no exit animation
         switch (menu_->state()) {
         case OptionState::Icons:
-            return static_cast<int>(menu_->requested_state()) < 9 && screen(kIcons).advance(kSlotOut);
-        case OptionState::Game: return screen(kGame).advance(kSlotOut);
+            if (over_icons(menu_->requested_state())) return false;
+            screen(kIconsExtra).advance(kSlotOut);
+            return screen(kIcons).advance(kSlotOut);
+        case OptionState::Game: screen(kGameExtra).advance(kSlotOut); return screen(kGame).advance(kSlotOut);
         case OptionState::Sound: return screen(kSound).advance(kSlotOut);
-        case OptionState::View:
-            screen(kViewExtra).advance(kSlotOut);
-            screen(kViewLast).advance(kSlotOut);
-            return screen(kView).advance(kSlotOut);
+        case OptionState::View: return screen(kView).advance(kSlotOut);
         case OptionState::Device: screen(kDeviceExtra).advance(kSlotOut); return screen(kDevice).advance(kSlotOut);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotOut);
         case OptionState::Graphics: return screen(kGraphics).advance(kSlotOut);
@@ -316,11 +330,14 @@ private:
                 screen(kBackground).play(kSlotLoop, anim(kBackgroundLoop), true);
             }
             // Coming back from ALL DEFAULT's windows the icons stay as they are.
-            if (static_cast<int>(previous) < 9) {
-                screen(kIcons).play(kSlotIn, anim(kIconsIn), false);
-                screen(kIcons).play(kSlotIconsIn2, anim(kIconsIn2), false);
-                screen(kIcons).play(kSlotOut, anim(kIconsOut), false); // the exit, held at its first frame
+            if (!over_icons(previous)) {
+                for (const Screen icons : {kIcons, kIconsExtra}) {
+                    screen(icons).play(kSlotIn, anim(kIconsIn), false);
+                    screen(icons).play(kSlotIconsIn2, anim(kIconsIn2), false);
+                    screen(icons).play(kSlotOut, anim(kIconsOut), false); // the exit, held at its first frame
+                }
             }
+            open_graphics_icon();
             icon_frame_.attach(&screen(kIcons), kIconFrames);
             icon_frame_.set(menu_->icon(), pulse);
             break;
@@ -330,6 +347,7 @@ private:
             set_tab(1);
             game_frame_.attach(&screen(kGame), kGameFrames);
             game_frame_.set(menu_->game_row(), pulse);
+            if (menu_->game_rows() > OptionMenu::kUnitsRow) open_units();
             screen(kDefault).play(kSlotLoop, anim(kDefaultLoop), true);
             break;
         case OptionState::Sound:
@@ -346,9 +364,7 @@ private:
             screen(kView).play(kSlotIn, anim(kViewIn), false);
             screen(kView).play(kSlotOut, anim(kViewOut), false);
             view_frame_.attach(&screen(kView), kViewFrames);
-            view_frame_.set(view_frame_row(), pulse);
-            open_units();
-            open_last_line();
+            view_frame_.set(menu_->view_row(), pulse);
             set_tab(4);
             screen(kDefault).play(kSlotLoop, anim(kDefaultLoop), true);
             break;
@@ -398,9 +414,10 @@ private:
             bool busy = screen(kBackground).advance(kSlotIn);
             busy |= screen(kIcons).advance(kSlotIn);
             busy |= screen(kIcons).advance(kSlotIconsIn2);
+            screen(kIconsExtra).advance(kSlotIn);
             return busy;
         }
-        case OptionState::Game: return screen(kGame).advance(kSlotIn);
+        case OptionState::Game: screen(kGameExtra).advance(kSlotIn); return screen(kGame).advance(kSlotIn);
         case OptionState::Sound:
             if (screen(kSound).advance(kSlotIn)) return true;
             // Then both sliders show their values, the selected row's last (it owns the shared blink slot).
@@ -412,10 +429,7 @@ private:
                 slider(menu_->se(), false, true);
             }
             return false;
-        case OptionState::View:
-            screen(kViewExtra).advance(kSlotIn);
-            screen(kViewLast).advance(kSlotIn);
-            return screen(kView).advance(kSlotIn);
+        case OptionState::View: return screen(kView).advance(kSlotIn);
         case OptionState::Device: screen(kDeviceExtra).advance(kSlotIn); return screen(kDevice).advance(kSlotIn);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotIn);
         case OptionState::Graphics: return screen(kGraphics).advance(kSlotIn);
@@ -428,7 +442,8 @@ private:
     // The tab's label (19,512 item 1, picture n): 1 GAME CONFIG, 2 BUTTON CONFIG, 3 SOUND CONFIG, 4 VIEW CONFIG.
     void set_tab(int picture)
     {
-        screen(kTab).set_property(item(kTab, 1), kPictureProperty, static_cast<float>(picture));
+        screen(kTab).set_visible(item(kTab, kTabName), true);
+        screen(kTab).set_property(item(kTab, kTabName), kPictureProperty, static_cast<float>(picture));
     }
 
     // ---- what the draw method sets each frame (0x296780 and the state draws) ----
@@ -477,8 +492,12 @@ private:
         ScreenView& s = screen(kIcons);
         if (idle() && menu_->state() == OptionState::Icons)
             icon_frame_.set(menu_->icon(), anim(FrameCursor::kPulseAnim));
-        s.set_text(item(kIcons, 24), str(kIconCaption + static_cast<u32>(menu_->icon())));
+        const bool graphics = menu_->icon() == OptionMenu::kGraphicsIcon;
+        if (idle() && menu_->state() == OptionState::Icons) graphics_frame_.set(graphics ? kGraphicsPlace : -1, anim(FrameCursor::kPulseAnim));
+        graphics_frame_.advance();
+        s.set_text(item(kIcons, 24), graphics ? ascii_to_glyphs(kGraphicsName) : str(kIconCaption + static_cast<u32>(menu_->icon())));
         help_message_ = static_cast<int>(kIconHelp) + menu_->icon();
+        if (graphics) own_help_ = kGraphicsHelp;
     }
 
     // 0x294F30.
@@ -508,6 +527,7 @@ private:
         }
         // The arrows of the selected row (groups 111 + r), only while idle.
         for (int r = 0; r < OptionMenu::kGameRows; ++r) s.set_visible(item(kGame, 111 + r), idle() && r == row);
+        if (menu_->game_rows() > OptionMenu::kUnitsRow) frame_units(idle(), row == OptionMenu::kUnitsRow);
     }
 
     // 0x294C10.
@@ -552,7 +572,7 @@ private:
         const bool active = idle();
         if (active) {
             advance_default();
-            view_frame_.set(view_frame_row(), anim(FrameCursor::kPulseAnim));
+            view_frame_.set(menu_->view_row(), anim(FrameCursor::kPulseAnim));
             s.set_visible(item(kView, 11), menu_->view() == 0);
             s.set_visible(item(kView, 12), menu_->view() != 0);
             for (int k = 0; k < OptionMenu::kViewPoints; ++k)
@@ -568,58 +588,124 @@ private:
         // The picture of the view point (item 30, pictures 8–12), and the selected row's arrows.
         s.set_property(item(kView, 30), kPictureProperty, static_cast<float>(8 + menu_->view_point()));
         for (int r = 0; r < OptionMenu::kViewRows; ++r) s.set_visible(item(kView, 37 + r), active && r == row);
-        if (menu_->view_rows() > OptionMenu::kUnitsRow) frame_units(active, row == OptionMenu::kUnitsRow);
-        if (menu_->view_rows() > OptionMenu::kGraphicsRow) frame_last_line(active, row == OptionMenu::kGraphicsRow);
     }
 
-    // ---- UNITS (docs/dev/APP.md "Metric units"): ours, VIEW's line once more under the picture ----
+    // ---- UNITS (docs/dev/APP.md "Metric units"): ours, GAME CONFIG's first line once more under the others ----
 
-    int view_frame_row() const { return menu_->view_row() < OptionMenu::kViewRows ? menu_->view_row() : -1; }
-
+    // The ten lines move together. The circles of the first nine are one tall picture, which can't: CA SIGN's stand in for it.
     void open_units()
     {
-        ScreenView& s = screen(kViewExtra);
-        s.play(kSlotIn, anim(kViewIn), false);
-        s.play(kSlotOut, anim(kViewOut), false);
-        for (const i32 id : {10, 19, 28, 38, 46, 50}) s.set_visible(item(kViewExtra, id), false);
-        units_frame_.attach(&s, kViewFrames);
+        ScreenView &s = screen(kGame), &e = screen(kGameExtra);
+        e.play(kSlotIn, anim(kGameIn), false);
+        e.play(kSlotOut, anim(kGameOut), false);
+        for (const i32 first : kLineGroups)
+            for (int r = 0; r < OptionMenu::kGameRows; ++r) {
+                s.set_property(item(kGame, first + r), kYProperty, kCloseLines * static_cast<float>(r));
+                if (r > 0) e.set_visible(item(kGameExtra, first + r), false);
+            }
+        for (const i32 first : kLineGroups) e.set_property(item(kGameExtra, first), kYProperty, kCloseLines * OptionMenu::kUnitsRow);
+        for (i32 id = kTallCircles; id < kCaSignCircles; ++id) {
+            s.set_visible(item(kGame, id), false);
+            e.set_visible(item(kGameExtra, id), false);
+        }
+        for (i32 k = 0; k < 3; ++k) {
+            s.set_property(item(kGame, kCaSignCircles + k), kYProperty, kCloseLines * 9);
+            const std::size_t circle = item(kGameExtra, kCaSignCircles + k);
+            e.set_property(circle, kYProperty, 0);
+            e.set_property(circle, kXProperty, k == 0 ? 0.0f : 128.0f); // under ON and OFF
+            e.set_visible(circle, k < 2);
+        }
+        units_frame_.attach(&e, kGameFrames);
         units_frame_.restart(-1, anim(FrameCursor::kPulseAnim));
     }
 
     void frame_units(bool active, bool here)
     {
-        ScreenView& s = screen(kViewExtra);
-        if (active) {
-            units_frame_.set(here ? 0 : -1, anim(FrameCursor::kPulseAnim));
-            s.set_visible(item(kViewExtra, 11), menu_->units() == 0);
-            s.set_visible(item(kViewExtra, 12), menu_->units() != 0);
-        }
+        ScreenView& s = screen(kGameExtra);
+        if (active) units_frame_.set(here ? 0 : -1, anim(FrameCursor::kPulseAnim));
         units_frame_.advance();
-        set_text(s, 0, active ? ascii_to_glyphs(kUnitsName) : std::vector<u16>{}, false);
-        for (int k = 0; k < 2; ++k)
-            set_text(s, 1 + k, active ? ascii_to_glyphs(kUnitNames[k]) : std::vector<u16>{}, menu_->units() == k);
-        s.set_visible(item(kViewExtra, 37), active && here);
+        for (int k = 0; k < 2; ++k) {
+            s.set_visible(item(kGameExtra, 41 + k), menu_->units() == k);
+            set_text(s, k, active ? ascii_to_glyphs(kUnitNames[k]) : std::vector<u16>{}, menu_->units() == k);
+        }
+        set_text(s, 2, active ? ascii_to_glyphs(kUnitsName) : std::vector<u16>{}, false);
+        s.set_visible(item(kGameExtra, 111), active && here);
         if (here) own_help_ = kUnitsHelp;
     }
 
-    // ---- GRAPHICS (docs/dev/APP.md "Graphics settings"): ours, the line that opens it and the page ----
-
-    void open_last_line()
+    void draw_game(Renderer2D& r)
     {
-        ScreenView& s = screen(kViewLast);
-        s.play(kSlotIn, anim(kViewIn), false);
-        s.play(kSlotOut, anim(kViewOut), false);
-        for (const i32 id : {10, 38, 46, 48, 49, 50}) s.set_visible(item(kViewLast, id), false);
+        if (menu_->game_rows() <= OptionMenu::kUnitsRow) {
+            draw_with_default(r, kGame);
+            return;
+        }
+        if (default_visible_) screens_[kDefault].draw(r, fe_->text);
+        // Both screens in the original's order: the lines, the circles, then the marks and the words.
+        const auto draw = [&](Screen of, std::initializer_list<i32> groups, float down = 0) {
+            for (const i32 id : {kGameTexts, kGameFrames, kGameCircles, kGameHere, kGameLines})
+                screens_[of].set_visible(item(of, id), std::ranges::find(groups, id) != groups.end());
+            screens_[of].draw(r, fe_->text, 0, down);
+        };
+        for (const Screen of : {kGame, kGameExtra}) draw(of, {kGameHere, kGameLines});
+        for (int n = 0; n <= OptionMenu::kUnitsRow; ++n) {
+            if (n == 9) draw(kGame, {kGameCircles}); // CA SIGN has three
+            else draw(kGameExtra, {kGameCircles}, kCloseLines * static_cast<float>(n));
+        }
+        for (const Screen of : {kGame, kGameExtra}) draw(of, {kGameTexts, kGameFrames});
     }
 
-    void frame_last_line(bool active, bool here)
+    // ---- GRAPHICS (docs/dev/APP.md "Graphics settings"): ours, its icon and its page ----
+
+    void make_graphics_pictures(GameContext& ctx)
     {
-        ScreenView& s = screen(kViewLast);
-        set_text(s, 0, active ? ascii_to_glyphs(kGraphicsName) : std::vector<u16>{}, false);
-        set_text(s, 1, {}, false);
-        set_text(s, 2, active && here ? ascii_to_glyphs("OPEN") : std::vector<u16>{}, true);
-        s.set_visible(item(kViewLast, 37), active && here);
-        if (here) own_help_ = kGraphicsHelp;
+        icon_ = ctx.renderer.texture_from_rgba("graphics icon", kIconPixels, kIconPixels, draw_graphics_icon(kIconPixels));
+        std::string error;
+        const auto data = ctx.vfs.load(kScreenEntries[kTab], &error);
+        const auto offset = screen(kTab).file().tim2_offset;
+        if (!data || !offset || static_cast<std::size_t>(offset) >= data->size()) return;
+        auto pictures = decode_tim2(ByteSpan(*data).subspan(static_cast<std::size_t>(offset)), &error);
+        if (!pictures || pictures->pictures.size() <= kViewTab) return;
+        Tim2Picture& p = pictures->pictures[kViewTab];
+        write_graphics_tab(p.width, p.height, p.rgba);
+        tab_ = ctx.renderer.texture_from_rgba("graphics tab", p.width, p.height, p.rgba);
+    }
+
+    // States drawn over the icons, which stay as they are.
+    static bool over_icons(OptionState s) { return s == OptionState::DefaultAsk || s == OptionState::DefaultDone; }
+
+    // The icons after its place move one on; a second screen has the square there and its frame.
+    void open_graphics_icon()
+    {
+        if (!menu_->with_graphics()) return;
+        ScreenView& e = screen(kIconsExtra);
+        for (const i32 id : {23, 24, 25, 26}) e.set_visible(item(kIconsExtra, id), false);
+        for (int i = 0; i < OptionMenu::kIconCount; ++i) {
+            e.set_visible(item(kIconsExtra, 16 + i), i == kGraphicsPlace);
+            if (i < kGraphicsPlace) continue;
+            const float x = kIconStep * static_cast<float>(i + 1);
+            for (const i32 first : {2, 9}) screen(kIcons).set_property(item(kIcons, first + i), kXProperty, x);
+            screen(kIcons).set_property(item(kIcons, 16 + i), kXProperty, x + kIconSize / 2);
+        }
+        graphics_frame_.attach(&e, kIconFrames);
+        graphics_frame_.restart(menu_->icon() == OptionMenu::kGraphicsIcon ? kGraphicsPlace : -1, anim(FrameCursor::kPulseAnim));
+    }
+
+    void draw_icons(Renderer2D& r)
+    {
+        screens_[kIcons].draw(r, fe_->text);
+        if (!menu_->with_graphics()) return;
+        const ScreenView& e = screens_[kIconsExtra];
+        e.draw(r);
+        const float opacity = e.property(item(kIconsExtra, 26), kOpacityProperty);
+        if (!icon_ || opacity <= 0) return;
+        const Rgba colour{255, 255, 255, static_cast<u8>(std::lround(255 * std::min(opacity, 1.0f)))};
+        const float left = kIconsLeft + kIconStep * kGraphicsPlace;
+        std::array<Vertex2D, 4> v;
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            const float u = static_cast<float>(i & 1), down = static_cast<float>(i >> 1);
+            v[i] = {left + kIconSize * u, kIconsTop + kIconSize * down, u, down, colour};
+        }
+        r.draw_strip(icon_, v.data(), v.size());
     }
 
     // GAME CONFIG's lines without their ON and OFF, and without those that are left over.
@@ -630,6 +716,7 @@ private:
         s.play(kSlotOut, anim(kGameOut), false);
         for (const i32 id : {162, 163}) s.set_visible(item(kGraphics, id), false);
         for (int r = Graphics::kRows; r < OptionMenu::kGameRows; ++r) s.set_visible(item(kGraphics, 151 + r), false);
+        screen(kTab).set_visible(item(kTab, kTabName), tab_ == nullptr); // ours has the name
         screen(kDefault).play(kSlotLoop, anim(kDefaultLoop), true);
     }
 
@@ -673,7 +760,7 @@ private:
         if (active) device_frame_.set(menu_->device(), anim(FrameCursor::kPulseAnim));
         for (int i = 0; i < OptionMenu::kDevices; ++i)
             set_text(s, i, active ? str(kDeviceName + static_cast<u32>(i)) : std::vector<u16>{}, false);
-        // The drawing on the right: picture 6 + device. KEYBOARD has none.
+        // The drawing on the right: picture 6 + device. KEYBOARD has its own (draw_keyboard).
         const bool keyboard = menu_->device() == OptionMenu::kKeyboardDevice;
         s.set_visible(item(kDevice, 30), !keyboard);
         if (!keyboard) s.set_property(item(kDevice, 30), kPictureProperty, static_cast<float>(6 + menu_->device()));
@@ -696,6 +783,22 @@ private:
         extra_device_frame_.attach(&s, kDeviceFrames);
         // restart: with no line to mark, the frames still have to be hidden
         extra_device_frame_.restart(menu_->device() == OptionMenu::kKeyboardDevice ? 2 : -1, anim(FrameCursor::kPulseAnim));
+    }
+
+    // Our drawing in the place of the game's (item 30), which is hidden but still moves and fades with the list.
+    void draw_keyboard(Renderer2D& r)
+    {
+        const std::string name = "keyboard picture";
+        const Texture* t = r.find_texture(name);
+        if (!t) t = r.texture_from_rgba(name, kKeyboardPictureWidth, kKeyboardPictureHeight, draw_keyboard_picture());
+        if (!t) return;
+        const ScreenView& s = screens_[kDevice];
+        const std::size_t place = item(kDevice, 30);
+        const float x = s.property(place, kXProperty), y = s.property(place, kYProperty);
+        const float x1 = x + static_cast<float>(t->width), y1 = y + static_cast<float>(t->height);
+        const Rgba c{255, 255, 255, static_cast<u8>(std::clamp(s.property(place, kOpacityProperty), 0.0F, 1.0F) * 255 + 0.5F)};
+        const Vertex2D corners[] = {{x, y, 0, 0, c}, {x1, y, 1, 0, c}, {x, y1, 0, 1, c}, {x1, y1, 1, 1, c}};
+        r.draw_strip(t, corners, 4);
     }
 
     // The button page without what belongs to two controllers: the button pictures with their arrows, 1P and 2P, the
@@ -874,7 +977,8 @@ private:
     bool key_still_down_ = false;
     const KeyBindings* keys_ = nullptr; // the ones in use; null without KEYBOARD
     Graphics* graphics_ = nullptr; // the settings in use; null without GRAPHICS
-    FrameCursor extra_device_frame_, units_frame_;
+    const Texture *icon_ = nullptr, *tab_ = nullptr; // GRAPHICS' own pictures; the renderer keeps them
+    FrameCursor extra_device_frame_, units_frame_, graphics_frame_;
     FrameCursor icon_frame_, game_frame_, sound_frame_, view_frame_, device_frame_, pad_frame_;
     std::array<FrameCursor, 2> button_frames_;
     bool closing_ = false, opening_ = false;

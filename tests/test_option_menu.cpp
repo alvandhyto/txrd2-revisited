@@ -165,27 +165,25 @@ TXRD2R_TEST(option_menu_view_config)
     CHECK(c.view == 1 && c.view_point == 0);
 }
 
-// UNITS, the port's own third row.
+// UNITS, the port's own row under GAME CONFIG's.
 TXRD2R_TEST(option_menu_units)
 {
     SystemConfig c;
+    const SystemConfig before = c;
     bool metric = false;
-    const auto open_view = [](OptionMenu& m) {
-        for (int i = 0; i < 3; ++i) m.input(MenuCode::Right);
-        press(m, MenuCode::Confirm);
-    };
     OptionMenu original(c, 15);
-    CHECK(original.view_rows() == 2);
-    open_view(original);
+    CHECK(original.game_rows() == 10);
+    press(original, MenuCode::Confirm);
+    original.input(MenuCode::Up);
+    CHECK(original.game_row() == 9);
     original.input(MenuCode::Down);
-    original.input(MenuCode::Down);
-    CHECK(original.view_row() == 0);
+    CHECK(original.game_row() == 0);
 
     OptionMenu m(c, 15, nullptr, &metric);
-    CHECK(m.view_rows() == 3);
-    open_view(m);
+    CHECK(m.game_rows() == 11);
+    press(m, MenuCode::Confirm);
     m.input(MenuCode::Up);
-    CHECK(m.view_row() == OptionMenu::kUnitsRow && m.units() == 0);
+    CHECK(m.game_row() == OptionMenu::kUnitsRow && m.units() == 0);
     m.input(MenuCode::Right);
     CHECK(m.units() == 1 && !metric); // not before a confirm
     press(m, MenuCode::Back);
@@ -195,13 +193,13 @@ TXRD2R_TEST(option_menu_units)
     m.input(MenuCode::Up);
     m.input(MenuCode::Left);
     press(m, MenuCode::Confirm);
-    CHECK(metric && c.view_point == 2);
+    CHECK(metric && c.view_point == before.view_point && c.ca_sign == before.ca_sign);
     press(m, MenuCode::Confirm);
     CHECK(m.units() == 1);
     m.input(MenuCode::R1);
     CHECK(m.units() == 0 && metric);
     press(m, MenuCode::Back);
-    for (int i = 0; i < 3; ++i) m.input(MenuCode::Right); // ALL DEFAULT
+    m.input(MenuCode::Left); // ALL DEFAULT
     press(m, MenuCode::Confirm);
     press(m, MenuCode::Confirm);
     press(m, MenuCode::Confirm);

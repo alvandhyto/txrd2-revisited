@@ -4,6 +4,7 @@
 #include "input/key_bindings.hpp"
 #include "input/pad.hpp"
 #include "menu/key_pictures.hpp"
+#include "menu/keyboard_picture.hpp"
 
 #include <vector>
 
@@ -134,6 +135,22 @@ TXRD2R_TEST(key_pictures_drawn)
         CHECK(drawn != blank);
     }
     CHECK(key_width('e', 16) < key_width('\r', 16));
+}
+
+TXRD2R_TEST(keyboard_picture_drawn)
+{
+    // As large as the game's drawings, with solid lines and nothing cut off at its edges.
+    const std::vector<u8> drawn = draw_keyboard_picture();
+    CHECK(drawn.size() == static_cast<std::size_t>(kKeyboardPictureWidth) * kKeyboardPictureHeight * 4);
+    int solid = 0, at_edge = 0;
+    for (int y = 0; y < kKeyboardPictureHeight; ++y)
+        for (int x = 0; x < kKeyboardPictureWidth; ++x) {
+            const u8 alpha = drawn[(static_cast<std::size_t>(y) * kKeyboardPictureWidth + static_cast<std::size_t>(x)) * 4 + 3];
+            solid += alpha == 255;
+            at_edge += alpha > 0 && (x == 0 || y == 0 || x == kKeyboardPictureWidth - 1 || y == kKeyboardPictureHeight - 1);
+        }
+    CHECK(solid > 1000);
+    CHECK(at_edge == 0);
 }
 
 TXRD2R_TEST(key_pictures_spots)
