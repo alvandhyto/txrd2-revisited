@@ -15,6 +15,9 @@ will do; the app then has to be installed again every 7 days). If the identifier
 to Release (Edit Scheme, Run). Then Run. The phone needs Developer Mode (Settings, Privacy & Security), and with a free Apple ID the
 developer has to be trusted once (Settings, General, VPN & Device Management).
 
+Another icon: `-DTXRD2R_IOS_ICON=/path/to/icon.png` (1024x1024, no transparency). It is only copied into the build folder; pictures
+of the original game don't belong in the repository.
+
 ## The disc image
 The app has none of the game in it. At the first start it asks for the player's own .iso with the system's file picker, reads it
 where it lies and remembers it by a bookmark. An .iso in the app's own folder (Files, On My iPhone, TXR Drift 2; or the Finder's Files
