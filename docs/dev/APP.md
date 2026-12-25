@@ -61,6 +61,22 @@ real card can be copied in, and ours copied out. `SystemDataStore` (`src/save/sy
 LOAD / SAVE SYSTEM DATA; `SystemDataJob` (`src/save/system_data_job.hpp`) is the save job's statuses and answers,
 and page 1 (`src/game/system_data_page.cpp`) shows them (specs/frontend.md §8).
 
+### Autosave
+An addition of ours: the game saves by itself into the same system data, on every build. `Autosave` (`src/save/autosave.*`) looks at the
+save state and the settings every 15 ticks and saves once a change has stood for one look; whatever changes them is covered, no page has to
+ask. It saves at once when the mode changes (back from a race, which is paid as HOMEMENU begins), when a phone's app goes out of sight, and
+at the end. It never saves between two steps of one thing: `FrontEndPage::settled()` is false while a dealer's car is in the garage and not paid for.
+- **Only its own save.** `SystemDataStore::autosave` replaces the save this game was loaded from or last saved to, and compares the card with
+  it each time. After NEW GAME with another save on the card, after a save that couldn't be loaded, or when the file was changed from outside,
+  it waits until the player uses SAVE SYSTEM DATA (or END GAME's "Save?") once. With no save on the card a new game is saved from its start.
+- **Whole at any moment.** `replace_whole_file` writes beside the file, waits for the disk and renames; a first save is made as a folder beside its
+  place. `tests/test_save.cpp` kills a saving program 150 times.
+- **Copies.** Before a run first replaces a save, and before another game does, the old one goes to `backups/<date>_<time>/` beside
+  `card1/`; the newest 20 stay. To go back, close the game and put the `BASLUS-21394-SYS.00` folder from there into `card1/`.
+- **Told** at the top of the menus (`AutosaveNotice` in main.cpp): AUTOSAVED (again after 10 s at the earliest), AUTOSAVE FAILED, or that it waits.
+- END GAME leaves out "Save?" while autosave keeps up.
+- Runs by a script (`--headless`, `--frames`, `--press`, `--tap`, `--race`) don't autosave; `--autosave` and `--no-autosave` decide it.
+
 This is how screens are checked in the dev VM and how future screen tests will run.
 
 ## Driving

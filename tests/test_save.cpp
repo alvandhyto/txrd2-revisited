@@ -4,9 +4,11 @@
 #include "test.hpp"
 
 #include "base/checksum.hpp"
+#include "base/file.hpp"
 #include "disc/disc_id.hpp"
 #include "disc/exe_image.hpp"
 #include "disc/iso9660.hpp"
+#include "save/autosave.hpp"
 #include "save/memcard.hpp"
 #include "save/ps2_card_image.hpp"
 #include "save/save_state.hpp"
@@ -17,6 +19,12 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+
+#if !defined(_WIN32)
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace txrd2r;
 using namespace txrd2r::memcard;
@@ -645,3 +653,199 @@ TXRD2R_TEST(save_state_course_selection)
     CHECK(!s.course_shown(3));
     CHECK(s.bytes()[SaveState::kShownCourses] == 0x10);
 }
+
+// ---- Autosave (docs/dev/APP.md) ----
+
+namespace {
+
+struct AutosaveCard {
+    std::filesystem::path base;
+    explicit AutosaveCard(const char* name) : base(std::filesystem::temp_directory_path() / name) { std::filesystem::remove_all(base); }
+    ~AutosaveCard() { std::filesystem::remove_all(base); }
+    SystemDataStore store() const { return {CardFolder(base / "card1"), std::vector<u8>(64, 7), nullptr}; }
+    std::vector<u8> on_card() const
+    {
+        std::vector<u8> data;
+        store().read(&data);
+        return data;
+    }
+    std::size_t backups() const
+    {
+        std::error_code ec;
+        std::size_t n = 0;
+        for ([[maybe_unused]] const auto& e : std::filesystem::directory_iterator(base / "backups", ec)) ++n;
+        return n;
+    }
+    void put(const SystemDataStore& s) const // as another program would
+    {
+        CHECK(replace_whole_file(CardFolder(base / "card1").file_path(SaveKind::System, 0, kFileData), pack_data_file(const_cast<SystemDataStore&>(s).state().bytes(), 0), nullptr));
+    }
+};
+
+using Auto = SystemDataStore::Auto;
+
+} // namespace
+
+TXRD2R_TEST(autosave_new_player_and_next_run)
+{
+    const AutosaveCard card("txrd2r_autosave_new");
+    SystemConfig config;
+    std::string error;
+    {
+        SystemDataStore s = card.store();
+        config.bgm_volume = 4;
+        CHECK(s.autosave(config, &error) == Auto::Nothing); // no game yet
+        CHECK(s.slot_state() == 1);
+        s.forget_save();
+        s.state().start_conquest("AKI");
+        CHECK(s.autosave(config, &error) == Auto::Saved);
+        CHECK(s.slot_state() == 4 && card.on_card() == s.state().bytes());
+        CHECK(s.autosave(config, &error) == Auto::Nothing);
+        s.state().add_money(500);
+        CHECK(s.autosave(config, &error) == Auto::Saved);
+        CHECK(card.backups() == 0); // it was this run's own save
+    }
+    SystemDataStore s = card.store();
+    SystemConfig back;
+    CHECK(s.load(back) == LoadStatus::Ok && back.bgm_volume == 4);
+    CHECK(s.autosave(back, &error) == Auto::Nothing);
+    const auto before = card.on_card();
+    s.state().add_money(1);
+    CHECK(s.autosave(back, &error) == Auto::Saved && card.backups() == 1);
+    s.state().add_money(1);
+    CHECK(s.autosave(back, &error) == Auto::Saved && card.backups() == 1); // one a run
+    SystemDataStore copy(CardFolder(std::filesystem::directory_iterator(s.backups_dir())->path()), std::vector<u8>(64, 7), nullptr);
+    std::vector<u8> kept;
+    CHECK(copy.slot_state() == 4 && copy.read(&kept) == LoadStatus::Ok && kept == before);
+}
+
+TXRD2R_TEST(autosave_never_replaces_another_game)
+{
+    const AutosaveCard card("txrd2r_autosave_other");
+    SystemConfig config;
+    std::string error;
+    SystemDataStore old = card.store();
+    old.state().start_conquest("OLD");
+    old.state().add_money(12345);
+    CHECK(old.save(config, &error));
+    const auto precious = card.on_card();
+
+    SystemDataStore s = card.store(); // loaded, then NEW GAME
+    CHECK(s.load(config) == LoadStatus::Ok && s.goes_on());
+    s.forget_save();
+    s.state().start_conquest("NEW");
+    CHECK(s.autosave(config, &error) == Auto::Waiting && card.on_card() == precious);
+    CHECK(s.save(config, &error)); // the player's own save replaces it, and leaves a copy
+    CHECK(card.on_card() == s.state().bytes() && card.backups() == 1);
+    s.state().add_money(1);
+    CHECK(s.autosave(config, &error) == Auto::Saved);
+
+    s.state().add_money(1);
+    card.put(old); // the file changed under it
+    CHECK(s.autosave(config, &error) == Auto::Waiting && card.on_card() == precious);
+
+    // a damaged save wasn't loaded: it stays as it is
+    const auto file = CardFolder(card.base / "card1").file_path(SaveKind::System, 0, kFileData);
+    std::filesystem::resize_file(file, 1000);
+    SystemDataStore third = card.store();
+    CHECK(third.load(config) != LoadStatus::Ok);
+    CHECK(third.autosave(config, &error) == Auto::Nothing);
+    third.state().start_conquest("NEW");
+    CHECK(third.autosave(config, &error) == Auto::Waiting && std::filesystem::file_size(file) == 1000);
+}
+
+TXRD2R_TEST(autosave_failure_keeps_the_save)
+{
+    const AutosaveCard card("txrd2r_autosave_full");
+    SystemConfig config;
+    std::string error;
+    SystemDataStore s = card.store();
+    s.state().start_conquest("AKI");
+    CHECK(s.save(config, &error));
+    const auto before = card.on_card();
+    auto tmp = CardFolder(card.base / "card1").file_path(SaveKind::System, 0, kFileData);
+    tmp += ".tmp";
+    std::filesystem::create_directory(tmp); // nothing can be written there
+    s.state().add_money(9);
+    CHECK(s.autosave(config, &error) == Auto::Failed && !error.empty() && card.on_card() == before);
+    std::filesystem::remove(tmp);
+    CHECK(s.autosave(config, &error) == Auto::Saved && card.on_card() == s.state().bytes());
+}
+
+TXRD2R_TEST(autosave_backups_are_limited)
+{
+    const AutosaveCard card("txrd2r_autosave_backups");
+    SystemConfig config;
+    std::string error;
+    std::filesystem::create_directories(card.base / "backups" / "mine");
+    for (std::size_t i = 0; i < SystemDataStore::kBackups + 5; ++i) {
+        SystemDataStore s = card.store();
+        if (i == 0) s.state().start_conquest("AKI");
+        else CHECK(s.load(config) == LoadStatus::Ok);
+        s.state().add_money(1);
+        CHECK(s.autosave(config, &error) == Auto::Saved);
+    }
+    CHECK(card.backups() == SystemDataStore::kBackups + 1);
+    CHECK(std::filesystem::exists(card.base / "backups" / "mine"));
+}
+
+TXRD2R_TEST(autosave_waits_for_a_quiet_moment)
+{
+    const AutosaveCard card("txrd2r_autosave_ticks");
+    SystemConfig config;
+    SystemDataStore s = card.store();
+    Autosave a(s);
+    const auto run = [&](int ticks, bool settled) {
+        for (int i = 0; i < ticks; ++i) a.tick(config, settled);
+    };
+    s.state().start_conquest("AKI");
+    run(100, false); // a car that isn't paid for yet
+    a.flush(config, false);
+    CHECK(!s.has_save());
+    run(3 * Autosave::kEach, true);
+    CHECK(s.has_save() && a.keeps_up() && a.take_notice() == Autosave::Notice::Saved && !a.take_notice());
+    config.se_volume = 3; // a setting counts too
+    a.flush(config, true);
+    CHECK(card.on_card() == s.state().bytes() && !a.take_notice()); // too soon to tell again
+    s.forget_save();
+    s.state().start_conquest("NEW");
+    run(3 * Autosave::kEach, true);
+    CHECK(!a.keeps_up() && a.take_notice() == Autosave::Notice::Waiting);
+    run(1000, true);
+    CHECK(!a.take_notice());
+    std::string error;
+    CHECK(s.save(config, &error));
+    run(Autosave::kAfterTrouble + 1, true);
+    CHECK(a.keeps_up());
+}
+
+#if !defined(_WIN32)
+// The program is killed at any moment while it saves, over and over: what is on the card is always one whole save.
+TXRD2R_TEST(autosave_killed_while_saving)
+{
+    const AutosaveCard card("txrd2r_autosave_killed");
+    SystemConfig config;
+    std::string error;
+    int kills = 0;
+    for (int i = 0; i < 150; ++i) {
+        if (i % 30 == 0) std::filesystem::remove_all(card.base); // first saves too
+        const pid_t child = fork();
+        if (child == 0) {
+            SystemDataStore s = card.store();
+            if (s.load(config) != LoadStatus::Ok) s.state().start_conquest("AKI");
+            for (;;) {
+                s.state().add_money(1);
+                s.autosave(config, nullptr);
+            }
+        }
+        usleep(static_cast<useconds_t>(200 + 137 * i % 9000));
+        kill(child, SIGKILL);
+        waitpid(child, nullptr, 0);
+        ++kills;
+        const SystemDataStore s = card.store();
+        CHECK(s.slot_state() == 1 || s.slot_state() == 4);
+        if (s.slot_state() == 4) CHECK(s.read(nullptr) == LoadStatus::Ok);
+    }
+    CHECK(kills == 150);
+}
+#endif

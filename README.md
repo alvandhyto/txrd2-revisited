@@ -64,7 +64,7 @@ router forwards UDP port 47624 and the other types its public address. More in d
 
 Sound: the menu plays its sound effects; `--mute` turns sound off. Headless runs are silent unless `--sound`.
 
-Saves: GAME OPTION's SAVE / LOAD SYSTEM DATA use memory cards emulated as folders, in the PS2's own format
+Saves: the game saves by itself after every change (docs/dev/APP.md "Autosave"); GAME OPTION's SAVE / LOAD SYSTEM DATA use memory cards emulated as folders, in the PS2's own format
 (`memcards/card1/` beside the disc image, or `--cards dir`); see docs/formats/memcard.md. No PS2 card is needed: the first
 save makes the folder, and the next start loads it, so CONTINUE is there again. The log's `saves:` line says which folder is used.
 

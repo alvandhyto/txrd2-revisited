@@ -81,8 +81,10 @@ add_library(txrd2r_core STATIC
     src/menu/metric_pictures.cpp
     src/menu/option_pictures.cpp
     src/menu/option_menu.cpp
+    src/menu/rimmed_text.cpp
     src/menu/tap_targets.cpp
     src/menu/touch_pictures.cpp
+    src/save/autosave.cpp
     src/save/memcard.cpp
     src/save/ps2_card_image.cpp
     src/save/save_state.cpp

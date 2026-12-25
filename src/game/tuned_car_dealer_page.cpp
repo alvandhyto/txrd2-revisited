@@ -113,6 +113,8 @@ public:
         }
     }
 
+    bool settled() const override { return !bought_; }
+
     void tick(GameContext& ctx, FrontEnd& fe) override
     {
         if (screens_.empty()) return;

@@ -7,6 +7,7 @@
 #include "save/memcard.hpp"
 #include "save/save_state.hpp"
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -39,11 +40,34 @@ public:
 
     static constexpr int kSlot = 0; // SYS has one slot (§4)
 
+    // Saving without being asked (docs/dev/APP.md "Autosave"). It only ever goes on with the save this game came from: another
+    // one on the card, as after NEW GAME, is the player's to replace.
+    enum class Auto : u8 {
+        Nothing, // no game to save, or nothing new
+        Saved,
+        Waiting, // the card holds another save
+        Failed,
+    };
+    Auto autosave(const SystemConfig& config, std::string* error);
+    bool unsaved(const SystemConfig& config); // something changed since the last load or save
+    bool goes_on() const { return !on_card_.empty(); } // with the save on the card
+    void forget_save() { on_card_.clear(); }  // a new game began: what is on the card isn't its save
+
+    // Copies of the save as it was before this run of the program first replaced it, or before another game did:
+    // `backups/<date and time>/` beside the card, each the save's own folder. The newest kBackups stay.
+    static constexpr std::size_t kBackups = 20;
+    std::filesystem::path backups_dir() const { return card_.root().parent_path() / "backups"; }
+
 private:
+    bool write(std::string* error);
+    bool keep_copy(std::string* error) const;
+
     memcard::CardFolder card_;
     std::vector<u8> icon_;
     memcard::IconSysLook look_;
     SaveState state_;
+    std::vector<u8> on_card_; // the save this game goes on from, as last read or written; empty: none
+    bool copied_ = false;     // a backup was made in this run
 };
 
 } // namespace txrd2r

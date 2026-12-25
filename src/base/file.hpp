@@ -36,5 +36,9 @@ private:
 
 std::optional<std::vector<u8>> read_whole_file(const std::filesystem::path& path);
 bool write_whole_file(const std::filesystem::path& path, ByteSpan data);
+// For what must not be lost: writes `path`.tmp, waits until the disk has it, and puts it in the place of `path`. Whenever the
+// program or the machine stops, `path` is the old file or the new one, whole.
+bool replace_whole_file(const std::filesystem::path& path, ByteSpan data, std::string* error);
+void sync_folder(const std::filesystem::path& folder); // a rename or a new file in it is kept from here on
 
 } // namespace txrd2r

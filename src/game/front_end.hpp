@@ -80,6 +80,8 @@ public:
     virtual void enter(GameContext& ctx, FrontEnd& fe) = 0;
     virtual void tick(GameContext& ctx, FrontEnd& fe) = 0;
     virtual void draw(GameContext& ctx, FrontEnd& fe) = 0;
+    // False while the save is between two steps of one thing, such as a car that is in the garage and not paid for yet.
+    virtual bool settled() const { return true; }
 };
 
 inline constexpr int kMainMenuPage = 15;

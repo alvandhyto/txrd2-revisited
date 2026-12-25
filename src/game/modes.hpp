@@ -24,6 +24,7 @@ class ExeImage;
 class Vfs;
 struct SystemConfig;
 class SystemDataStore;
+class Autosave;
 struct RaceSession;
 struct KeyBindings;
 class VersusLobby;
@@ -58,6 +59,7 @@ struct GameContext {
     MusicPlayer* place_sounds = nullptr; // likewise: a race's sounds of the place, under its music (race_sound.md §7)
     SystemConfig* config = nullptr; // the option settings of the system data (frontend.md §6.2); may be null
     SystemDataStore* system_data = nullptr; // LOAD / SAVE SYSTEM DATA on the emulated card (memcard.md); may be null
+    const Autosave* autosave = nullptr; // null when the game is only saved by hand
     // The keyboard's keys and the file they are kept in; null leaves KEYBOARD out of BUTTON CONFIG, as in the original.
     KeyBindings* keys = nullptr;
     std::string keys_file{};
@@ -90,6 +92,8 @@ public:
     virtual void draw(GameContext& ctx) = 0;
     // What a touch screen should offer now (docs/dev/TOUCH.md).
     virtual TouchUse touch_use() const { return TouchUse::Menu; }
+    // Whether the save state can be saved as it is now (FrontEndPage::settled).
+    virtual bool settled() const { return true; }
 };
 
 class ModeManager {
@@ -105,6 +109,7 @@ public:
     void tick(GameContext& ctx);
     void draw(GameContext& ctx);
     TouchUse touch_use() const { return mode_ ? mode_->touch_use() : TouchUse::Skip; }
+    bool settled() const { return !mode_ || mode_->settled(); }
 
 private:
     std::unique_ptr<Mode> create(ModeId id);

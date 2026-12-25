@@ -35,12 +35,14 @@
 #include "game/race_session.hpp"
 #include "game/system_config.hpp"
 #include "game/versus_lobby.hpp"
+#include "save/autosave.hpp"
 #include "save/system_data.hpp"
 #include "disc/exe_image.hpp"
 #include "input/pad.hpp"
 #include "input/touch.hpp"
 #include "menu/tap_targets.hpp"
 #include "menu/fps_counter.hpp"
+#include "menu/rimmed_text.hpp"
 #include "menu/touch_view.hpp"
 #include "net/room_code.hpp"
 #include "platform/phone.hpp"
@@ -81,6 +83,7 @@ struct Options {
     bool headless = false;
     long frames = -1;
     std::string shot;
+    std::optional<bool> autosave; // else on, but not for a script
     std::multimap<long, u16> presses;
     int controllers = 0;
     std::string cards; // --cards; empty: memcard::default_cards_dir()
@@ -150,6 +153,7 @@ bool parse_args(int argc, char** argv, Options* o)
         } else if (a == "--headless") o->headless = true;
         else if (a == "--frames") o->frames = std::strtol(value().c_str(), nullptr, 10);
         else if (a == "--shot") o->shot = value();
+        else if (a == "--autosave" || a == "--no-autosave") o->autosave = a == "--autosave";
         else if (a == "--press") {
             const std::string v = value();
             const auto colon = v.find(':');
@@ -339,6 +343,42 @@ private:
     TiltSteering tilt_;
 };
 
+// What Autosave tells, for a moment at the top of the menus, between the date and the money.
+class AutosaveNotice {
+public:
+    void show(Autosave::Notice what)
+    {
+        what_ = what;
+        left_ = what == Autosave::Notice::Saved ? kShort : kLong;
+    }
+    void tick() { left_ = std::max(left_ - 1, 0); }
+    void draw(Renderer2D& r) const
+    {
+        if (left_ == 0) return;
+        const std::string text = what_ == Autosave::Notice::Saved    ? "AUTOSAVED"
+                                 : what_ == Autosave::Notice::Failed ? "AUTOSAVE FAILED"
+                                                                     : "AUTOSAVE STARTS ONCE YOU SAVE THIS GAME";
+        const int width = rimmed_text_width(text);
+        const std::string name = "notice/" + text;
+        const Texture* t = r.find_texture(name);
+        if (!t) t = r.texture_from_rgba(name, static_cast<u32>(width), kRimmedTextHeight, draw_rimmed_text(text, width, kRimmedTextHeight));
+        if (!t) return;
+        // from the 640x448 space to that of draw_over()
+        const auto zero = r.to_screen(0, 0), one = r.to_screen(1, 1);
+        const float across = 1 / (one[0] - zero[0]), down = 1 / (one[1] - zero[1]);
+        const float w = static_cast<float>(width), h = kRimmedTextHeight;
+        r.draw_over(*t, (kMiddle - w / 2 - zero[0]) * across, (kTop - zero[1]) * down, w * across, h * down,
+                    std::min(1.0f, static_cast<float>(left_) / kFade));
+    }
+
+private:
+    static constexpr int kShort = 90, kLong = 360, kFade = 20; // ticks
+    static constexpr float kMiddle = 340, kTop = 8;
+
+    Autosave::Notice what_ = Autosave::Notice::Saved;
+    int left_ = 0;
+};
+
 // While the app is out of sight a phone lets nothing be drawn, and stops it soon after. The system tells of it in the middle of
 // SDL's event handling, so this only takes a note.
 std::atomic<bool> g_away{false};
@@ -358,7 +398,7 @@ int main(int argc, char** argv)
     if (!parse_args(argc, argv, &opt)) {
         std::fprintf(stderr,
                      "usage: txrd2r <game.iso> [--mods dir] [--size WxH] [--headless] [--frames N] [--shot out.png]"
-                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--graphics name=value] [--between share] [--host [port]] [--join where] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
+                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--autosave] [--no-autosave] [--graphics name=value] [--between share] [--host [port]] [--join where] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
         return 2;
     }
     if (opt.headless && !opt.sound) opt.mute = true;
@@ -497,6 +537,11 @@ int main(int argc, char** argv)
         // --mode homemenu goes straight to the main menu: it counts as a later visit, so the save is read here.
         ctx.exe = exe ? &*exe : nullptr;
         ctx.sound_library = sound_library ? &*sound_library : nullptr;
+        // A run by a script leaves the card alone unless it is told to.
+        const bool scripted = opt.headless || opt.frames >= 0 || !opt.presses.empty() || !opt.taps.empty() || opt.race_rank >= 0;
+        std::optional<Autosave> autosave;
+        if (opt.autosave.value_or(!scripted)) ctx.autosave = &autosave.emplace(system_data);
+        AutosaveNotice notice;
         ctx.test_run = opt.run;
         ctx.home_menu_visited = opt.start == ModeId::HomeMenu;
         if (opt.start == ModeId::HomeMenu || opt.start == ModeId::CarRun) {
@@ -579,6 +624,7 @@ int main(int argc, char** argv)
                 if (!std::exchange(was_away, true)) {
                     audio.hold(true);
                     touch.lift_all();
+                    if (autosave) autosave->flush(config, manager.settled()); // the system may end the app there
                 }
                 SDL_Delay(20);
                 continue;
@@ -635,7 +681,14 @@ int main(int argc, char** argv)
                 }
                 ctx.pad = input.next_frame();
                 if (ctx.versus) ctx.versus->tick(SDL_GetTicks());
+                const ModeId mode = manager.current();
                 manager.tick(ctx);
+                if (autosave) {
+                    if (manager.current() != mode) autosave->flush(config, manager.settled());
+                    else autosave->tick(config, manager.settled());
+                    if (const auto news = autosave->take_notice()) notice.show(*news);
+                    if (manager.current() == ModeId::HomeMenu) notice.tick();
+                }
                 // frontend.md §6.6: the BGM volume option sets the music channels' volume.
                 if (ctx.music) {
                     ctx.music->set_gain(bgm_gain(config.bgm_volume));
@@ -676,6 +729,7 @@ int main(int argc, char** argv)
                 if (!t) t = renderer.texture_from_rgba(name, kFpsPictureWidth, kFpsPictureHeight, draw_fps_picture(fps.shown()));
                 if (t) renderer.draw_over(*t, counter.at.x - counter.across, counter.at.y - counter.down, 2 * counter.across, 2 * counter.down);
             }
+            if (manager.current() == ModeId::HomeMenu) notice.draw(renderer);
             const bool last_frame = opt.frames >= 0 && static_cast<long>(ctx.frame) >= opt.frames;
             if (last_frame && !opt.shot.empty()) {
                 if (renderer.screenshot(opt.shot)) {
@@ -688,6 +742,7 @@ int main(int argc, char** argv)
             renderer.end_frame();
             if (last_frame) running = false;
         }
+        if (autosave) autosave->flush(config, manager.settled());
         set_tap_targets(nullptr);
         set_mode_manager(nullptr);
     }

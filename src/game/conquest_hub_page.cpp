@@ -21,6 +21,7 @@
 #include "menu/help_bar.hpp"
 #include "menu/screen_view.hpp"
 #include "menu/text_draw.hpp"
+#include "save/autosave.hpp"
 #include "save/system_data.hpp"
 
 #include <algorithm>
@@ -116,6 +117,7 @@ public:
     {
         fe_ = &fe;
         save_ = ctx.system_data ? &ctx.system_data->state() : nullptr;
+        autosave_ = ctx.autosave;
         // frontend.md §10.2: the theater flag picks the bar; 0x237E80 queues the messages due.
         const bool theater = save_ && save_->theater_open();
         bar_ = night_ ? (theater ? &kNightBar8 : &kNightBar7) : (theater ? &kDayBar8 : &kDayBar7);
@@ -483,7 +485,9 @@ private:
         if (code != MenuCode::Confirm) return;
         play_menu_sound(kMenuSoundConfirm);
         if (state_ == State::EndQuestion) {
-            if (answer_ == kYes) {
+            if (answer_ == kYes && autosave_ && autosave_->keeps_up()) { // nothing left to ask
+                fe_->request_page(kMainMenuPage, true);
+            } else if (answer_ == kYes) {
                 answer_ = kYes; // "Save?" starts on YES
                 switch_to(State::SaveQuestion);
             } else {
@@ -577,6 +581,7 @@ private:
 
     FrontEnd* fe_ = nullptr;
     SaveState* save_ = nullptr;
+    const Autosave* autosave_ = nullptr;
     static constexpr std::size_t kScreens = 6;
     const bool night_;
     const BarLayout* bar_ = &kDayBar7;

@@ -460,6 +460,7 @@ private:
 class HomeMenuMode final : public Mode {
 public:
     TouchUse touch_use() const override { return page_ && fe_.layout_open ? TouchUse::Edit : TouchUse::Menu; }
+    bool settled() const override { return !page_ || page_->settled(); }
 
     void enter(GameContext& ctx) override
     {

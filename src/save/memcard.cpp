@@ -1,12 +1,14 @@
 #include "save/memcard.hpp"
 
 #include "base/checksum.hpp"
+#include "base/file.hpp"
 #include "disc/exe_image.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <system_error>
+#include <utility>
 
 namespace txrd2r::memcard {
 
@@ -38,31 +40,6 @@ std::string two_digits(int n)
 {
     n = ((n % 100) + 100) % 100; // the names have room for two digits
     return std::string{static_cast<char>('0' + n / 10), static_cast<char>('0' + n % 10)};
-}
-
-bool write_file(const std::filesystem::path& path, ByteSpan data, std::string* error)
-{
-    auto tmp = path;
-    tmp += ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) {
-            if (error) *error = "cannot create " + tmp.string();
-            return false;
-        }
-        f.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-        if (!f) {
-            if (error) *error = "cannot write " + tmp.string();
-            return false;
-        }
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        if (error) *error = "cannot rename " + tmp.string() + ": " + ec.message();
-        return false;
-    }
-    return true;
 }
 
 } // namespace
@@ -197,15 +174,36 @@ bool CardFolder::has_save(SaveKind kind, int slot) const
 bool CardFolder::write_save(SaveKind kind, int slot, ByteSpan data_file, ByteSpan icon, ByteSpan icon_sys,
                             std::string* error) const
 {
+    namespace fs = std::filesystem;
+    const fs::path dir = save_dir(kind, slot);
+    const std::pair<int, ByteSpan> files[] = {{kFileIcon0, icon}, {kFileIconSys, icon_sys}, {kFileData, data_file}};
     std::error_code ec;
-    std::filesystem::create_directories(save_dir(kind, slot), ec);
+    if (fs::exists(dir, ec)) {
+        for (const auto& [file, bytes] : files) {
+            if (file != kFileData)
+                if (const auto old = read_file(kind, slot, file); old && std::ranges::equal(*old, bytes)) continue;
+            if (!replace_whole_file(file_path(kind, slot, file), bytes, error)) return false;
+        }
+        return true;
+    }
+    // A first save is made beside its place, so that there is never a folder with a part of it.
+    fs::path made = dir;
+    made += ".new";
+    fs::remove_all(made, ec);
+    fs::create_directories(made, ec);
     if (ec) {
-        if (error) *error = "cannot make " + save_dir(kind, slot).string() + ": " + ec.message();
+        if (error) *error = "cannot make " + made.string() + ": " + ec.message();
         return false;
     }
-    return write_file(file_path(kind, slot, kFileData), data_file, error) &&
-           write_file(file_path(kind, slot, kFileIcon0), icon, error) &&
-           write_file(file_path(kind, slot, kFileIconSys), icon_sys, error);
+    for (const auto& [file, bytes] : files)
+        if (!replace_whole_file(made / entry_name(kind, slot, file), bytes, error)) return false;
+    fs::rename(made, dir, ec);
+    if (ec) {
+        if (error) *error = "cannot rename " + made.string() + ": " + ec.message();
+        return false;
+    }
+    sync_folder(root_);
+    return true;
 }
 
 std::optional<std::vector<u8>> CardFolder::read_file(SaveKind kind, int slot, int file) const

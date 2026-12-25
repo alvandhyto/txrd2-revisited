@@ -77,8 +77,8 @@ public:
     std::filesystem::path file_path(SaveKind kind, int slot, int file) const;
     bool has_save(SaveKind kind, int slot) const;
 
-    // §5.1: writes the data file, icon.00 and icon.sys, in the game's order. Each file is written to a temporary
-    // name first and renamed, so an interrupted save leaves the old one whole.
+    // Writes the data file, icon.00 and icon.sys (§5.1), the data last. Whenever it is interrupted the save that was there is
+    // still whole, or the new one is; a first save is there with all its files or not at all.
     bool write_save(SaveKind kind, int slot, ByteSpan data_file, ByteSpan icon, ByteSpan icon_sys,
                     std::string* error) const;
     std::optional<std::vector<u8>> read_file(SaveKind kind, int slot, int file) const;

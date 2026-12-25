@@ -246,6 +246,7 @@ private:
             // 0x23B390 (NEW GAME PLUS: 0x23B190 first, not traced): the flag and the name; see SaveState.
             if (ctx.system_data) {
                 SaveState& save = ctx.system_data->state();
+                ctx.system_data->forget_save();
                 save.start_conquest(name_);
                 std::string error;
                 const auto db = CarDatabase::load(ctx.vfs, &error);
