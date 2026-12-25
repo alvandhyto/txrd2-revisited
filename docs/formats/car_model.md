@@ -1,6 +1,7 @@
 # Car models (archive entries 42–2,866)
 
 Changelog
+- 2026-12-26: §10 "Paint": which body parts take the car's colour; the lamps never do.
 - 2026-12-24: §4: where the walk starts, and a mesh's word 3; §6a: TEST's threshold is changed as a mesh is loaded.
 - 2026-12-24: §10: the muffler's tips are where a backfire comes out.
 - 2026-12-24: §4: the shared entry's part 1 is the sun's shadow.
@@ -453,6 +454,11 @@ at 0 or less it isn't drawn. A minimum size holds far away.
 On car 69 (body 802): 51 = roof vent and two antennas, 52 = the eye-lines, 4–6 = the canards, 10 = the mud
 flaps, 15 = the stock wing, 17 = a 4-vertex light-texture quad on it, 18/19/24/25 = GT wing stands, 30–48 the GT
 wing blades, 50 a GT wing base, 57 by the mirrors.
+**Paint [C: 0x178F10, 0x17D370]:** the colours go over some of those twenty slots only, by the meshes' layer bits: parts 0, 52, 55,
+56, 51, the canards and the GT WING's slot (17). The others keep their own rows even where a mesh has a paint bit: 8 (badges),
+14 (the lamps), 1–3, 7, 10, 12, 9, 17, 57; parts 11 and 13 get the glass's colours (layers 0x40, 0x80; 0x100). It matters on the cars whose
+lamps are marked layer 1: the CIVIC SiR II (car 9), INTEGRA, 180SX, PULSAR, some RX-7s and others. Ours painted those until 2026-12-26, so
+a black CIVIC had black lamps. Parts 15 and 16 aren't in this list; ours paints them by their layer [I].
 **Mufflers (0x362BE0 desc +7, 0x17AD20) [C; checked 2026-12-21: vertex distances in the GS dumps of the IMPREZA (parts 13 + 19)
 and the EVO IV with FULL AERO (27 + 33) agree within about 0.1–0.2 mm]:** m = +0x1B (level) ? 1 + 6 · +0x1D + 2 · +0x1C + (+0x1B ≥ 4) : 0.
 The models are in the **shared** entry. m = 0: part 6, the stock exhaust. Otherwise, with t = (m − 1) div 2 (TYPE 1–9 =

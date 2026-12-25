@@ -207,6 +207,13 @@ void add_flames(const Vfs& vfs, CarScene& scene, const CarModel& shared, int muf
         }
 }
 
+// [C: 0x178F10 with 0x179D60's order of parts, car_model.md §10 "Paint"] body parts that keep their own colours whatever
+// their meshes' layer says: the lamps (14; 1-3 lit, 17), plate, badges, mud flaps, cabin and glass.
+bool never_painted(u32 part)
+{
+    return (part >= 1 && part <= 3) || (part >= 7 && part <= 14) || part == 17 || part == 57;
+}
+
 // Which parts of a model to draw, and how its vertices are moved into place.
 struct ModelUse {
     bool body = false;     // a car body: skip the aero variants and extra passes (below)
@@ -453,7 +460,7 @@ void add_model(CarScene& scene, const LoadedModel& m, int first_image, const Mod
                     // takes the dealer colour's first HSV, bit 1 the second (the AE86's black lower body), bit 2 the
                     // third (its stripe). The bit 1 / 2 meshes carry placeholder rows (magenta 1,0,1 / green 0,1,0) that
                     // the paint replaces; only their brightness is kept.
-                    for (int k = 0; k < 3 && !carbon; ++k) {
+                    for (int k = 0; k < 3 && !carbon && !(use.body && never_painted(part.id)); ++k) {
                         if (use.paint[k][0] < 0 || !(mesh.layer & (1u << k))) continue;
                         const float a = std::max({t.ambient[0], t.ambient[1], t.ambient[2]});
                         const float d = std::max({t.diffuse[0], t.diffuse[1], t.diffuse[2]});

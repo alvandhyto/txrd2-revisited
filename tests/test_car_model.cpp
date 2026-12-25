@@ -349,6 +349,26 @@ TXRD2R_DISC_TEST(car_scenes_on_disc)
         else if (id - built < 3) std::printf("    car %d: %s\n", id, error.c_str());
     }
     CHECK(built == kCarIdCount);
+    // car_model.md §10 "Paint": the CIVIC SiR II's lamps (part 14) carry the paint's layer bit but keep their own colours.
+    {
+        const auto entries = car_model_entries(car_model_number(9, false));
+        const auto data = vfs.load(entries->lod[0], &error);
+        const auto items = parse_pack(*data);
+        const auto model = decode_car_model(ByteSpan(*data).subspan((*items)[0].offset, (*items)[0].size), &error);
+        const auto civic = build_car_scene(vfs, *db, 9, 0, &error, 0);
+        REQUIRE(model.has_value() && civic.has_value());
+        const auto lamps = std::ranges::find(model->parts, 14u, &ModelPart::id);
+        REQUIRE(lamps != model->parts.end() && (lamps->meshes.at(0).layer & 1) != 0);
+        const float* corner = lamps->meshes[0].batches.at(0).at(0).pos;
+        int found = 0, painted = 0;
+        for (const auto& t : civic->tris)
+            for (const auto& p : t.pos)
+                if (t.uv[0][0] != 0 && std::equal(p, p + 3, corner)) {
+                    ++found;
+                    painted += t.diffuse[0] != 1.0f || t.diffuse[1] != 1.0f || t.diffuse[2] != 1.0f;
+                }
+        CHECK(found > 0 && painted == 0);
+    }
     // car_db.md §2b: the dealer's first colours, as the real game shows them (Garaiya orange, Midget II green,
     // Mira TR-XX black, Mazda6 yellow).
     CHECK(db->car(0)->dealer_colours.size() == 6 && db->car(0)->dealer_colours[0][0].hue == 15);
