@@ -20,9 +20,8 @@ struct Key {
 constexpr std::array<Key, 3> kHalf{{{0, 0.3f}, {60, 0.5f}, {80, 0.8f}}};
 constexpr std::array<Key, 4> kAlpha{{{1, 38 / 128.0f}, {5, 76 / 128.0f}, {50, 102 / 128.0f}, {80, 51 / 128.0f}}};
 
-float at_age(std::span<const Key> keys, int age)
+float at_age(std::span<const Key> keys, float t)
 {
-    const auto t = static_cast<float>(age);
     if (t <= keys.front().age) return keys.front().value;
     for (std::size_t i = 1; i < keys.size(); ++i)
         if (t <= keys[i].age)
@@ -65,19 +64,21 @@ void TyreSmoke::frame(const std::array<Tyre, 4>& tyres)
     }
 }
 
-std::array<std::vector<TyreSmoke::Puff>, 4> TyreSmoke::puffs() const
+std::array<std::vector<TyreSmoke::Puff>, 4> TyreSmoke::puffs(float ago) const
 {
     std::array<std::vector<Puff>, 4> out;
     for (std::size_t i = 0; i < 4; ++i)
         for (const Particle& p : particles_[i]) {
-            const int age = p.age - 1;
-            const float gone = static_cast<float>(age) / static_cast<float>(p.life);
-            out[i].push_back({p.at, kStrength * at_age(kHalf, age), p.turn, at_age(kAlpha, age) * (1 - gone * gone * gone)});
+            const float age = static_cast<float>(p.age - 1) - ago;
+            if (age < 0) continue; // it wasn't there yet
+            const float gone = age / static_cast<float>(p.life);
+            const Vec3 at{p.at[0] - ago * p.step[0], p.at[1] - ago * p.step[1], p.at[2] - ago * p.step[2]};
+            out[i].push_back({at, kStrength * at_age(kHalf, age), p.turn, at_age(kAlpha, age) * (1 - gone * gone * gone)});
         }
     return out;
 }
 
-std::vector<CourseVertex> smoke_triangles(std::span<const TyreSmoke* const> cars, const CourseCamera& camera)
+std::vector<CourseVertex> smoke_triangles(std::span<const TyreSmoke* const> cars, const CourseCamera& camera, float ago)
 {
     struct Cloud {
         float depth;
@@ -86,7 +87,7 @@ std::vector<CourseVertex> smoke_triangles(std::span<const TyreSmoke* const> cars
     std::vector<Cloud> clouds;
     std::size_t count = 0;
     for (const TyreSmoke* car : cars)
-        for (auto& puffs : car->puffs()) {
+        for (auto& puffs : car->puffs(ago)) {
             if (puffs.empty()) continue;
             Vec3 low = puffs.front().at, high = low;
             for (const auto& p : puffs)

@@ -29,8 +29,8 @@ public:
 
     // Once a frame, after the car has moved. (0x374640, 0x37D750)
     void frame(const std::array<Tyre, 4>& tyres);
-    // What each tyre has left behind, oldest first.
-    std::array<std::vector<Puff>, 4> puffs() const;
+    // What each tyre has left behind, oldest first; `ago`: that part of a frame earlier, 0 to 1.
+    std::array<std::vector<Puff>, 4> puffs(float ago = 0) const;
 
 private:
     struct Particle {
@@ -47,6 +47,6 @@ private:
 };
 
 // The squares as `camera` sees them, for GpuCourseRenderer::set_smoke(): the tyre whose smoke is farthest comes first.
-std::vector<CourseVertex> smoke_triangles(std::span<const TyreSmoke* const> cars, const CourseCamera& camera);
+std::vector<CourseVertex> smoke_triangles(std::span<const TyreSmoke* const> cars, const CourseCamera& camera, float ago = 0);
 
 } // namespace txrd2r

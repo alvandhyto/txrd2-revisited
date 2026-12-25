@@ -79,7 +79,7 @@ TXRD2R_TEST(race_winker_tune)
 TXRD2R_TEST(race_lamp_levels_and_beam)
 {
     CarLamps lamps(true, 0);
-    const physics::Mat4 frame = physics::identity();
+    const PartPlace frame;
     CHECK(!lamps.beam(frame));
     lamps.frame(0x1D);
     const LampLevels first = lamps.levels();

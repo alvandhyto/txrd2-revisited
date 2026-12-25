@@ -9,11 +9,12 @@
 namespace txrd2r {
 
 struct Graphics {
-    enum Row { kQuality, kScreen, kAspect, kResolution, kSmoothing, kFilter, kDistance, kReflections, kRows };
+    enum Row { kQuality, kScreen, kAspect, kFrameRate, kResolution, kSmoothing, kFilter, kDistance, kReflections, kRows };
     enum Quality { kLow, kStandard, kHigh, kUltra, kCustom }; // the last can't be chosen: it stands for any other mixture
 
     bool full_screen = false;
     bool wide = false;     // the whole window, else a 4:3 picture in it
+    int frame_rate = 60;   // 60: a picture for each tick, as the game; 120: as many as the screen shows, with some between the ticks
     int resolution = 100;  // of the 3D pictures, percent of the window's, both ways
     int samples = 4;       // of each pixel, for smooth edges; as many as the graphics card has
     int filter = 0;        // of pictures on surfaces: 0 as the game, 1 with smaller copies, more: that many samples along a slope

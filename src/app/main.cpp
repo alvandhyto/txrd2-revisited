@@ -13,6 +13,7 @@
 //     --extras <file>       where the port's own settings are kept, such as GAME CONFIG's UNITS (default: extras.txt)
 //     --no-extras           leave out what the original doesn't have (KEYBOARD in BUTTON CONFIG, UNITS in GAME CONFIG, GRAPHICS)
 //     --graphics <name=value>  one of GRAPHICS' settings for this run, by its name in the extras file; repeatable
+//     --between <share>     draw every picture this far between the last two ticks, 0 to 1, as FRAME RATE 120 does by the clock
 //     --run <c:d:w:n>       with --mode car_run: the course (0-20), the way round, the weather (0-5), night (0 or 1)
 //     --host [port]         open a room of VS BATTLE at once (docs/dev/ONLINE.md); headless runs then keep the clock's time
 //     --join <where>        go to a friend's room: its code, or an address with or without a port
@@ -43,6 +44,7 @@
 #include "menu/touch_view.hpp"
 #include "net/room_code.hpp"
 #include "platform/phone.hpp"
+#include "render/picture_clock.hpp"
 #include "render/renderer2d.hpp"
 #include "vfs/vfs.hpp"
 
@@ -90,6 +92,7 @@ struct Options {
     bool touch = kPhone; // --touch
     std::vector<ScriptedFinger> taps; // --tap
     std::optional<float> tilt; // --tilt
+    std::optional<float> between; // --between
     bool mute = false;  // --mute; headless runs are muted unless --sound
     bool sound = false; // --controllers: pretend this many are connected (0 = what is plugged in)
     ModeId start = ModeId::Initialize; // --mode: start somewhere else, for scripted checks of one screen
@@ -171,6 +174,8 @@ bool parse_args(int argc, char** argv, Options* o)
         } else if (a == "--tilt") {
             o->touch = true;
             o->tilt = std::strtof(value().c_str(), nullptr);
+        } else if (a == "--between") {
+            o->between = std::clamp(std::strtof(value().c_str(), nullptr), 0.0f, 1.0f);
         } else if (a == "--mute") {
             o->mute = true;
         } else if (a == "--sound") {
@@ -223,6 +228,13 @@ void shape_window(SDL_Window* window, bool wide)
     if (h < 1) return;
     SDL_SetWindowSize(window, static_cast<int>(std::lround(static_cast<float>(h) * shape)), h);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+}
+
+// How long the window's screen shows a picture, ns; 0 when the system doesn't say.
+Uint64 screen_refresh(SDL_Window* window)
+{
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    return mode && mode->refresh_rate > 0 ? static_cast<Uint64>(std::llround(1e9 / static_cast<double>(mode->refresh_rate))) : 0;
 }
 
 struct Disc {
@@ -346,7 +358,7 @@ int main(int argc, char** argv)
     if (!parse_args(argc, argv, &opt)) {
         std::fprintf(stderr,
                      "usage: txrd2r <game.iso> [--mods dir] [--size WxH] [--headless] [--frames N] [--shot out.png]"
-                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--graphics name=value] [--host [port]] [--join where] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
+                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--graphics name=value] [--between share] [--host [port]] [--join where] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
         return 2;
     }
     if (opt.headless && !opt.sound) opt.mute = true;
@@ -474,7 +486,7 @@ int main(int argc, char** argv)
         MusicPlayer music(vfs, sound ? &audio : nullptr);
         MusicPlayer place_sounds(vfs, sound ? &audio : nullptr, AudioOutput::Stream::Place);
         const bool streams = sound && music.ok() && place_sounds.ok();
-        GameContext ctx{vfs, renderer, {}, 0, sound ? &audio : nullptr, streams ? &music : nullptr, streams ? &place_sounds : nullptr, &config,
+        GameContext ctx{vfs, renderer, {}, 0, 1, sound ? &audio : nullptr, streams ? &music : nullptr, streams ? &place_sounds : nullptr, &config,
                         &system_data};
         if (opt.extras) {
             ctx.keys = &keys;
@@ -536,14 +548,18 @@ int main(int argc, char** argv)
         bool was_away = false;
         FpsCounter fps;
 
-        // Fixed 60 Hz game ticks; frames are drawn as often as the display allows (CLAUDE.md, physics at 60 Hz).
+        // Fixed 60 Hz game ticks, whatever is drawn (CLAUDE.md, physics at 60 Hz). With FRAME RATE at 60 there is a picture after each
+        // of them, else one whenever the display takes it, between the last two ticks (docs/dev/APP.md "More pictures than ticks").
         const Uint64 tick_ns = 1000000000ull / 60;
+        Uint64 refresh_ns = screen_refresh(window);
+        PictureClock clock;
         Uint64 last = SDL_GetTicksNS();
         Uint64 accumulator = tick_ns; // run the first tick immediately
         while (running && !manager.quitting()) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_EVENT_QUIT) running = false;
+                if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) refresh_ns = screen_refresh(window);
                 // The system has its own ways in and out of the full screen: the setting follows.
                 if (!kPhone && (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN))
                     shown.full_screen = extras.graphics.full_screen = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
@@ -631,6 +647,12 @@ int main(int argc, char** argv)
                 ++ticks;
             }
             if (accumulator > tick_ns) accumulator = tick_ns;
+            const bool faster = extras.graphics.frame_rate > 60 && (refresh_ns == 0 || refresh_ns < tick_ns * 9 / 10); // a 60 Hz screen gains nothing
+            if (ticks == 0 && !faster) { // nothing new to show
+                SDL_DelayNS(tick_ns - accumulator);
+                continue;
+            }
+            ctx.between = opt.between ? *opt.between : faster ? clock.share(now, accumulator, tick_ns, refresh_ns) : 1.0f;
 
             renderer.show_keys(opt.extras && ctx.pad.keyboard && !presence.shown() ? &keys : nullptr);
             renderer.show_metric(ctx.metric());

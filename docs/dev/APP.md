@@ -13,7 +13,7 @@ Code: `src/app/main.cpp`, `src/game/`, `src/render/`, `src/input/`. Targets: `tx
 Touch controls: TOUCH.md. The iPhone app: IOS.md.
 
 ## Main loop
-- Game logic ticks at a fixed **60 Hz**. Drawing happens once per display frame, with vsync on.
+- Game logic ticks at a fixed **60 Hz**. There is one picture after each, with vsync on, or more with FRAME RATE at 120 ("More pictures than ticks").
 - After a stall, at most 4 ticks catch up, so the game slows down instead of spiralling.
 - Input is sampled once per tick into a DualShock 2 `PadState`. Modes only ever see that, never SDL events
   (`src/input/pad.cpp` maps keyboard, gamepad buttons, sticks and triggers). `PadState::gamepad` is the same without the keyboard. `PadState::controllers` is 2 when a
@@ -306,16 +306,17 @@ An addition of the port (2026-12-24); to begin with everything is drawn as befor
 - **The icon.** GRAPHICS is an eighth one in GAME OPTION, after VIEW CONFIG (2026-12-25; before that a row of VIEW CONFIG). There is just room for it:
   the three that follow move on by one, and a second copy of screen 19,510 has the square and its frame. The picture is ours
   (`src/menu/option_pictures.*`), 64x64 pixels like the original icons: at 256x256 it looked too sharp beside them. So are the letters of the page's tab, GRAPHICS; the band under them is that of 19,512's own tabs.
-- **The page.** GAME CONFIG's screen 19,513 without its ON and OFF, eight rows with our
+- **The page.** GAME CONFIG's screen 19,513 without its ON and OFF, nine rows with our
   words. Left and right change a row, which counts at once; R1 DEFAULT and ALL DEFAULT go back to the start. `src/render/graphics.*` has the rows, what they
   can be, their words and their lines in `extras.txt`; `OptionMenu` the input. `--graphics name=value` sets one for a run.
-- **When it shows.** SCREEN and ASPECT at once, the others in the next race, lot or car that is loaded.
+- **When it shows.** SCREEN, ASPECT and FRAME RATE at once, the others in the next race, lot or car that is loaded.
 
 | Row | Choices | What it does |
 |---|---|---|
 | QUALITY | LOW, STANDARD, HIGH, ULTRA | sets the five rows from RESOLUTION on; CUSTOM when they are another mixture |
 | SCREEN | WINDOW, FULL | the system's own way to full screen changes it too |
 | ASPECT | 4:3, WIDE | see below; the window changes its shape with it |
+| FRAME RATE | 60, 120 FPS | see "More pictures than ticks"; QUALITY leaves it alone |
 | RESOLUTION | 50 to 200 % | of the 3D pictures, each way, against the window's pixels |
 | ANTI-ALIASING | OFF, 2x, 4x, 8x | samples of a pixel, as many as the graphics card has |
 | TEXTURES | ORIGINAL, SMOOTH, SHARP 4x, 16x | smaller copies of a picture for the distance (`GpuTools::surface`), and samples along a slope. The game has neither. Pictures with holes keep how much of them is filled, and only get two smaller copies, or wire fences would vanish |
@@ -327,10 +328,27 @@ An addition of the port (2026-12-24); to begin with everything is drawn as befor
   middle or at a side of the window. What stands at the left or right of a race's screen goes to that side of the window (`RaceHud::lean_out`,
   `ScreenView::lean`): time, points, map, course bar, dials, tyre and brake bars. The driver's view's dials, the mirror, the bars of a
   spirit battle, SP, arrows, countdown and the pause menu stay in the middle.
-- **Not there.** More than 60 frames a second; menus drawn wide; more detailed models for the distance, as the game has one of each.
+- **Not there.** Menus drawn wide; more detailed models for the distance, as the game has one of each.
 - Checked with a software Vulkan device: unit tests; pictures of races of several kinds, runs on five courses by day and by night, both views, the pause menu, a lot,
   windows of 4:3, 16:9 and 21:9, all four qualities. With the first settings the pictures are the same, to the pixel, as those of the version before.
   Not seen: Metal, a spirit battle in WIDE.
+
+### More pictures than ticks
+FRAME RATE in GRAPHICS, an addition of the port (2026-12-26). The game itself always runs at 60 ticks a second: physics, clock, rivals, input and VS BATTLE
+know nothing of the setting, and nothing that is drawn goes back into them.
+- **60 FPS** (to begin with): a picture after each tick. A faster screen shows it more than once; the program waits for the next tick instead of drawing it again.
+- **120 FPS**: a picture whenever the screen takes one, so 120 on a 120 Hz screen and 144 on one of 144. On a 60 Hz screen it does nothing.
+- **What lies between.** After each tick of a race `CarRunMode` keeps what there is to see (`RaceSight`, `src/game/race_sight.*`): the camera, every car's body, wheels and
+  shadows, the light on it. `part_way` puts a picture between the last two of them; headlight beam, mirror, reflections and map follow from that. The tyres' smoke goes back
+  along its own way (`TyreSmoke::puffs`). Where the camera cuts, or something jumps more than 8 m in a tick, nothing is put in between.
+- **The price** is that the picture is up to one tick (1/60 s) behind. The controls are read as before.
+- **When.** `PictureClock` says how far between the two a picture is. The screen shows pictures evenly, but the program comes round to them now earlier, now later; that is evened out.
+- **Still 60 a second:** meters, texts, lamps and backfires, all menus, the cars in the garage and dealers, the parking lots, movies.
+- **iPhone.** `CADisableMinimumFrameDurationOnPhone` in Info.plist lets an app go above 60; SDL asks for the screen's fastest rate by itself. Low Power Mode keeps the phone at 60.
+- `--between 0.5` draws every picture halfway, for looking at one.
+- Checked: five races and runs (alone, against a rival, at night, with a pause, from the driver's view with its mirror) driven by the same presses with the version before, at 60 and at 120: place, turn, speed, wheels, tyre
+  wear, times and points of every car equal in every bit at every tick. A VS BATTLE between a side at 60 and one at 120 stayed the same race. At 60 the pictures are the same to the pixel as before.
+  Only with a software Vulkan device: not seen on a real 120 Hz screen, nor on Metal.
 
 ### Key pictures
 An addition of the port; `--no-extras` leaves it out, and then the pad's buttons always show.

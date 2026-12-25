@@ -12,6 +12,7 @@ namespace {
 
 constexpr std::array<int, 4> kQualities{Graphics::kLow, Graphics::kStandard, Graphics::kHigh, Graphics::kUltra};
 constexpr std::array<int, 2> kSwitch{0, 1};
+constexpr std::array<int, 2> kFrameRates{60, 120};
 constexpr std::array<int, 5> kResolutions{50, 75, 100, 150, 200};
 constexpr std::array<int, 4> kSamples{1, 2, 4, 8};
 constexpr std::array<int, 4> kFilters{0, 1, 4, 16};
@@ -30,6 +31,7 @@ constexpr std::array<Words, Graphics::kRows> kWords{{
     {"quality", "QUALITY", "Set the five rows from RESOLUTION on together."},
     {"full_screen", "SCREEN", "Play in a window or on the full screen."},
     {"wide", "ASPECT", "WIDE shows more of the road at the sides."},
+    {"frame_rate", "FRAME RATE", "120 is smoother on a 120 Hz screen. Uses more power."},
     {"resolution", "RESOLUTION", "Sharpness of the 3D picture. Lower runs faster."},
     {"samples", "ANTI-ALIASING", "Smooth the edges of cars and scenery."},
     {"filter", "TEXTURES", "Keep the road and walls clear in the distance."},
@@ -45,6 +47,7 @@ std::span<const int> Graphics::choices(Row row)
     case kQuality: return kQualities;
     case kScreen: return kPhone ? std::span<const int>(kSwitch).last(1) : kSwitch; // a phone has no windows
     case kAspect: return kSwitch;
+    case kFrameRate: return kFrameRates;
     case kResolution: return kResolutions;
     case kSmoothing: return kSamples;
     case kFilter: return kFilters;
@@ -67,6 +70,7 @@ int Graphics::value(Row row) const
         return kCustom;
     case kScreen: return full_screen;
     case kAspect: return wide;
+    case kFrameRate: return frame_rate;
     case kResolution: return resolution;
     case kSmoothing: return samples;
     case kFilter: return filter;
@@ -87,6 +91,7 @@ void Graphics::set(Row row, int value)
         break;
     case kScreen: full_screen = value != 0; break;
     case kAspect: wide = value != 0; break;
+    case kFrameRate: frame_rate = value; break;
     case kResolution: resolution = value; break;
     case kSmoothing: samples = value; break;
     case kFilter: filter = value; break;
@@ -125,6 +130,7 @@ std::string Graphics::text(Row row, int value)
         return value == kLow ? "LOW" : value == kStandard ? "STANDARD" : value == kHigh ? "HIGH" : value == kUltra ? "ULTRA" : "CUSTOM";
     case kScreen: return value ? "FULL" : "WINDOW";
     case kAspect: return value ? "WIDE" : "4:3";
+    case kFrameRate: return std::to_string(value) + " FPS";
     case kResolution: return std::to_string(value) + "%";
     case kSmoothing: return value <= 1 ? "OFF" : std::to_string(value) + "x";
     case kFilter: return value == 0 ? "ORIGINAL" : value == 1 ? "SMOOTH" : "SHARP " + std::to_string(value) + "x";

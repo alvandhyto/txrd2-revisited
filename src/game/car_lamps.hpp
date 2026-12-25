@@ -16,8 +16,8 @@ public:
 
     void frame(u8 lit); // RaceCar::lit
     LampLevels levels() const;
-    // Of a car at `frame`; none when the headlamps are off.
-    std::optional<HeadlightBeam> beam(const physics::Mat4& frame) const;
+    // Of a car whose body is there; none when the headlamps are off.
+    std::optional<HeadlightBeam> beam(const PartPlace& body) const;
 
 private:
     bool night_;

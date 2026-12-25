@@ -115,14 +115,14 @@ void RaceCamera::frame()
 
 CourseCamera RaceCamera::reflection() const { return reflection_at(plain(car_->body.origin), camera_); }
 
-CourseCamera RaceCamera::mirror() const // 0x156900, 0x156500, 0x163940
+CourseCamera mirror_of(const CourseCamera& driver) // 0x156900, 0x156500, 0x163940
 {
-    CourseCamera c = camera_;
-    c.forward = times(camera_.forward, -1); // its right is the driver's, as in a real one
+    CourseCamera c = driver;
+    c.forward = times(driver.forward, -1); // its right is the driver's, as in a real one
     c.mirrored = true;
     // Half as far from the eye as the main picture would be at its size: 256 x 64 of 640 x 448
-    c.focal_x = camera_.focal_x / 2;
-    c.focal_y = camera_.focal_y / 2 * (256.0F / 640) * (448.0F / 64);
+    c.focal_x = driver.focal_x / 2;
+    c.focal_y = driver.focal_y / 2 * (256.0F / 640) * (448.0F / 64);
     return c;
 }
 

@@ -15,6 +15,7 @@ namespace txrd2r {
 void look(CourseCamera& camera, const Vec3& eye, const Vec3& target, const Vec3& up);
 // What a car at `car` reflects of its surroundings: from there back to the camera, as a mirror shows it (§6).
 CourseCamera reflection_at(const Vec3& car, const CourseCamera& camera);
+CourseCamera mirror_of(const CourseCamera& driver); // what the driver's mirror shows (§7)
 
 class RaceCamera {
 public:
@@ -33,7 +34,7 @@ public:
 
     const CourseCamera& camera() const { return camera_; }
     CourseCamera reflection() const;          // reflection_at() the car
-    CourseCamera mirror() const;              // the driver's mirror (§7)
+    CourseCamera mirror() const { return mirror_of(camera_); }
 
 private:
     void from_driver();

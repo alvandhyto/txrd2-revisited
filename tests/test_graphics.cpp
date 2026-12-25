@@ -6,7 +6,10 @@
 #include "menu/option_menu.hpp"
 #include "menu/option_pictures.hpp"
 #include "render/graphics.hpp"
+#include "render/picture_clock.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <sstream>
 
 using namespace txrd2r;
@@ -33,7 +36,7 @@ void press(OptionMenu& m, MenuCode code)
 TXRD2R_TEST(graphics_begin_as_the_game)
 {
     const Graphics g;
-    CHECK(!g.full_screen && !g.wide && g.resolution == 100 && g.filter == 0 && g.distance == 100 && g.reflection == 128);
+    CHECK(!g.full_screen && !g.wide && g.frame_rate == 60 && g.resolution == 100 && g.filter == 0 && g.distance == 100 && g.reflection == 128);
     CHECK(g.value(Graphics::kQuality) == Graphics::kStandard);
 }
 
@@ -42,8 +45,9 @@ TXRD2R_TEST(graphics_quality_sets_the_rows_under_it)
     for (const int q : Graphics::choices(Graphics::kQuality)) {
         Graphics g;
         g.wide = true;
+        g.frame_rate = 120;
         g.set(Graphics::kQuality, q);
-        CHECK(g.value(Graphics::kQuality) == q && g.wide && !g.full_screen);
+        CHECK(g.frame_rate == 120 && g.value(Graphics::kQuality) == q && g.wide && !g.full_screen);
     }
     Graphics g;
     g.set(Graphics::kDistance, 200);
@@ -80,11 +84,37 @@ TXRD2R_TEST(graphics_are_kept_as_text)
     Graphics g;
     g.set(Graphics::kQuality, Graphics::kUltra);
     g.wide = g.full_screen = true;
+    g.set(Graphics::kFrameRate, 120);
     CHECK(from_text(g.to_text()) == g);
     CHECK(from_text(Graphics{}.to_text()) == Graphics{});
     CHECK(from_text("resolution = 9999 distance = far samples = 3 wide = 1x") == Graphics{});
     Graphics other;
     CHECK(!other.read("units", "metric") && other == Graphics{});
+}
+
+TXRD2R_TEST(picture_clock_evens_out)
+{
+    constexpr u64 kTick = 1000000000 / 60, kRefresh = 1000000000 / 120;
+    // Pictures 1/120 s apart that the program gets to up to 1.5 ms late.
+    PictureClock clock;
+    double last = 0, most = 0, least = 1;
+    for (u64 n = 0; n < 600; ++n) {
+        const u64 now = 5 * kTick + kTick / 4 + n * kRefresh + n * 7919 % 1500000;
+        const double at = static_cast<double>(now / kTick) + static_cast<double>(clock.share(now, now % kTick, kTick, kRefresh));
+        if (n > 100) {
+            most = std::max(most, at - last);
+            least = std::min(least, at - last);
+        }
+        last = at;
+    }
+    CHECK(least > 0.47 && most < 0.53); // half a tick each; by the program's own time they'd be 0.41 to 0.59
+
+    PictureClock unknown; // no word of the screen: the time as it is
+    CHECK(unknown.share(kTick, 0, kTick, 0) == 0 && std::fabs(unknown.share(kTick + kTick / 2, kTick / 2, kTick, 0) - 0.5F) < 1e-4F);
+    PictureClock held; // after a stop it goes by the real time again
+    held.share(kTick, 0, kTick, kRefresh);
+    const float after = held.share(100 * kTick + kTick / 2, kTick / 2, kTick, kRefresh);
+    CHECK(after >= 0.4F && after <= 0.6F);
 }
 
 TXRD2R_TEST(option_pictures_graphics)
@@ -132,6 +162,9 @@ TXRD2R_TEST(option_menu_graphics)
     m.input(MenuCode::Down);
     m.input(MenuCode::Right);
     CHECK(g.wide); // at once
+    m.input(MenuCode::Down);
+    m.input(MenuCode::Right);
+    CHECK(g.frame_rate == 120 && Graphics::text(Graphics::kFrameRate, g.frame_rate) == "120 FPS");
     m.input(MenuCode::Down);
     m.input(MenuCode::Down);
     m.input(MenuCode::Right);

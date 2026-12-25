@@ -50,14 +50,10 @@ LampLevels CarLamps::levels() const
     return out;
 }
 
-std::optional<HeadlightBeam> CarLamps::beam(const physics::Mat4& frame) const
+std::optional<HeadlightBeam> CarLamps::beam(const PartPlace& body) const
 {
     if (!(lit_ & (RaceCar::kHeadLit | RaceCar::kHighLit))) return std::nullopt;
-    const auto row = [&](int i) {
-        const physics::Vec3 v = frame.row(i);
-        return Vec3{v.x.v, v.y.v, v.z.v};
-    };
-    const Vec3 forward = row(0), up = row(1), at = row(3);
+    const Vec3 &forward = body.axes[0], &up = body.axes[1], &at = body.at;
     const Throw& t = lit_ & RaceCar::kHighLit ? kHigh : kLow;
     const float reach = kReach[std::clamp(light_level_, 0, 3)];
     HeadlightBeam beam;
@@ -68,7 +64,7 @@ std::optional<HeadlightBeam> CarLamps::beam(const physics::Mat4& frame) const
         length += beam.way[i] * beam.way[i];
     }
     for (float& x : beam.way) x /= std::sqrt(length);
-    const Vec3 across = row(2); // to the left
+    const Vec3& across = body.axes[2]; // to the left
     beam.right = {-across[0], -across[1], -across[2]};
     beam.width = t.width * reach;
     beam.length = t.length * reach;

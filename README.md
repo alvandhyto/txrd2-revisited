@@ -54,7 +54,7 @@ buttons are back. `--no-extras` always shows the pad's.
 
 Miles or km: GAME OPTION, GAME CONFIG, UNITS. The choice is kept in `extras.txt` (`--extras file`); `--no-extras` leaves the row out.
 
-Graphics: GAME OPTION, GRAPHICS: quality, full screen, widescreen, resolution, anti-aliasing, textures, draw distance and
+Graphics: GAME OPTION, GRAPHICS: quality, full screen, widescreen, 60 or 120 frames a second, resolution, anti-aliasing, textures, draw distance and
 reflections, kept in `extras.txt` too. To begin with everything is as in the game. `--graphics name=value` sets one for a run
 (`--graphics wide=1 --graphics quality=3`; the names are those of `extras.txt`, and quality 0 to 3).
 
