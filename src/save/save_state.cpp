@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 
 namespace txrd2r {
 
@@ -160,6 +161,35 @@ void SaveState::reset_conquest()
     zero(0xD05C, 22 * 4 + 4);
     clear_list(kEventList, kEvents);
     mend_old_save();
+}
+
+bool SaveState::same_but_time(const std::vector<u8>& a, const std::vector<u8>& b)
+{
+    constexpr std::ptrdiff_t kTime = kPlayTime;
+    return a.size() == b.size() && a.size() >= kPlayTime + 4 && std::equal(a.begin(), a.begin() + kTime, b.begin()) &&
+           std::equal(a.begin() + kTime + 4, a.end(), b.begin() + kTime + 4);
+}
+
+SaveState::Totals SaveState::totals() const
+{
+    const Tally all = battles();
+    return {all.won, all.lost, std::bit_cast<float>(word(0xC80)), std::bit_cast<float>(word(0xC84)),
+            word(0xC74), word(0xC78), word(0xC7C), word(kPlayTime), word(0xD6C)};
+}
+
+std::optional<SaveState::Prize> SaveState::prize(int number) const
+{
+    const u32 n = static_cast<u32>(number);
+    if (number < 0 || number >= kPrizes || (word(kPrizesWon + n / 32 * 4) >> (n % 32) & 1u) == 0) return std::nullopt;
+    const u32 at = kPrizeRecords + 12 * n;
+    return Prize{bytes_[at] == 1, static_cast<i32>(word(at + 4)), static_cast<i32>(word(at + 8))};
+}
+
+int SaveState::prizes_won() const
+{
+    int n = 0;
+    for (int i = 0; i < kPrizes; ++i) n += prize(i).has_value();
+    return n;
 }
 
 void SaveState::start_conquest(const std::string& name)

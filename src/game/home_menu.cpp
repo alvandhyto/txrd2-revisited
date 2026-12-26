@@ -492,6 +492,7 @@ public:
 
     void tick(GameContext& ctx) override
     {
+        if (ctx.system_data) ctx.system_data->state().count_frame(); // 0x20B2E8
         if (!page_) return;
         page_->tick(ctx, fe_);
         if (fe_.requested_page >= 0) {
@@ -535,6 +536,9 @@ private:
         else if (page == kMysteriousShopPage) next = make_mysterious_shop_page();
         else if (page == kRivalInfoPage) next = make_rival_info_page();
         else if (page == kDollPage) next = make_doll_page();
+        else if (page == kPlayerStatsPage) next = make_player_stats_page();
+        else if (page == kSponsorInfoPage) next = make_sponsor_info_page();
+        else if (page == kPrizeInfoPage) next = make_prize_info_page();
         else if (page == kConnectionPage) next = make_connection_page();
         else if (page == kNewsPage) next = make_news_page();
         else if (page == kBoardsPage) next = make_boards_page();

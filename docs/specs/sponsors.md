@@ -1,6 +1,7 @@
 # Spec: the sponsors' contracts (page 43, TIE-UP SPONSOR)
 
 Changelog
+- 2026-12-26: §6, SPONSOR INFO (page 40): traced and implemented. No capture yet.
 - 2026-12-24: first version. Seen beside no picture of the original yet: only positions and texts from the disc's own screens.
 
 Tags: **[C]** confirmed, **[I]** inferred, **[?]** open. All [C] unless tagged. Addresses are NTSC-U (`SLUS_213.94`). Code: `src/game/sponsor_page.cpp` (§2, §3),
@@ -83,7 +84,23 @@ Help: 3890 with a contract and 3891 without, 3892 in state 11, blank (814) in th
 A sponsor's driver there leads to page 43 while there are fewer than 16 contracts (parking.md §3, state 5). Back from the sheet the lot and the place are as they were. After the race page 9 tells the result itself, before all other news: states 22 and 24 there,
 with the screens and texts of 14 and 8 over 19,650. Result 2 can't come up.
 
-## 6. Open
+## 6. SPONSOR INFO (page 40)
+
+The garage's page of contracts (`src/game/sponsor_info_page.cpp`). Constructor 0x2F6BD0, method table 0x3E4370 (state switch 0x2F5520, update 0x2F56B0, draw 0x2F6940, open 0x2F6620, opening 0x2F6490, close 0x2F6270); confirm 0x2F5320, back 0x2F5110.
+
+| state | what | OK | Back |
+|---|---|---|---|
+| 0 | the contracts, left and right; help 3689 | 1 | page 10 |
+| 1 | 3688, end the contract? | YES 2, NO 0 | moves to NO |
+| 2 | 3687, and the sign changes; the contract ends as the state is left | 0; 3 when it was the last | the same |
+| 3 | 3690, no contract | page 10 | page 10 |
+
+- It begins with 0, or 3 without a contract. The answer to 1 is YES at first and then stays as it was.
+- The list goes round with three or more. With two it stops at its ends (sound 4), with one the keys do nothing.
+- Screens: 19,453 and 19,455 as in §3, and 19,552 (in 417, out 418, slides 282 and 283): names 2 and 3, 4 FUNDS (3877), 5 the funds, 6 the contracts of 16 (3878), 7 their label (3876), arrows 21, 25 the hint to cancel (state 0 only), 26 the sign, picture 0, or 1 once ended. After 1
+  nothing comes in anew; after 2 the plate and the logos go and come.
+
+## 7. Open
 
 - The first word of a sponsor's row is 1 for the first 20 and 0 for the others. [?]
 - REPLAY after the race, as everywhere.

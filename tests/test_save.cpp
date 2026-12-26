@@ -686,6 +686,31 @@ using Auto = SystemDataStore::Auto;
 
 } // namespace
 
+TXRD2R_TEST(prizes_and_totals)
+{
+    std::vector<u8> bytes(kSaveStateSize, 0);
+    const auto word = [&](u32 at, u32 v) {
+        for (u32 i = 0; i < 4; ++i) bytes[at + i] = static_cast<u8>(v >> 8 * i);
+    };
+    word(SaveState::kPrizesWon, 1u << 2);
+    word(SaveState::kPrizesWon + 4, 1u << 7);
+    bytes[SaveState::kPrizeRecords + 24] = 1;
+    word(SaveState::kPrizeRecords + 28, 5);
+    word(SaveState::kPrizeRecords + 32, 40);
+    word(SaveState::kPrizeRecords + 12 * 39 + 4, 220);
+    word(0xC80, 0x43480000u); // 200
+    word(0xC7C, 12);
+    word(SaveState::kPlayTime, 216000);
+    SaveState s;
+    CHECK(s.assign(bytes));
+    CHECK(s.prizes_won() == 2 && !s.prize(0) && !s.prize(40) && !s.prize(-1));
+    CHECK(s.prize(2) && s.prize(2)->from_race && s.prize(2)->from == 5 && s.prize(2)->day == 40);
+    CHECK(s.prize(39) && !s.prize(39)->from_race && s.prize(39)->from == 220);
+    s.count_frame();
+    CHECK(s.totals().play_frames == 216001 && s.totals().top_speed == 200.0f && s.totals().spent == 12);
+    CHECK(s.garage_limit() == SaveState::kGarageSlots);
+}
+
 TXRD2R_TEST(autosave_new_player_and_next_run)
 {
     const AutosaveCard card("txrd2r_autosave_new");
@@ -701,8 +726,10 @@ TXRD2R_TEST(autosave_new_player_and_next_run)
         CHECK(s.autosave(config, &error) == Auto::Saved);
         CHECK(s.slot_state() == 4 && card.on_card() == s.state().bytes());
         CHECK(s.autosave(config, &error) == Auto::Nothing);
+        s.state().count_frame(); // time alone is no reason
+        CHECK(s.state().totals().play_frames == 1 && s.autosave(config, &error) == Auto::Nothing);
         s.state().add_money(500);
-        CHECK(s.autosave(config, &error) == Auto::Saved);
+        CHECK(s.autosave(config, &error) == Auto::Saved && card.on_card() == s.state().bytes());
         CHECK(card.backups() == 0); // it was this run's own save
     }
     SystemDataStore s = card.store();
@@ -796,7 +823,10 @@ TXRD2R_TEST(autosave_waits_for_a_quiet_moment)
     SystemDataStore s = card.store();
     Autosave a(s);
     const auto run = [&](int ticks, bool settled) {
-        for (int i = 0; i < ticks; ++i) a.tick(config, settled);
+        for (int i = 0; i < ticks; ++i) {
+            s.state().count_frame(); // as every frame of the game does
+            a.tick(config, settled);
+        }
     };
     s.state().start_conquest("AKI");
     run(100, false); // a car that isn't paid for yet

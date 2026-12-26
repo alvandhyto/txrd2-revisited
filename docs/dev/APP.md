@@ -63,7 +63,7 @@ and page 1 (`src/game/system_data_page.cpp`) shows them (specs/frontend.md §8).
 
 ### Autosave
 An addition of ours: the game saves by itself into the same system data, on every build. `Autosave` (`src/save/autosave.*`) looks at the
-save state and the settings every 15 ticks and saves once a change has stood for one look; whatever changes them is covered, no page has to
+save state (but for the time played) and the settings every 15 ticks and saves once a change has stood for one look; whatever changes them is covered, no page has to
 ask. It saves at once when the mode changes (back from a race, which is paid as HOMEMENU begins), when a phone's app goes out of sight, and
 at the end. It never saves between two steps of one thing: `FrontEndPage::settled()` is false while a dealer's car is in the garage and not paid for.
 - **Only its own save.** `SystemDataStore::autosave` replaces the save this game was loaded from or last saved to, and compares the card with
@@ -189,6 +189,7 @@ Placeholders: no replay after a race. Races don't wear the car.
 - Page 2, the race entry (`src/game/race_entry_page.cpp`, frontend.md §25): the organised races of a course (`src/game/race_calendar.cpp`) and the
   trials. It makes a `RaceSession` (`src/game/race_session.*`), which `CAR_RUN` drives and `HOMEMENU` settles when it comes back.
   The paddock is a `LotView` of area 5.
+- Pages 41, 27 and 40, PLAYER STATS, PRIZE INFO and SPONSOR INFO (`src/game/player_stats_page.cpp`, `prize_info_page.cpp`, `sponsor_info_page.cpp`): what the save says of the player. `SaveState::count_frame` counts the time played.
 - Text: `format_text` takes palette arguments for 0xFFFD and pads numbers as the game's codes say (text.md §3.1);
   `cp_text` writes an amount of CP like the game (money header, dealer price, car list).
 - The headless software renderer mis-draws sprites turned exactly 90° or 270° (seen on EQUIPMENT's down arrow); the

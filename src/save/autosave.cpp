@@ -18,7 +18,7 @@ void Autosave::tick(const SystemConfig& config, bool settled)
         seen_.clear();
         return;
     }
-    if (seen_ == store_.state().bytes()) save(config);
+    if (SaveState::same_but_time(seen_, store_.state().bytes())) save(config);
     else seen_ = store_.state().bytes();
 }
 

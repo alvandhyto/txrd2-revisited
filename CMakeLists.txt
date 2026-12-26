@@ -254,6 +254,9 @@ if(TXRD2R_BUILD_APP)
     src/game/doll_page.cpp
     src/game/connection_page.cpp
     src/game/news_page.cpp
+    src/game/player_stats_page.cpp
+    src/game/prize_info_page.cpp
+    src/game/sponsor_info_page.cpp
     src/game/boards_page.cpp
     src/game/car_figures.cpp
     src/game/rival_info_page.cpp

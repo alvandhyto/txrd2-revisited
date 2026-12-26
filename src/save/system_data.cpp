@@ -98,7 +98,7 @@ bool SystemDataStore::write(std::string* error)
 bool SystemDataStore::unsaved(const SystemConfig& config)
 {
     state_.store_config(config);
-    return state_.bytes() != on_card_;
+    return !SaveState::same_but_time(state_.bytes(), on_card_); // the time played alone is nothing to save
 }
 
 SystemDataStore::Auto SystemDataStore::autosave(const SystemConfig& config, std::string* error)

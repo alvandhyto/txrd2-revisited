@@ -229,6 +229,7 @@ public:
     }
     void tick(GameContext& ctx) override
     {
+        if (ctx.system_data) ctx.system_data->state().count_frame(); // 0x1DACC0
         step(ctx);
         before_ = std::exchange(now_, run_ ? std::optional(sight(ctx)) : std::nullopt);
     }

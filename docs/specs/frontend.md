@@ -1,6 +1,7 @@
 # Spec: front-end pages (HOMEMENU)
 
 Changelog
+- 2026-12-26: §28 PLAYER STATS (page 41) and §29 PRIZE INFO (page 27): traced and implemented; SPONSOR INFO (page 40) is in sponsors.md §6. No capture yet.
 - 2026-12-26: §25.7, the paddock.
 - 2026-12-26: §11.2 and §23.5: rivals' challenges in SHOP and GO PASS.
 - 2026-12-26: §14.3: the record at +0x3880 is a companion's car the player drives (rival_info.md).
@@ -2650,3 +2651,39 @@ The start by the page before is page 12's, with 16 → 1. The keys, sounds and h
 - **Rows**: whom the player met today, in that order: text 2 + 3r the name (1728 + driver), 3 + 3r won, 4 + 3r lost. Five are seen. With six or more, up and down move by one (sound 3, at an end sound 4) and the arrows of group 109 show, pulsing with 584
   (slot 2): sprite 0 but at the top, 1 but at the end. Moving down plays 733 (slot 12), up 734 (slot 11), both 6 frames with the old rows; a sixth row is what comes in, below them or above. Then the rows change and the lists stand where they were.
 - Confirm ends the night: the next day begins and page 12 opens, with the timer. Back plays its sound and does nothing.
+
+## 28. Page 41: PLAYER STATS [2026-12-26; C unless tagged]
+
+Constructor 0x2F7970, method table 0x3E43B0. One state; OK and Back both lead to page 10, at once. The help bar has no text. Ours is `src/game/player_stats_page.cpp`.
+Screen 19,709 is behind (in 835), 19,542 has the texts (in 390). Items 15 to 29 are the labels, strings 3650 to 3664 in palette 4; items 0 to 14 beside them show, only while the page stands still:
+
+| Item | String | From the save |
+|---|---|---|
+| 0 | – | the player's name |
+| 1 | 862 | the two titles, 1616 + byte +0x17 and 1672 + byte +0x18 |
+| 2 | 3666 | month and week of the day |
+| 3 | 3670 | won +0x24, lost +0x26, at most 9,999 |
+| 4 | 3667 | top speed +0xC80 (float, km/h), in mph (÷ 1.6093), at most 999 |
+| 5 | 945 | most corner points +0xC74, at most 99,999 |
+| 6, 7, 8 | money | +0xD70, earned in races +0xC78, lost in them +0xC7C: shops don't count |
+| 9 | 756 | distance +0xC84 (float, km), in miles, at most 999,999 |
+| 10 | 3671 | time played +0x21E24, in hours (at most 999) and minutes |
+| 11, 12 | 3665 | cars in the garage, and how many it holds |
+| 13 | 3669 | fans +0xD6C |
+| 14 | 3668 | prizes won |
+
+- The time played counts frames, 60 a second: the menus add one each frame (0x20B2E8), and so do races (0x1DACC0). A new system save starts at 0. In ours it alone is no reason to save by itself (dev/APP.md "Autosave").
+- Ours shows km/h and km with metric units (dev/APP.md "Metric units").
+
+## 29. Page 27: PRIZE INFO [2026-12-26; C unless tagged]
+
+Constructor 0x2C68E0, method table 0x3E40D0 (update 0x2C5500, draw 0x2C6710, open 0x2C6490, opening 0x2C6360, close 0x2C61B0). Ours is `src/game/prize_info_page.cpp`. The forty prizes are what race_rewards.md §3 keeps: a bit at +0xD03C, and 12 bytes at +0xCE5C: how it was won
+(1 a race, 0 a rival), the race or the rival, and the day.
+
+**State 0, the list** (19,544; in 392, out 393). Nine rows: 7 + 2r the name, 2502 + prize, or 1008 "???" for one not won, 8 + 2r the number (1009, palette 4). Up and down stop at the ends; L2 and R2 move by nine rows. The rows slide with 394 and 395; frames in group 118 (583), arrows in 115 (584),
+"page up" 114 and "page down" 113 while there is something above or below the cursor, the bar's thumb 2 and 3 on 5. OK opens state 1, Back page 10.
+
+**State 1, one prize** (19,545; in 396, out 397). Left and right go to the next, round the ends (398, 399). OK and Back both return to the list, where the cursor is on the prize seen last.
+- 7 the number (1010), 6 the name. Won: 5 the day (3692), and 4 the race, 646 + its number, or 3 the rival's nickname, 1728 + the number, both in palette 3. Not won: "???" for 6 and 4, 3693 for the day, and 19,546 with the text 3691.
+- A won prize shows in 3D (formats/prize_model.md). After a key it is gone; ten frames later the texts and the prize are the next one's.
+- The backdrop 19,543 doesn't move.

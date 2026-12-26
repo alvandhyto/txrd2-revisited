@@ -93,11 +93,12 @@ public:
     std::vector<int> garage() const;
     // +0x3878 says how many cars it holds (50; an old save of the port has 0 and then holds as many).
     static constexpr u32 kGarageLimit = 0x3878;
-    bool garage_full() const
+    int garage_limit() const
     {
         const int limit = static_cast<i32>(word(kGarageLimit));
-        return half(kGarageCount) >= (limit > 0 ? limit : kGarageSlots);
+        return limit > 0 ? limit : kGarageSlots;
     }
+    bool garage_full() const { return half(kGarageCount) >= garage_limit(); }
     int current_car() const { return static_cast<i32>(word(kCurrentCar)); }
     // 0x290F90 / 0x23A0D0: a bought car's record goes to the end of the list. Only a car in state 2 leaves the stock, an
     // ordinary one stays on sale. False if the garage is full. Pages use buy_record() (game/car_record.hpp).
@@ -160,6 +161,27 @@ public:
     // marks (stage 1 to 5) and the reward for one, in thousands (0x23A650), and the rival of the last letter of challenge.
     std::array<int, 2> titles() const { return {bytes_[0x17], bytes_[0x18]}; }
     int fans() const { return static_cast<i32>(word(0xD6C)); }
+    // The other figures of PLAYER STATS (frontend.md §28); speeds and ways in km.
+    struct Totals {
+        int won = 0, lost = 0;
+        float top_speed = 0, distance = 0;
+        u32 corner_points = 0, earned = 0, spent = 0, play_frames = 0, fans = 0;
+    };
+    Totals totals() const;
+    // The time played: one more for every frame of the menus and the races.
+    static constexpr u32 kPlayTime = 0x21E24;
+    // Whether the two saves differ in nothing else, which never stands still.
+    static bool same_but_time(const std::vector<u8>& a, const std::vector<u8>& b);
+    void count_frame() { set_word(kPlayTime, word(kPlayTime) + 1); }
+    // The forty prizes (medals, shields, trophies): how each that was won was won, and on which day (race_rewards.md §4).
+    static constexpr u32 kPrizeRecords = 0xCE5C, kPrizesWon = 0xD03C;
+    static constexpr int kPrizes = 40;
+    struct Prize {
+        bool from_race = false; // else from a rival
+        int from = 0, day = 0;  // the race's number or the rival's
+    };
+    std::optional<Prize> prize(int number) const;
+    int prizes_won() const;
     bool stage_marked(int stage) const { return (word(0xC88 + 4u * static_cast<u32>(stage)) & 3u) != 0; }
     int stage_bonus(int stage) const;
     int challenger() const { return half(0x567A); }
