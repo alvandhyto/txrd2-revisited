@@ -274,6 +274,13 @@ void raster_pass(const CarScene& scene, const Camera3D& cam, const Prepared& pre
         const SceneImage* img = t.image >= 0 ? &scene.images[static_cast<std::size_t>(t.image)] : nullptr;
         if (img && img->rgba.empty()) img = nullptr;
 
+        float vcolour[3][3];
+        std::copy(&t.vcolour[0][0], &t.vcolour[0][0] + 9, &vcolour[0][0]);
+        if (t.maziora)
+            for (int i = 0; i < 3; ++i) {
+                maziora_paint(dot(wn[i], cam_right), dot(wn[i], cam_down), dot(wn[i], cam_fwd), vcolour[i]);
+                for (int c = 0; c < 3; ++c) vcolour[i][c] *= t.diffuse[c];
+            }
         const int x0 = std::max(0, static_cast<int>(std::floor(std::min({sx[0], sx[1], sx[2]}))));
         const int x1 = std::min(static_cast<int>(W) - 1, static_cast<int>(std::ceil(std::max({sx[0], sx[1], sx[2]}))));
         const int y0 = std::max(band0, static_cast<int>(std::floor(std::min({sy[0], sy[1], sy[2]}))));
@@ -313,7 +320,7 @@ void raster_pass(const CarScene& scene, const Camera3D& cam, const Prepared& pre
                     const float p0 = w0 * iz[0] * inv, p1 = w1 * iz[1] * inv, p2 = w2 * iz[2] * inv;
                     sh.reject = false;
                     for (int c = 0; c < 3; ++c)
-                        sh.vcolour[c] = p0 * t.vcolour[0][c] + p1 * t.vcolour[1][c] + p2 * t.vcolour[2][c];
+                        sh.vcolour[c] = p0 * vcolour[0][c] + p1 * vcolour[1][c] + p2 * vcolour[2][c];
                     sh.tint = t.valpha[0] >= 0 ? p0 * t.valpha[0] + p1 * t.valpha[1] + p2 * t.valpha[2] : t.tint;
                     float* base = sh.base;
                     base[0] = base[1] = base[2] = base[3] = 1;
@@ -414,7 +421,7 @@ void raster_pass(const CarScene& scene, const Camera3D& cam, const Prepared& pre
                 }
                 for (int c = 0; c < 3; ++c) {
                     const float amb = srgb_to_linear(static_cast<u8>(std::min(255.0f, t.ambient[c] * 255.0f)));
-                    const float dif = t.vcolour[0][0] >= 0
+                    const float dif = vcolour[0][0] >= 0
                                           ? sh.vcolour[c]
                                           : srgb_to_linear(static_cast<u8>(std::min(255.0f, t.diffuse[c] * 255.0f)));
                     // [I] PS2-style vertex lighting: material colour rows × the lights; texels modulate it (×2 range,

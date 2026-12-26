@@ -25,6 +25,8 @@ layout(location = 4) flat out vec4 out_params;
 layout(location = 5) out float out_tint; // the see-through share, per vertex (the shadows' vertex alpha)
 layout(location = 6) flat out vec3 out_face; // turned like the normal
 
+const int kMaziora = 64; // in_params.w, gpu_car.cpp
+
 void main()
 {
     const float cs = cam.turn.x, sn = cam.turn.y;
@@ -42,6 +44,13 @@ void main()
     out_normal = n;
     out_uv = in_uv;
     out_diffuse = in_diffuse;
+    if ((int(in_params.w + 0.5) & kMaziora) != 0) { // car_scene.hpp maziora_paint()
+        const float nl = length(n);
+        const vec3 m = nl > 1e-6 ? n / nl : vec3(0.0);
+        const float facing = pow(max(0.0, -dot(m, cam.axis_z.xyz)), 5.0);
+        const float x4 = pow(abs(dot(m, cam.axis_x.xyz)), 4.0), y4 = pow(abs(dot(m, cam.axis_y.xyz)), 4.0);
+        out_diffuse *= 40.0 / 128.0 * vec3(1.0 - facing, facing + x4 + y4, 1.0 - x4 - y4);
+    }
     out_params = in_params;
     out_tint = in_params.z;
     out_face = vec3(in_face.x * cs - in_face.z * sn, mirror ? -in_face.y : in_face.y, in_face.x * sn + in_face.z * cs);

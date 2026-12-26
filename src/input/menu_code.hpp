@@ -32,10 +32,9 @@ class MenuCodeReader {
 public:
     MenuCode next(const PadState& pad);
 
-    // PLACEHOLDER (input.md §2 [?]): the d-pad's repeat timing isn't traced. First press, then after kRepeatDelay
-    // frames held, every kRepeatPeriod frames.
-    static constexpr int kRepeatDelay = 20;
-    static constexpr int kRepeatPeriod = 6;
+    // input.md §2: a held button comes again after so many frames, then every so many.
+    static constexpr int kRepeatDelay = 27;
+    static constexpr int kRepeatPeriod = 7;
     // PLACEHOLDER (input.md §1 [?]): the stick thresholds aren't decoded. A stick counts as a direction past this
     // distance from the centre (128).
     static constexpr int kStickThreshold = 64;

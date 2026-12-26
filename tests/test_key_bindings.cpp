@@ -168,6 +168,6 @@ TXRD2R_TEST(key_pictures_spots)
                 else if (i) CHECK(spots[i].x >= spots[i - 1].x + spots[i - 1].w);
             }
         }
-    CHECK(pictures == 85);
+    CHECK(pictures == 81);
     CHECK(button_spots(19518, 17).empty()); // BUTTON CONFIG's own buttons say what the pad does, whatever is in use
 }

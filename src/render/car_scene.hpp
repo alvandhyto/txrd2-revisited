@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/bytes.hpp"
+#include "formats/car_model.hpp"
 #include "formats/car_stickers.hpp"
 
 #include <array>
@@ -80,9 +81,22 @@ struct SceneTri {
     // [C: 0x19AA80; GS dump of the SKYLINE GT-R 2026-12-20] a mesh's second layer: the triangle before it again, with
     // the sticker sheet, drawn over it at the same depth
     bool overlay = false;
+    // MAZIORA (car_model.md §8): the vertices' colour, times `diffuse`, comes from their normals as the camera sees them
+    bool maziora = false;
     float face[3]{}; // (p1 − p0) × (p2 − p0): the face's normal by its winding (not normalised)
     bool clear = false;    // [I] flag 0x100000 glass with normals and black colours: adds only its reflection // [I] flag 0x100000 meshes (the lamps: glows on a black picture) add their light    // [I] meshes without normals (lights, badges): the texel × the diffuse row, no lighting    // [I] drawn after the solid surfaces, see-through, reflection only       // [placeholder] strength of the stand-in environment reflection (body paint, glass)
 };
+
+// The MAZIORA paint of a vertex, 1 = full, for its unit normal in the camera's axes (x right, y down, z into the screen).
+inline void maziora_paint(float nx, float ny, float nz, float out[3])
+{
+    constexpr float kMost = 40.0f / 128; // of the game's scale
+    const float facing = nz < 0 ? nz * nz * nz * nz * -nz : 0;
+    const float x4 = nx * nx * nx * nx, y4 = ny * ny * ny * ny;
+    out[0] = kMost * (1 - facing);
+    out[1] = kMost * (facing + x4 + y4);
+    out[2] = kMost * (1 - x4 - y4);
+}
 
 struct CarScene {
     std::vector<SceneImage> images;
@@ -166,13 +180,22 @@ struct CarTuning {
     int light_level = 0, light_palette = 0;
     bool lamps = false;
     bool plate_lit = false;     // 0x362FE0's third argument; 0 in the garage, 1 in a race by night [C: GS dumps, car_model.md §10]
+    // BODY COLOR CHANGE (car_model.md §8 "The record's colour"): +0 = −2 mixes colours 1 and 3 over the dealer colour kept in +2,
+    // −1 is the MAZIORA paint
+    enum class PaintKind : u8 { Dealer, Mixed, Maziora };
+    PaintKind paint = PaintKind::Dealer;
+    int paint_base = 0;         // +2
+    PaintColour paint_colour{}; // +4, +6, +7
+    // LUSTER (+0x9A bonnet, +0xBA body: a bit per layer; one filled layer's bit counts for its whole sheet, 0x362BE0): the
+    // reflection over a sticker is as strong as the sticker's own alpha, not the paint's under it
+    bool luster[2]{};
     bool operator==(const CarTuning&) const = default;
 };
 CarTuning car_tuning(const std::vector<u8>& record);
 
 // The studios (archive entries 2,856-2,866, car_model.md §9f): the picture the car reflects. [C: the GS dumps' own copy, no
 // byte different] the NEW dealer has 2,859, the garage, PLAYER'S CAR and TUNE UP 2,857.
-constexpr u32 kDealerStudioEntry = 2859, kGarageStudioEntry = 2857;
+constexpr u32 kDealerStudioEntry = 2859, kGarageStudioEntry = 2857, kDressUpStudioEntry = 2861;
 
 // What the car is for. Shown: by a car viewer, in the model's own axes. Driven: every wheel stands upright about the origin, and
 // the shadow lies at height 0. Parked: among scenery, the same but with its wheels on, and the ground at height 0.

@@ -40,10 +40,12 @@ public:
     void show_muffler(GameContext& ctx, int car, int design, bool titanium);
     // Looks at the car the way one of the PARTS LIBRARY's pictures does (car_model.md §12) and starts that view's camera
     // move from its beginning; show() keeps it. kShowroom is the garage's still camera with the car turning.
-    enum class View { Showroom, RallyKit, Bonnet, Trunklid, Mudflap, Canard, Brake, EyeLine, GtWing, Light, Wheels, FrontWheel, RearWheel, StanceFront, StanceRear };
+    enum class View { Showroom, RallyKit, Bonnet, Trunklid, Mudflap, Canard, Brake, EyeLine, GtWing, Light, Wheels, FrontWheel, RearWheel, StanceFront, StanceRear, Arrival, Front, Rear, LeftSide, RightSide };
     void start_view(View view);
     // The same, but the camera goes there from where it is. Between the port's own two, beside SETTINGS' rows.
     void glide_to(View view);
+    // The player looks around the car (DRESS UP SHOP): −1, 0 or 1 along the turn and up over the car, a frame's worth.
+    void look_around(int across, int up);
     // One frame: the car's turn and the camera's move.
     void turn();
     bool has_car() const { return scene_.has_value(); }
@@ -64,6 +66,7 @@ private:
     float yaw_ = 0;
     View view_ = View::Showroom;
     CarViewPose pose_;    // the part view's camera now
+    float look_yaw_ = 0, look_pitch_ = 0; // look_around()
     float speed_ = 1;     // the car's turn, in kTurnPerFrame
     float lit_[3]{};      // the camera direction the highlights were made for
     float to_x_ = 0, to_y_ = 0; // where pose_'s x and y ease to

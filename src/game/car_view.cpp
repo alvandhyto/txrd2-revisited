@@ -49,6 +49,11 @@ const PartView& part_view(CarView::View v)
         {{0.1f, kPi / 6.0f, 0.0f}, 0.0f, {0.1f, kPi / 6.0f, 5.0f}, 0.0f, false},   // forward from 0x367700, not the table
         {{-0.03f, -0.9f, -0.6f}, 0.0f, {-0.03f, -0.9f, 0.4f}, 0.0f, false}, // ours: how the front wheels stand, and the rear ones
         {{-0.03f, 0.9f, -0.6f}, 0.0f, {-0.03f, 0.9f, 0.4f}, 0.0f, false},
+        {{0.0f, 0.0f, 0.0f}, 2.0f, {0.0f, 0.0f, 0.0f}, 1.0f, false},               // 0 the garage's, turning faster at first
+        {{0.0f, -0.5f * kPi, 0.0f}, 0.0f, {0.0f, -0.5f * kPi, 0.0f}, 0.0f, false}, // 1 to 4, around the still car
+        {{0.0f, 0.5f * kPi, 0.0f}, 0.0f, {0.0f, 0.5f * kPi, 0.0f}, 0.0f, false},
+        {{0.0f, -kPi, 0.0f}, 0.0f, {0.0f, -kPi, 0.0f}, 0.0f, false},
+        {{0.0f, 0.0f, 0.0f}, 0.0f, {0.0f, 0.0f, 0.0f}, 0.0f, false},
     };
     return kViews[static_cast<int>(v) - 1];
 }
@@ -61,6 +66,8 @@ constexpr float kEyeLineX = 0.5f, kWingX = -0.15f, kWingY = -0.4f;
 // [?] In both dumps of the GT WING list (EVO 2) the camera is this much lower than the code read so far says.
 constexpr float kWingSag = 0.128f;
 constexpr float kEase = 0.1f, kSpeedEase = 0.05f;
+constexpr float kLookStep = 0.020944f, kMostLookDown = 0.392699f; // 0x367B2C: a frame's worth, and the pitch it stops at
+float within_half_turn(float a) { return a < -kPi ? a + 2 * kPi : a > kPi ? a - 2 * kPi : a; }
 
 constexpr u32 kValuePalette = 3, kCodePalette = 4, kUnitPalette = 4; // 3 orange-red, 4 navy (match the screenshots)
 }
@@ -122,6 +129,7 @@ void CarView::start_view(View view)
 {
     view_ = view;
     yaw_ = 0;
+    look_yaw_ = look_pitch_ = 0;
     speed_ = 1;
     if (view != View::Showroom) {
         pose_ = part_view(view).from;
@@ -135,6 +143,12 @@ void CarView::glide_to(View view)
 {
     view_ = view;
     place_view();
+}
+
+void CarView::look_around(int across, int up)
+{
+    look_yaw_ = within_half_turn(look_yaw_ + kLookStep * static_cast<float>(across));
+    look_pitch_ = std::clamp(look_pitch_ + kLookStep * static_cast<float>(up), 0.0f, kMostLookDown);
 }
 
 void CarView::place_view()
@@ -181,8 +195,8 @@ void CarView::turn()
     if (yaw_ < -kPi) yaw_ += 2.0f * kPi;
     if (view_ == View::Showroom) return;
     const PartView& v = part_view(view_);
-    pose_.pitch += (v.to.pitch - pose_.pitch) * kEase;
-    pose_.yaw += (v.to.yaw - pose_.yaw) * kEase;
+    pose_.pitch += (v.to.pitch + look_pitch_ - pose_.pitch) * kEase;
+    pose_.yaw = within_half_turn(pose_.yaw + within_half_turn(v.to.yaw + look_yaw_ - pose_.yaw) * kEase); // the shorter way
     pose_.forward += (v.to.forward - pose_.forward) * kEase;
     pose_.x += (to_x_ - pose_.x) * kEase;
     pose_.y += (to_y_ - pose_.y) * kEase;

@@ -226,6 +226,8 @@ struct ModelUse {
     int skip_mesh2 = -1; // a second mesh index left out (the tyre's inner band)
     // body paint by layer bit: [0] bit 0 (colour 1), [1] bit 1 (colour 2), [2] bit 2 (colour 3); −1 = none
     float paint[3][3]{{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}};
+    bool maziora = false;     // the painted meshes that reflect are MAZIORA
+    bool luster[2]{};         // CarTuning::luster
     float flat_metal = -1;       // meshes without normals drawn as this grey (exhaust tips) [placeholder]; -1 = off
     bool keep_black = false;     // keep the black no-normal meshes (drawn black: the tyre's inner wall)
     float env = 0;               // environment share for textured meshes with normals (rims), see SceneTri::env
@@ -505,6 +507,13 @@ void add_model(CarScene& scene, const LoadedModel& m, int first_image, const Mod
                     // The floor shadow of the AE86 family (cars 143-150) is the same kind of piece stored with
                     // normals (flags 0x100012): taken for clear glass, it drew nothing [C: user's screenshots
                     // 2026-12-20, the shadow missing under those cars only; I: drawn like the others].
+                    // [C: 0x178F10 and the vector program it picks] MAZIORA, on whatever paint layer; the painted meshes
+                    // without the environment pass keep the plain grey
+                    if (use.maziora && !carbon && t.env < 0 && (mesh.layer & 0xF) && !never_painted(part.id)) {
+                        t.maziora = true;
+                        const float d = std::max({mesh.colour[1][0], mesh.colour[1][1], mesh.colour[1][2]});
+                        for (int j = 0; j < 3; ++j) t.diffuse[j] = d;
+                    }
                     const bool shadow_piece = t.clear && (!mesh.has_normals || (use.shadow && mesh.has_colours));
                     if (shadow_piece && mesh.has_normals) {
                         t.unlit = false;
@@ -580,6 +589,7 @@ void add_model(CarScene& scene, const LoadedModel& m, int first_image, const Mod
                         // paint] the design's own colours under the lights, texels under half alpha left out
                         SceneTri s = t;
                         s.overlay = true;
+                        s.maziora = false;
                         s.image = sticker;
                         s.alpha_test = true;
                         for (int i = 0; i < 3; ++i) {
@@ -590,7 +600,7 @@ void add_model(CarScene& scene, const LoadedModel& m, int first_image, const Mod
                             s.ambient[j] = mesh.colour[0][j];
                             s.diffuse[j] = mesh.colour[1][j];
                         }
-                        if (s.env < 0) s.env = paint_alpha(v);
+                        if (s.env < 0 && !use.luster[(mesh.layer & 0x10) ? 0 : 1]) s.env = paint_alpha(v);
                         scene.tris.push_back(s);
                     }
                 }
@@ -823,6 +833,15 @@ void paint_to_rgb(u16 hue, u8 saturation, u8 value, float out[3])
 CarTuning car_tuning(const std::vector<u8>& record)
 {
     CarTuning t;
+    if (record.size() > 7) {
+        const int colour = static_cast<std::int16_t>(record[0] | record[1] << 8);
+        if (colour == -1) t.paint = CarTuning::PaintKind::Maziora;
+        if (colour == -2) {
+            t.paint = CarTuning::PaintKind::Mixed;
+            t.paint_base = static_cast<std::int16_t>(record[2] | record[3] << 8);
+            t.paint_colour = {static_cast<u16>(record[4] | record[5] << 8), record[6], record[7]};
+        }
+    }
     if (record.size() > 0x30)
         for (int i = 0; i < 2; ++i) {
             t.wheel[i] = record[static_cast<std::size_t>(0x2B + 4 * i)];
@@ -872,6 +891,8 @@ CarTuning car_tuning(const std::vector<u8>& record)
             s.hue = static_cast<u16>(r[0] | r[1] << 8);
             s.saturation = r[2];
             s.value = r[3];
+            const u8 finish = record[0x7C + (i / kStickersPerSheet) * 0x20 + 0x1E];
+            if (finish >> (i % kStickersPerSheet) & 1) t.luster[i / kStickersPerSheet] = true;
         }
     }
     if (record.size() > 0xC2) {
@@ -1002,8 +1023,15 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
     // [I, fitted to the real-game screenshots 2026-12-13] the paint is a vertex colour: it scales the colour rows of
     // the body-shell meshes (layer bit 0: layers 1, 0x11, 0x21); the atlas keeps its own (baked) shading and colours.
     // Dealer colour entries hold colours 1, 2, 3 (and a fourth, equal to the third in all seen) [C for 1 and 2: AE86].
+    if (tuning && tuning->paint == CarTuning::PaintKind::Mixed) colour = tuning->paint_base;
+    if (tuning && tuning->paint == CarTuning::PaintKind::Maziora) {
+        colour = -1;
+        body_use.maziora = true;
+    }
+    if (tuning) std::copy(tuning->luster, tuning->luster + 2, body_use.luster);
     for (int k = 0; k < 3; ++k) {
-        const PaintColour& c = colour >= 0 && static_cast<std::size_t>(colour) < spec->dealer_colours.size()
+        const PaintColour& c = tuning && tuning->paint == CarTuning::PaintKind::Mixed && k != 1 ? tuning->paint_colour
+                               : colour >= 0 && static_cast<std::size_t>(colour) < spec->dealer_colours.size()
                                    ? spec->dealer_colours[static_cast<std::size_t>(colour)][static_cast<std::size_t>(k)]
                                    : PaintColour{0, 0, 128}; // [placeholder] no dealer colour: mid grey
         paint_to_rgb(c.hue, c.saturation, c.value, paint);

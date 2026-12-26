@@ -229,6 +229,7 @@ public:
     void borrow_car(const std::vector<u8>& record); // 0x239D10
     bool borrows_car() const;
     void set_driven_record_byte(u32 offset, u8 value);
+    int races_won_from(int driver) const { return half(0x49CEu + 6u * static_cast<u32>(driver)); } // specs/race_rewards.md §3
     // The car of the sponsors' team (specs/team.md §1), and the driver it has now.
     std::vector<u8> team_car() const;
     void set_team_car(const std::vector<u8>& record);

@@ -84,6 +84,9 @@ struct FrontEnd {
     int record_category = 0; // of the cars its car page is to offer
     int record_line = 0;     // of its two lines RP EXCHANGE and CUSTOM FACTORY were opened from
 
+    // Which row of DRESS UP SHOP's menu page 6 was opened from (+0x464).
+    int colour_row = 0;
+
     // A page change asked for by the current page (0x20C5C0); carried out by HOMEMENU after the frame.
     int requested_page = -1;
     bool requested_timer = false;
@@ -175,6 +178,11 @@ inline constexpr int kPlayerStatsPage = 41, kSponsorInfoPage = 40, kPrizeInfoPag
 std::unique_ptr<FrontEndPage> make_player_stats_page();
 std::unique_ptr<FrontEndPage> make_sponsor_info_page();
 std::unique_ptr<FrontEndPage> make_prize_info_page();
+// DRESS UP SHOP (docs/specs/dress_up_shop.md), its STICKER TUNE for the sponsors' stickers and its BODY COLOR CHANGE
+inline constexpr int kDressUpPage = 8, kSponsorStickersPage = 7, kBodyColourPage = 6;
+std::unique_ptr<FrontEndPage> make_dress_up_page();
+std::unique_ptr<FrontEndPage> make_sponsor_stickers_page();
+std::unique_ptr<FrontEndPage> make_body_colour_page();
 inline constexpr int kShopPage = 39;
 std::unique_ptr<FrontEndPage> make_car_dealer_page();
 inline constexpr int kNewCarDealerPage = 20;

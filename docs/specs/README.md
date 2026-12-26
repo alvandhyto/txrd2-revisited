@@ -29,4 +29,5 @@ tables and NTSC-U addresses, and every claim is tagged [C], [I] or [?].
 - [team.md](team.md): the driver who comes with the second stage: letters, cars, challenges, lines
 - [sponsors.md](sponsors.md): the sponsors' contracts and the test drives for them (page 43)
 - [record_challenge.md](record_challenge.md): RECORD CHALLENGE's pages, runs and custom cars (pages 28 to 32)
+- [dress_up_shop.md](dress_up_shop.md): decals, sponsor stickers and body colours (pages 8, 7 and 6)
 - [vs_battle.md](vs_battle.md): VS BATTLE's pages for two players (page 47)

@@ -164,6 +164,25 @@ void recolour_sticker_palette(u8* palette, int count, int skip, const CarSticker
     }
 }
 
+std::optional<Hsv8> sticker_own_colour(const Vfs& vfs, StickerSheet sheet, int design, std::string* error)
+{
+    const SheetPages& pages = kPages[sheet == StickerSheet::Bonnet ? 0 : 1];
+    const auto page = load_page(vfs, pages, design + pages.first, 3, error); // the smallest: the colours are the same
+    if (!page) return std::nullopt;
+    // Where recolour_sticker_palette() moves nothing.
+    int hue = 0, s_most = 0, s_least = 255, v_most = 0, v_least = 255;
+    for (u32 i = 1; i < kStickerColours; ++i) {
+        const u8* c = &page->clut[static_cast<std::size_t>(csm1_index(i)) * 4];
+        if (c[3] == 0) continue;
+        const Hsv8 h = rgb_to_hsv8(c[0], c[1], c[2]);
+        hue = std::max<int>(hue, h.hue);
+        s_most = std::max<int>(s_most, h.saturation), s_least = std::min<int>(s_least, h.saturation);
+        v_most = std::max<int>(v_most, h.value), v_least = std::min<int>(v_least, h.value);
+    }
+    const auto rest = [](int most, int least) { return static_cast<u8>(most * 255 / std::max(1, most + 255 - least)); };
+    return Hsv8{static_cast<u16>(hue), rest(s_most, s_least), rest(v_most, v_least)};
+}
+
 std::optional<Tim2Picture> compose_logo_sheet(const Vfs& vfs, const std::int8_t logos[kCarLogos], int lod,
                                               std::string* error)
 {

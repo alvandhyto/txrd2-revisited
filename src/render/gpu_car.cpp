@@ -31,7 +31,7 @@ struct Vertex {
 };
 static_assert(sizeof(Vertex) == kCarVertexSize && offsetof(Vertex, pos) == 0);
 
-constexpr float kUnlit = 1, kAdditive = 2, kClear = 4, kGlass = 8, kCull = 16, kOver = 32; // car.frag
+constexpr float kUnlit = 1, kAdditive = 2, kClear = 4, kGlass = 8, kCull = 16, kOver = 32, kMaziora = 64; // car.frag
 
 struct CameraBlock { // car.vert / shadow.vert
     float eye[4], axis_x[4], axis_y[4], axis_z[4], turn[4], half_extent[4];
@@ -71,6 +71,7 @@ void add_vertices(const SceneTri& t, std::vector<Vertex>& verts)
     else if (t.over) flags += kOver;
     if (t.glass) flags += kGlass;
     if (t.cull) flags += kCull;
+    if (t.maziora) flags += kMaziora;
     for (int k = 0; k < 3; ++k) {
         Vertex v{};
         std::copy(t.pos[k], t.pos[k] + 3, v.pos);

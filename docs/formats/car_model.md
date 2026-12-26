@@ -1,6 +1,7 @@
 # Car models (archive entries 42–2,866)
 
 Changelog
+- 2026-12-26: §8 the record's colour, with MAZIORA; §9f row 3; §10 the stickers' LUSTER; §12 the views around the car. Implemented.
 - 2026-12-26: §10 "Paint": which body parts take the car's colour; the lamps never do.
 - 2026-12-24: §4: where the walk starts, and a mesh's word 3; §6a: TEST's threshold is changed as a mesh is loaded.
 - 2026-12-24: §10: the muffler's tips are where a backfire comes out.
@@ -204,6 +205,13 @@ parts is open [?].
    **[C 2026-12-14] this is the wheel's colour**, not the body's: see car_db.md §3 (the body's comes from the dealer colours).
 3. Paint 2 → setup +0x590 (same layout, +0x5B0/+0x5B4/+0x5B8) from index byte +0x2F the same way.
    Car 199's presets are constants in code (hue-like short 0x34 / 0x167, int 2/5, float 3.0) [I].
+**The record's colour [C]:** +0 s16, +2 s16, +4 u16 hue, +6 u8 saturation, +7 u8 value.
+- +0 ≥ 0: that dealer colour (car_db.md §3).
+- +0 = −2, OPTIONAL COLOR: the dealer colour +2 with its colours 1 and 3 replaced by hue, saturation and value of +4.
+- +0 = −1, MAZIORA: the painted meshes get their colour from each vertex's unit normal *n* in the camera's axes (z into the
+  screen), of 128 = full: with s = |min(0, n_z)|⁵, red 40 (1 − s), green 40 (s + n_x⁴ + n_y⁴), blue 40 (1 − n_x⁴ − n_y⁴).
+  So it changes as the car turns. What isn't the car's colour takes grey (hue 0, saturation 0, value 128).
+
 **Model build** 0x362FE0(setup, object, 1) [C callers]: 0x362BE0 first, then per part 0x17F5C0, 0x3634E0, 0x363330, 0x362950, 0x1869B0/0x1869F0 — next to trace (part selection, LOD, node placement).
 Callers of setup: many (race, garage, dealer…); 0x3670C0 calls both setup and build.
 
@@ -398,7 +406,7 @@ The front-end car viewer's request 2 picks a row of the table 0x3CC110 (12 bytes
 | 0 | 1 | 2,857 | 0.5, 1.0 | GARAGE, PLAYER'S CAR, TUNE UP, the PARTS LIBRARY's car picture (§12) |
 | 1 | 2 | 2,858 | 0.5, 1.0 | not seen |
 | 2 | 3 | 2,859 | 0.5, 0.5 | NEW CAR DEALER |
-| 3 | 5 | 2,861 | 0.5, 1.0 | not seen |
+| 3 | 5 | 2,861 | 0.5, 1.0 | DRESS UP SHOP, pages 6 to 8 [C: code] |
 | 4 | 4 | 2,860 | 0.5, 1.0 | not seen (an earlier reading of the code gave it to the PARTS LIBRARY; two dumps there have 2,857) |
 
 "Seen in" means that the picture in the dump's memory equals the entry's, with no difference. The senders 0x2F83D0,
@@ -568,7 +576,8 @@ separate things.
   0x9B–0xB1 over the black first layer of a carbon bonnet], and **frame alpha protected** (FRAME mask 0xFF000000), so the
   reflection pass after it still uses the paint texture's alpha. That mask is bit 0x08000000 of the second block's
   first word (+0x70); a group's flag bit clears it, and the sticker's own alpha then sets the reflection's strength.
-  Every record on the user's card has the flags at 0; ours doesn't draw the difference. [?: its name in the shop]
+  The shop calls it LUSTER and sets all five bits of both groups (specs/dress_up_shop.md §4). One bit of a filled layer is enough for
+  the whole sheet (0x362BE0). Every record on the user's card has the flags at 0.
 Not checked against a dump: a car with stickers of the two groups (the GARAIYAs on the user's card have one of each; no capture
 of it yet).
 
@@ -672,6 +681,9 @@ the centre 120 px to the right.
 The senders are 0x29FAB0 (camera 1), 0x29F7A0 (camera 0) and 0x29EF20 (wheels). When the car has loaded, 0x367700 moves
 some views to the part: 9 by 0.5 in x; 12 by 1.0 in x with forward 4.0; 13 to the car's wing mount (x − 0.15, y − 0.4);
 16 and 17 to the wheel (its x, 0.4 toward the middle of the car; y −0.38) with forward 5.
+
+DRESS UP SHOP uses studio row 3, view 0 for the arrival, and the views 1 to 4, which stand still: yaw −π/2 the front, π/2 the rear, −π the left side, 0
+the right side. Request 8, the pad: 0.020944 rad (1.2°) a frame on the yaw, and on the pitch from 0 to 0.3927 (22.5°) (0x367B2C). [C]
 
 **Checked against GS dumps:** BONNET, TRUNKLID, CANARD, GT WING, LIGHT and RALLY KIT: the car's vertices fall within 0.06 px
 of these cameras. The studio is 2,857 with no texel different (BONNET, RALLY KIT), and the highlight picture (RENDER3D.md

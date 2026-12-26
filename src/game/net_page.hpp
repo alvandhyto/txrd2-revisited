@@ -91,7 +91,7 @@ public:
         }
         if (message_.shown()) message_.draw(r, fe.text);
         if (question_.shown()) question_.draw(r, fe.text);
-        if (!fe.help_bar || !bank) return;
+        if (!fe.help_bar || !bank || !with_help()) return;
         const std::vector<u16> line = help(*bank);
         if (line.empty()) fe.help_bar->draw(r, fe.text, -1, fe.help_hints);
         else fe.help_bar->draw(r, fe.text, line, fe.help_hints);
@@ -101,7 +101,7 @@ protected:
     static constexpr int kYes = 0, kNo = 1;
     static constexpr u32 kBackground = 19378, kArrowPulse = 584, kBlank = 814;
     static constexpr u32 kPlainHints = HelpBar::kHintShortcut | HelpBar::kHintOk | HelpBar::kHintCancel, kQuestionHints = HelpBar::kHintOk | HelpBar::kHintCancel;
-    static constexpr std::size_t kPulseSlot = 2, kLastLoop = 4; // what goes on by itself
+    static constexpr std::size_t kPulseSlot = 2, kLastLoop = 4, kFirstPartSlot = 5; // 2 to 4: what goes on by itself
     static constexpr u32 kUnreadPalette = 3;
     static constexpr i32 kPicture = 23, kOpacity = 15;
 
@@ -120,6 +120,7 @@ protected:
     virtual bool timed(int page) const { return page == kGaragePage || page == kRivalInfoPage; } // with the front end's timer (0x20C5C0)
     virtual int home() const { return kGaragePage; } // where a page that can't open goes
     virtual bool with_header() const { return true; } // the bar with the money and the date
+    virtual bool with_help() const { return true; } // the bar at the bottom
     virtual bool sliding() const { return false; } // no input until it is over
     virtual void fill(const TextBank& bank) = 0;
     virtual std::vector<u16> words(const TextBank&) const { return {}; } // of a window
@@ -137,7 +138,14 @@ protected:
     {
         screens_[s].shown = true;
         view(s).play(0, anim(with), false);
-        moving_.push_back({s, false});
+        moving_.push_back({s, 0, false});
+    }
+    // A part of a screen comes or goes, and the state waits for it: in a slot of its own, from kFirstPartSlot.
+    void run(std::size_t s, std::size_t slot, u32 with)
+    {
+        screens_[s].shown = true;
+        view(s).play(slot, anim(with), false);
+        moving_.push_back({s, slot, false});
     }
     // At once: as `with` leaves it.
     void appear(std::size_t s, u32 with = 0)
@@ -150,7 +158,7 @@ protected:
     {
         if (!screens_[s].shown) return;
         view(s).play(1, anim(with), false);
-        moving_.push_back({s, true});
+        moving_.push_back({s, 1, true});
     }
     // The list's or the text's arrows blink from the start again.
     void blink(std::size_t s, i32 group) { view(s).play(kPulseSlot, anim(kArrowPulse), true, view(s).item_by_id(group)); }
@@ -221,7 +229,7 @@ private:
         bool shown;
     };
     struct Moving {
-        std::size_t screen;
+        std::size_t screen, slot;
         bool out;
     };
 
@@ -231,7 +239,7 @@ private:
             for (std::size_t slot = kPulseSlot; slot <= kLastLoop; ++slot) s.view.advance(slot);
         move();
         std::erase_if(moving_, [&](const Moving& m) {
-            if (view(m.screen).advance(m.out ? 1 : 0)) return false;
+            if (view(m.screen).advance(m.slot)) return false;
             if (m.out) screens_[m.screen].shown = false;
             return true;
         });

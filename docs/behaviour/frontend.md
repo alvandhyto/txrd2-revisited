@@ -119,6 +119,13 @@ line of help for each. Before the first car only the two car dealers can be pick
 the cursor on it; CANCEL returns to Kaido World. Sometimes a rival is waiting at a shop ("RIVAL ENCOUNTER!!") and
 challenges the player (spec §11, not done yet).
 
+**DRESS UP SHOP** is for the current car.
+- *CUTTING SHEET TUNE*: decals for the bonnet and the body, five layers each. STAMP ON places single designs (and lets the player choose
+  the colour of most), SET STAMP ON ready-made sets. Some ART designs have to be won from rivals; the maker's logos go on the top layer. Start puts the work on
+  the car, NORMAL or with LUSTER, and asks whether to keep it. INSPECT SHEET and INSPECT BODY only show. Decals are free.
+- *STICKER TUNE*: the logos of the sponsors with a contract on sixteen places, with what each place pays.
+- *BODY COLOR CHANGE*: a dealer's colour, MAZIORA, which changes with the angle, or one of the player's own, for 150,000 CP.
+
 ## 5a. TUNED CAR DEALER
 Pick a layout: FF, FR, MR or 4WD. Each has one car with parts already on it, and better cars come once later courses are open. After the
 colour, BUY asks how to pay as at the NEW CAR DEALER; STATE CAR shows its specifications and its parts. A car traded in can go with its

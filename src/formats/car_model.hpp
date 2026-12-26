@@ -36,6 +36,7 @@ struct PaintColour {
     u16 hue = 0;
     u8 saturation = 0;
     u8 value = 0;
+    bool operator==(const PaintColour&) const = default;
 };
 
 // A 44-byte paint record (car_model.md §8): an 8-character code, two layers of two colours plus one byte each.

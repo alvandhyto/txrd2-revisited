@@ -70,8 +70,6 @@ constexpr ButtonSpot kBarSelect[] = {{0, 0, 56, 15, kPadSelect, false}};
 constexpr ButtonSpot kBarOk[] = {{0, 0, 27, 15, kOk, false}};
 constexpr ButtonSpot kBarCancel[] = {{2, 0, 27, 15, kBack, false}};
 constexpr ButtonSpot kHelpR1[] = {{16, 0, 20, 16, kPadR1, false}};
-constexpr ButtonSpot kColourCircle[] = {{123, 0, 16, 16, kPadCircle, false}};
-constexpr ButtonSpot kColourCross[] = {{123, 0, 16, 16, kPadCross, false}};
 constexpr ButtonSpot kColourDot[] = {{113, 0, 15, 16, kPadCircle, false}};
 constexpr ButtonSpot kL2R2[] = {{18, 7, 22, 16, kPadL2, false}, {56, 7, 22, 16, kPadR2, false}};
 constexpr ButtonSpot kSheetCategory[] = {{18, 4, 21, 16, kPadL1, true}, {177, 4, 21, 16, kPadR1, true}};
@@ -108,8 +106,7 @@ struct Shown {
 constexpr Shown kShown[] = {
     {19116, 1, kBarSelect},     {19116, 2, kBarOk},         {19116, 3, kBarCancel},     {19117, 1, kBarSelect},
     {19117, 2, kBarOk},         {19117, 3, kBarCancel},
-    {19303, 0, kPillLeft},      {19306, 0, kSheetCategory}, {19306, 4, kL2R2},          {19309, 2, kColourCircle},
-    {19309, 3, kColourCross},   {19310, 2, kColourCircle},  {19310, 3, kColourCross},   {19312, 3, kBarSelect},
+    {19303, 0, kPillLeft},      {19306, 0, kSheetCategory}, {19306, 4, kL2R2},          {19312, 3, kBarSelect},
     {19312, 4, kBarOk},         {19312, 5, kBarCancel},     {19317, 1, kOkPill},        {19325, 21, kOkPill},
     {19325, 22, kStart},        {19325, 26, kBackL1},       {19325, 27, kNextR1},       {19342, 0, kPillLeft},
     {19345, 4, kHelpR1},        {19346, 0, kHelpR1},        {19352, 0, kOkPillLow},     {19380, 0, kPageDown},

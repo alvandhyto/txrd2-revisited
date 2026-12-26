@@ -302,7 +302,7 @@ isn't in the capture. [?]
 
 Open: [?]
 - the fade or timer when leaving the page (`*(0x501498)+0x4C` = 40, §4.5),
-- the stick thresholds and repeat timing (input.md §1–2),
+- the stick thresholds (input.md §1),
 - the background animation (table A, §2.1 of screen.md is the candidate).
 
 ## 5. The help bar [C]
@@ -1003,7 +1003,7 @@ Constructor 0x2F4D00, method table 0x3E4330 (+0x14 state switch 0x2F2F90, +0x1C 
 | 1 | 993 USED CAR DEALER | 3047 | page 46 |
 | 2 | 994 TUNED CAR DEALER | 3048 | page 45 |
 | 3 | 995 PARTS SHOP | 3049 | page 24 |
-| 4 | 996 DRESS UP SHOP | 3050 | page 8 |
+| 4 | 996 DRESS UP SHOP | 3050 | page 8 (dress_up_shop.md) |
 
 Names are 992 + cursor (0x2F4000, text box 17), help texts 3046 + cursor (0x228520). Page requests use the timer.
 
@@ -1011,7 +1011,7 @@ Names are 992 + cursor (0x2F4000, text box 17), help texts 3046 + cursor (0x2285
   looks at the page before (0x31DFC0) the same way.
 - **Enabled mask** (+0xD0): with a type-9 event (no car yet, §10.2) **3**: only the two dealers. Otherwise by the
   current car (garage record at save +0xE48 + 216 · index, the index found through +0xE40 / +0x387C): its byte
-  +0xC4 = 2 or 3 → 0xF (no DRESS UP SHOP), else 0x1F. [C for the values; I: what +0xC4 means]
+  +0xC4 = 2 or 3 → 0xF (no DRESS UP SHOP), else 0x1F. [C for the values; I: what +0xC4 means] Ours too, since 2026-12-26.
 - **Confirm** on NEW CAR DEALER or PARTS SHOP: when somebody waits there (§11.2) the page goes to state 1 instead of leaving.
 - **Back** from the menu: page 12, or page 13 when save byte +0xD14 is 1 [I: night].
 - Open (state 0): the background plays **830** at slot 0 when entered from page 12, and **831** at slot 1 (looping);
@@ -1818,7 +1818,7 @@ block (record +0xBC) into its own copy and writes it back on YES.
 - Keyboard: the underline starts on the first character [C: tu37]; a key writes there and moves right, Bs clears
   (stepping back when on a blank), End asks "Is this ok?"; YES writes +0xBC type and +0xBD…+0xC2 the six character
   codes (code = glyph index + 2 for letters, digits 0–9 as themselves, 10 blank [I]) and returns to TUNE UP.
-- Open: the original's key repeat/wrap, the carousel's slide animation, which designs unlock when [?].
+- Open: the carousel's slide animation, which designs unlock when [?].
 
 ## 19. Page 38: SETTINGS [2026-12-21, keys and GEAR RATIO 2026-12-22; C unless tagged]
 

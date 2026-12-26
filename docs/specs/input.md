@@ -1,6 +1,7 @@
 # Spec: controller input as the game logic sees it
 
 Changelog
+- 2026-12-26: how often a held button repeats (§2).
 - 2026-12-26: §4: a button still held when a page comes is no new press there.
 - 2026-12-22: how the buttons are read while driving is in driving_controls.md; §1: which stick is which, and its threshold (the 0.4 was taken for seconds).
 - 2026-12-05: first version. Logical buttons, the per-frame menu code, its priority order, auto-repeat (§1–4).
@@ -46,7 +47,12 @@ shares of a figure the device gives (255 for the pad); the unit of the second li
 - the front end's input object (0x22C040) overrides the left stick's left/right bits (20, 21): 0.0625 and
   0.046875, or 0.25 and 0.21875 when the device reports a capability bit (+8 bit 2 of its info).
 
-How often a held button repeats in menus isn't traced yet. [?]
+How often a held button repeats in menus (0x144580, once a frame) [C]: each button has a count of the frames it has been held, 0 in
+the frame it goes down. When the count is at least 20 and a multiple of 9, the button repeats and the count goes back to 20; then
+it goes up by one. So the first repeat comes 27 frames after the press and the next ones every 7 frames. The 20 and the 9 are set for every
+button (0x22C040); the left stick's left and right have 30 and 30, which gives 30 frames each time. Two methods of the
+front end's input object can change them (0x22C930 for a button, 0x22C8D0 back again); no caller was found. [?] Ours uses
+27 and 7 for the stick's left and right as well.
 
 ## 3. The menu code [C]
 

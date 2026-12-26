@@ -573,6 +573,9 @@ private:
         else if (page == kConquestHubPage) next = make_conquest_hub_page();
         else if (page == kNightHubPage) next = make_night_hub_page();
         else if (page == kShopPage) next = make_shop_page();
+        else if (page == kDressUpPage) next = make_dress_up_page();
+        else if (page == kSponsorStickersPage) next = make_sponsor_stickers_page();
+        else if (page == kBodyColourPage) next = make_body_colour_page();
         else if (page == kGaragePage) next = make_garage_page();
         else if (page == kPlayerCarPage) next = make_player_car_page();
         else if (page == kTuneUpPage) next = make_tune_up_page();

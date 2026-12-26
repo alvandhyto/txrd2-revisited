@@ -126,8 +126,10 @@ Placeholders: no replay after a race. Races don't wear the car.
 - Page 39, SHOP (frontend.md §11, `src/game/shop_page.cpp`): background and SHOP bar with their entrance
   animations, the five shops (names 992+, help 3046+), the frame pulse, the starting cursor by the shop returned
   from, mask "dealers only" while the "no car yet" event exists, Confirm → pages 20 / 46 / 45 / 24 / 8, Back →
-  page 12. Placeholders: the rival encounter (state 1) and its question (state 2); the mask by the current car
-  (0xF / 0x1F) is always 0x1F once a car exists; Back to page 13 (save byte +0xD14) isn't modelled.
+  page 12. Placeholders: the rival encounter (state 1) and its question (state 2); Back to page 13 (save byte +0xD14) isn't modelled.
+- Pages 8, 7 and 6, DRESS UP SHOP (specs/dress_up_shop.md): `src/game/dress_up_page.cpp` is the shop and CUTTING SHEET TUNE, with the designs
+  in `decals.*`; `sponsor_stickers_page.cpp` is STICKER TUNE, `body_colour_page.cpp` BODY COLOR CHANGE; `colour_sliders.hpp` is in both of
+  the colour screens. All are `NetPage`s; the car is a `CarView` that is built anew when its record changes (about 10 ms).
 - Page 20, NEW CAR DEALER (frontend.md §12, `src/game/car_dealer_page.cpp`): maker (only makers with stock) →
   car (left/right; PRICE from the car database with the sale days) → the CASH / TRADE / CANCEL window with
   "… will be purchased." → "Switch to this car?" → back to the shop. CASH checks the money and the garage.
@@ -228,7 +230,7 @@ Placeholders: no replay after a race. Races don't wear the car.
   (`src/input/menu_code.cpp`, specs/input.md §3) and cursors (`src/menu/cursor.cpp`, frontend.md §4.3–4.4):
   confirm, back, wrap and skip over disabled items, enabled masks shown as dimmed items, the Record Tour list,
   the state history, and state switches in three phases (close with the exit animation, open, opening; no input
-  meanwhile). Coming back from a page puts the cursor on its icon. Placeholders: the d-pad repeat timing and stick
+  meanwhile). Coming back from a page puts the cursor on its icon. Placeholders: the stick
   threshold (`MenuCodeReader`), no save data so CONTINUE is always disabled and NEW GAME PLUS locked. Start does
   nothing here, like the original.
 - Page 22, GAME OPTION (frontend.md §6): the logic is `OptionMenu` (`src/menu/option_menu.cpp`, in the core library
@@ -395,7 +397,7 @@ know nothing of the setting, and nothing that is drawn goes back into them.
 An addition of the port; `--no-extras` leaves it out, and then the pad's buttons always show.
 - **When.** `PadState::keyboard`: true at the start, after a key is pressed, and when the last gamepad is unplugged; false after a
   gamepad button, or a stick or trigger pushed past half. It switches at once, also in the middle of a page.
-- **Where.** `src/menu/key_pictures.cpp` lists the places in the game's screen pictures that show a pad button: 85 pictures on 47
+- **Where.** `src/menu/key_pictures.cpp` lists the places in the game's screen pictures that show a pad button: 81 pictures on 45
   screens (19,303 to 19,697), found by looking at every picture of screens 19,300 to 19,729, and by searching the larger ones for
   the letters (2026-12-23: the L2 and R2 of ROM SETTINGS' curve list had been missed). `ScreenView` leaves the button
   out and draws the key there, in every page alike. None of the game's strings holds a button symbol, so the text renderer needs nothing.

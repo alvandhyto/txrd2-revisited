@@ -27,7 +27,8 @@ constexpr u32 kBackgroundEntry = 19707, kBarEntry = 19706;
 constexpr i32 kIconsGroup = 20, kFramesGroup = 21, kNameText = 17;
 constexpr u32 kFirstName = 992, kFirstHelp = 3046;
 constexpr std::array<int, 5> kPageForItem{20, 46, 45, 24, 8};
-constexpr u32 kNoCarMask = 0x3, kAllMask = 0x1F;
+constexpr u32 kNoCarMask = 0x3, kAllMask = 0x1F, kNoDressUpMask = 0xF;
+constexpr std::size_t kCarKind = 0xC4; // of a car's record
 constexpr u32 kBackgroundEnterAnim = 830, kBackgroundLoopAnim = 831, kBarEnterAnim = 832;
 constexpr std::size_t kEnterSlot = 0, kLoopSlot = 1;
 constexpr float kDisabledOpacity = 0.3f;
@@ -64,7 +65,13 @@ public:
     {
         if (screens_.size() != 2) return;
         const MenuCode code = reader_.next(ctx.pad);
-        mask_ = save_ && save_->has_event(SaveState::kEventNoCar) ? kNoCarMask : kAllMask;
+        mask_ = kAllMask;
+        if (save_ && save_->has_event(SaveState::kEventNoCar)) {
+            mask_ = kNoCarMask;
+        } else if (save_) { // a car of a kind that keeps its looks
+            const std::vector<u8> car = save_->driven_record();
+            if (car.size() > kCarKind && (car[kCarKind] == 2 || car[kCarKind] == 3)) mask_ = kNoDressUpMask;
+        }
         if (challenge_.shown()) {
             meet(code);
             challenge_.tick(fe.text, *save_);

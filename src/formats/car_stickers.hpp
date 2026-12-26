@@ -48,4 +48,7 @@ std::optional<Tim2Picture> compose_sticker_sheet(const Vfs& vfs, StickerSheet sh
                                                  const CarSticker stickers[kStickersPerSheet], bool carbon, int lod,
                                                  u32 width, u32 height, std::string* error);
 
+// The colour that leaves a design as it is: what the record gets for it and the sliders start at (specs/dress_up_shop.md §7).
+std::optional<Hsv8> sticker_own_colour(const Vfs& vfs, StickerSheet sheet, int design, std::string* error);
+
 } // namespace txrd2r
