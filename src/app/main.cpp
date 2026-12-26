@@ -97,6 +97,7 @@ struct Options {
     std::vector<ScriptedFinger> taps; // --tap
     std::optional<float> tilt; // --tilt
     std::optional<float> between; // --between
+    bool timing = false; // --timing
     bool mute = false;  // --mute; headless runs are muted unless --sound
     bool sound = false; // --controllers: pretend this many are connected (0 = what is plugged in)
     ModeId start = ModeId::Initialize; // --mode: start somewhere else, for scripted checks of one screen
@@ -107,6 +108,29 @@ struct Options {
     int host = 0;     // --host: the port, 0 for no room
     std::string join; // --join
     int page = -1; // --page: with --mode homemenu, open this front-end page first (dev checks)
+};
+
+// --timing: how long pictures take the processor, then the graphics chip, which is waited for. What the 2D renderer still holds
+// back, the meters and the way to the window, isn't in it.
+class PictureTiming {
+public:
+    void frame(u64 began, SDL_GPUDevice* gpu)
+    {
+        const u64 made = SDL_GetTicksNS();
+        SDL_WaitForGPUIdle(gpu);
+        const u64 done = SDL_GetTicksNS();
+        making_ += made - began;
+        drawing_ += done - made;
+        longest_ = std::max(longest_, done - began);
+        if (++pictures_ < 60) return;
+        const auto ms = [](u64 ns) { return static_cast<double>(ns) / 1e6; };
+        TXRD2R_LOG_INFO("timing: processor %.2f ms, graphics %.2f ms, longest together %.2f ms", ms(making_) / pictures_, ms(drawing_) / pictures_, ms(longest_));
+        *this = {};
+    }
+
+private:
+    u64 making_ = 0, drawing_ = 0, longest_ = 0;
+    int pictures_ = 0;
 };
 
 bool mode_by_name(const std::string& name, ModeId* out)
@@ -181,6 +205,8 @@ bool parse_args(int argc, char** argv, Options* o)
             o->tilt = std::strtof(value().c_str(), nullptr);
         } else if (a == "--between") {
             o->between = std::clamp(std::strtof(value().c_str(), nullptr), 0.0f, 1.0f);
+        } else if (a == "--timing") {
+            o->timing = true;
         } else if (a == "--mute") {
             o->mute = true;
         } else if (a == "--sound") {
@@ -399,7 +425,7 @@ int main(int argc, char** argv)
     if (!parse_args(argc, argv, &opt)) {
         std::fprintf(stderr,
                      "usage: txrd2r <game.iso> [--mods dir] [--size WxH] [--headless] [--frames N] [--shot out.png]"
-                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--autosave] [--no-autosave] [--graphics name=value] [--between share] [--host [port]] [--join where] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
+                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--autosave] [--no-autosave] [--graphics name=value] [--between share] [--host [port]] [--join where] [--timing] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
         return 2;
     }
     if (opt.headless && !opt.sound) opt.mute = true;
@@ -595,6 +621,7 @@ int main(int argc, char** argv)
         };
         bool was_away = false;
         FpsCounter fps;
+        PictureTiming timing;
 
         // Fixed 60 Hz game ticks, whatever is drawn (CLAUDE.md, physics at 60 Hz). With FRAME RATE at 60 there is a picture after each
         // of them, else one whenever the display takes it, between the last two ticks (docs/dev/APP.md "More pictures than ticks").
@@ -724,7 +751,9 @@ int main(int argc, char** argv)
             renderer.keep_sides_free(presence.shown());
             renderer.set_moves(presence.shown() ? std::optional(hud_moves(extras.touch.layout, window_width())) : std::nullopt);
             renderer.begin_frame({0, 0, 0, 255});
+            const u64 began = SDL_GetTicksNS();
             manager.draw(ctx);
+            if (opt.timing && gpu) timing.frame(began, gpu);
             if (presence.shown()) draw_touch_controls(renderer, touch, 40 + 20 * extras.touch.opacity);
             fps.frame(SDL_GetTicksNS());
             const TouchControl counter = hud_control(HudPiece::Fps, opt.touch ? extras.touch.layout : TouchLayout{}, window_width());

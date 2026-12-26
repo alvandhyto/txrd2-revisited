@@ -1,6 +1,8 @@
 #version 450
 // A course's surfaces as the GS makes them: texture x colour (128 = 1), the alpha test, fog, then the blend. The result is
 // premultiplied; added and subtracted light has alpha 0.
+// Built twice: with CUT_OUT for what the alpha test may leave out. A phone's graphics chip only skips what is hidden behind
+// other things if their shader can't leave out pixels.
 layout(location = 0) in vec2 in_uv;
 layout(location = 1) in vec4 in_colour;
 layout(location = 2) in float in_fog;
@@ -11,7 +13,7 @@ layout(set = 2, binding = 1) uniform sampler2D beam; // of the headlights: full 
 
 layout(set = 3, binding = 0) uniform Look {
     vec4 fog;  // its colour
-    vec4 mode; // x = 1: cut-out; y: 0 opaque, 1 mixed by alpha, 2 added or subtracted; z = 1: lit by headlights
+    vec4 mode; // y: 0 opaque, 1 mixed by alpha, 2 added or subtracted; z = 1: lit by headlights
 } look;
 
 layout(location = 0) out vec4 frag;
@@ -19,7 +21,9 @@ layout(location = 0) out vec4 frag;
 void main()
 {
     vec4 c = texture(image, in_uv) * in_colour * (255.0 / 128.0);
-    if (look.mode.x > 0.5 && c.a <= 0.5) discard;
+#ifdef CUT_OUT
+    if (c.a <= 0.5) discard;
+#endif
     c.rgb = mix(look.fog.rgb, min(c.rgb, vec3(1.0)), clamp(in_fog, 0.0, 1.0));
     if (look.mode.z > 0.5 && in_beam.y > 0.0 && in_beam.y < 1.0)
         c.rgb = min(c.rgb * (1.0 + texture(beam, in_beam).a * (255.0 / 256.0)), vec3(1.0));

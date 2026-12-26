@@ -15,7 +15,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'render', 'shaders')
 SHADERS = ['car.vert', 'car.frag', 'shadow.vert', 'shadow.frag', 'shadow_cast.vert', 'shadow_cast.frag',
            'shadow_soften.vert', 'shadow_soften.frag', 'shadow_lay.vert', 'shadow_lay.frag', 'veil.vert', 'veil.frag',
-           'course.vert', 'course.frag', 'sun.vert', 'sun.frag', 'prize.vert', 'prize.frag']
+           'course.vert', 'course.frag', 'course_cut.frag', 'forget.vert', 'forget.frag', 'sun.vert', 'sun.frag', 'prize.vert', 'prize.frag']
+
+VARIANTS = {'course_cut.frag': ('course.frag', ['-DCUT_OUT'])}  # made from another's source
 
 
 def ident(name):
@@ -32,7 +34,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for name in SHADERS:
             spv = os.path.join(tmp, name + '.spv')
-            subprocess.run([a.glslang, '-V', '--target-env', 'vulkan1.0', '-o', spv, os.path.join(SRC, name)],
+            source, defines = VARIANTS.get(name, (name, []))
+            subprocess.run([a.glslang, '-V', '--target-env', 'vulkan1.0', *defines, '-o', spv, os.path.join(SRC, source)],
                            check=True, stdout=subprocess.DEVNULL)
             msl = subprocess.run([a.spirv_cross, spv, '--msl', '--msl-version', '20100'], check=True,
                                  capture_output=True, text=True).stdout

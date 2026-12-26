@@ -51,6 +51,8 @@ screenshots and tests run anywhere. GLES fallback: not done.
 - `--mode car_run --race rank:number:night:weather` to start in a race of the Conquest instead (rank 0 NORMAL, 1 ADVANCE, 2 MASTER, the number from 0 as
   in formats/race_table.md §1, the save's weather), whether it is open or not; it isn't paid,
 - `--press F-G:button` to hold a button from tick F to G,
+- `--timing` to log what a picture costs the processor and the graphics chip, in ms, the mean of 60 (it needs the GPU; it waits for each picture, so the
+  rate it runs at says nothing),
 - `--cards dir` to put the emulated memory cards elsewhere (default: `memcards` beside the disc image, whatever the current folder;
   a `memcards` in the current folder is used if only that one has a save; card 1 is `dir/card1`).
 

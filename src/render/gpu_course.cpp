@@ -92,10 +92,12 @@ CourseCamera CourseCamera::widened(float times) const
 
 struct GpuCourseRenderer::Impl : GpuTools {
     enum Pipeline { kSolid, kSolidOver, kMix, kMixOver, kSubtract, kSubtractOver, kSky, kSkyMix, kPipelines }; // Over: no depth written
-    std::array<std::array<SDL_GPUGraphicsPipeline*, kPipelines>, 3> pipelines{}; // both sides; one side; one side in a mirror
+    using Sides = std::array<std::array<SDL_GPUGraphicsPipeline*, kPipelines>, 3>; // both sides; one side; one side in a mirror
+    std::array<Sides, 2> pipelines{}; // whole; cut out by the alpha test
+    SDL_GPUGraphicsPipeline* forget_depth = nullptr;
     enum SunPipeline { kSunBehind, kSunInLens, kSunPipelines }; // behind everything near; over everything
     std::array<SDL_GPUGraphicsPipeline*, kSunPipelines> sun_pipelines{};
-    std::array<SDL_GPUGraphicsPipeline*, 3> sight_pipelines{}; // whatever is there turns `sight` black; sides as above
+    std::array<std::array<SDL_GPUGraphicsPipeline*, 3>, 2> sight_pipelines{}; // whatever is there turns `sight` black; as above
     std::array<SDL_GPUSampler*, 4> samplers{}; // bit 0: u repeats, bit 1: v
     SDL_GPUTexture* white = nullptr;
     SDL_GPUTexture* beam_picture = nullptr;
@@ -129,9 +131,10 @@ struct GpuCourseRenderer::Impl : GpuTools {
         release_targets(mirror);
         for (auto* t : {white, sight}) if (t) SDL_ReleaseGPUTexture(dev, t);
         for (auto* s : samplers) if (s) SDL_ReleaseGPUSampler(dev, s);
-        for (auto& sides : pipelines) for (auto* p : sides) if (p) SDL_ReleaseGPUGraphicsPipeline(dev, p);
+        for (auto& kind : pipelines) for (auto& sides : kind) for (auto* p : sides) if (p) SDL_ReleaseGPUGraphicsPipeline(dev, p);
+        if (forget_depth) SDL_ReleaseGPUGraphicsPipeline(dev, forget_depth);
         for (auto* p : sun_pipelines) if (p) SDL_ReleaseGPUGraphicsPipeline(dev, p);
-        for (auto* p : sight_pipelines) if (p) SDL_ReleaseGPUGraphicsPipeline(dev, p);
+        for (auto& kind : sight_pipelines) for (auto* p : kind) if (p) SDL_ReleaseGPUGraphicsPipeline(dev, p);
     }
     void release_scene()
     {
@@ -157,7 +160,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
         to.width = to.height = 0;
     }
 
-    enum class Use { Scenery, Sight, Sun };
+    enum class Use { Scenery, Sight, Sun, Forget };
     SDL_GPUGraphicsPipeline* pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, CourseBlend blend, SDL_GPUCullMode cull, bool depth_test,
                                       bool depth_write, Use use = Use::Scenery) const
     {
@@ -189,10 +192,14 @@ struct GpuCourseRenderer::Impl : GpuTools {
             b.src_color_blendfactor = b.dst_color_blendfactor = b.src_alpha_blendfactor = b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             b.color_blend_op = b.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
         }
+        if (use == Use::Forget) { // the depth alone
+            target.blend_state.enable_color_write_mask = true;
+            target.blend_state.color_write_mask = 0;
+        }
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = vs;
         info.fragment_shader = fs;
-        if (use != Use::Sun) info.vertex_input_state = {&buf, 1, attrs, 5};
+        if (use == Use::Scenery || use == Use::Sight) info.vertex_input_state = {&buf, 1, attrs, 5};
         info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = cull;
@@ -201,7 +208,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
         info.multisample_state.sample_count = use == Use::Sight ? SDL_GPU_SAMPLECOUNT_1 : samples;
         info.depth_stencil_state.enable_depth_test = depth_test;
         info.depth_stencil_state.enable_depth_write = depth_write;
-        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        info.depth_stencil_state.compare_op = use == Use::Forget ? SDL_GPU_COMPAREOP_ALWAYS : SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
         info.target_info.color_target_descriptions = &target;
         info.target_info.num_color_targets = 1;
         info.target_info.depth_stencil_format = depth_format;
@@ -214,29 +221,39 @@ struct GpuCourseRenderer::Impl : GpuTools {
     bool make()
     {
         SDL_GPUShader* vs = shader(kCourseVertSpirv, sizeof kCourseVertSpirv, kCourseVertMsl, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
-        SDL_GPUShader* fs = shader(kCourseFragSpirv, sizeof kCourseFragSpirv, kCourseFragMsl, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
-        for (std::size_t i = 0; vs && fs && i < pipelines.size(); ++i) {
-            auto& p = pipelines[i];
-            const SDL_GPUCullMode one = std::array{SDL_GPU_CULLMODE_NONE, SDL_GPU_CULLMODE_BACK, SDL_GPU_CULLMODE_FRONT}[i];
-            p[kSolid] = pipeline(vs, fs, CourseBlend::Opaque, one, true, true);
-            p[kSolidOver] = pipeline(vs, fs, CourseBlend::Opaque, one, true, false);
-            p[kMix] = pipeline(vs, fs, CourseBlend::Mix, one, true, true);
-            p[kMixOver] = pipeline(vs, fs, CourseBlend::Mix, one, true, false);
-            p[kSubtract] = pipeline(vs, fs, CourseBlend::Subtract, one, true, true);
-            p[kSubtractOver] = pipeline(vs, fs, CourseBlend::Subtract, one, true, false);
-            p[kSky] = pipeline(vs, fs, CourseBlend::Opaque, one, false, false);
-            p[kSkyMix] = pipeline(vs, fs, CourseBlend::Mix, one, false, false);
-            sight_pipelines[i] = pipeline(vs, fs, CourseBlend::Opaque, one, false, false, Use::Sight);
+        SDL_GPUShader* whole = shader(kCourseFragSpirv, sizeof kCourseFragSpirv, kCourseFragMsl, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+        SDL_GPUShader* cut = shader(kCourseCutFragSpirv, sizeof kCourseCutFragSpirv, kCourseCutFragMsl, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+        for (std::size_t kind = 0; vs && whole && cut && kind < 2; ++kind) {
+            SDL_GPUShader* const fs = kind ? cut : whole;
+            for (std::size_t i = 0; i < pipelines[kind].size(); ++i) {
+                auto& p = pipelines[kind][i];
+                const SDL_GPUCullMode one = std::array{SDL_GPU_CULLMODE_NONE, SDL_GPU_CULLMODE_BACK, SDL_GPU_CULLMODE_FRONT}[i];
+                p[kSolid] = pipeline(vs, fs, CourseBlend::Opaque, one, true, true);
+                p[kSolidOver] = pipeline(vs, fs, CourseBlend::Opaque, one, true, false);
+                p[kMix] = pipeline(vs, fs, CourseBlend::Mix, one, true, true);
+                p[kMixOver] = pipeline(vs, fs, CourseBlend::Mix, one, true, false);
+                p[kSubtract] = pipeline(vs, fs, CourseBlend::Subtract, one, true, true);
+                p[kSubtractOver] = pipeline(vs, fs, CourseBlend::Subtract, one, true, false);
+                p[kSky] = pipeline(vs, fs, CourseBlend::Opaque, one, false, false);
+                p[kSkyMix] = pipeline(vs, fs, CourseBlend::Mix, one, false, false);
+                sight_pipelines[kind][i] = pipeline(vs, fs, CourseBlend::Opaque, one, false, false, Use::Sight);
+            }
         }
         SDL_GPUShader* sun_vs = shader(kSunVertSpirv, sizeof kSunVertSpirv, kSunVertMsl, SDL_GPU_SHADERSTAGE_VERTEX, 1, 1);
         SDL_GPUShader* sun_fs = shader(kSunFragSpirv, sizeof kSunFragSpirv, kSunFragMsl, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0);
         for (std::size_t i = 0; sun_vs && sun_fs && i < sun_pipelines.size(); ++i)
             sun_pipelines[i] = pipeline(sun_vs, sun_fs, CourseBlend::Add, SDL_GPU_CULLMODE_NONE, i == kSunBehind, false, Use::Sun);
-        for (auto* s : {vs, fs, sun_vs, sun_fs}) if (s) SDL_ReleaseGPUShader(dev, s);
-        if (std::ranges::find(sun_pipelines, nullptr) != sun_pipelines.end() || std::ranges::find(sight_pipelines, nullptr) != sight_pipelines.end())
-            return false;
-        for (const auto& sides : pipelines)
-            if (std::ranges::find(sides, nullptr) != sides.end()) return false;
+        SDL_GPUShader* forget_vs = shader(kForgetVertSpirv, sizeof kForgetVertSpirv, kForgetVertMsl, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        SDL_GPUShader* forget_fs = shader(kForgetFragSpirv, sizeof kForgetFragSpirv, kForgetFragMsl, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
+        if (forget_vs && forget_fs)
+            forget_depth = pipeline(forget_vs, forget_fs, CourseBlend::Opaque, SDL_GPU_CULLMODE_NONE, true, true, Use::Forget);
+        for (auto* s : {vs, whole, cut, sun_vs, sun_fs, forget_vs, forget_fs}) if (s) SDL_ReleaseGPUShader(dev, s);
+        if (!forget_depth || std::ranges::find(sun_pipelines, nullptr) != sun_pipelines.end()) return false;
+        for (const auto& kind : sight_pipelines)
+            if (std::ranges::find(kind, nullptr) != kind.end()) return false;
+        for (const auto& kind : pipelines)
+            for (const auto& sides : kind)
+                if (std::ranges::find(sides, nullptr) != sides.end()) return false;
         for (std::size_t i = 0; i < samplers.size(); ++i) { // the game draws courses without smaller versions of the pictures: filter 0
             SDL_GPUSamplerCreateInfo si{};
             si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
@@ -317,9 +334,9 @@ struct GpuCourseRenderer::Impl : GpuTools {
             int p = d.blend == CourseBlend::Opaque ? kSolid : d.blend == CourseBlend::Subtract ? kSubtract : kMix;
             if (!d.writes_depth) ++p;
             if (sky) p = d.blend == CourseBlend::Opaque ? kSky : kSkyMix;
-            const std::size_t sides = !d.one_sided ? 0 : cam.mirrored ? 2 : 1;
-            if (const int wanted = p + static_cast<int>(sides) * kPipelines; wanted != bound) {
-                SDL_BindGPUGraphicsPipeline(pass, sun ? sight_pipelines[sides] : pipelines[sides][static_cast<std::size_t>(p)]);
+            const std::size_t sides = !d.one_sided ? 0 : cam.mirrored ? 2 : 1, kind = d.cut_out ? 1 : 0;
+            if (const int wanted = p + static_cast<int>(sides + 3 * kind) * kPipelines; wanted != bound) {
+                SDL_BindGPUGraphicsPipeline(pass, sun ? sight_pipelines[kind][sides] : pipelines[kind][sides][static_cast<std::size_t>(p)]);
                 SDL_BindGPUVertexBuffers(pass, 0, &buffer, 1);
                 bound = wanted;
             }
@@ -329,7 +346,6 @@ struct GpuCourseRenderer::Impl : GpuTools {
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 2);
             LookBlock lb{};
             for (int c = 0; c < 3 && !light; ++c) lb.fog[c] = static_cast<float>(fog.colour >> (16 - 8 * c) & 255) / 255.0f;
-            lb.mode[0] = d.cut_out ? 1.0f : 0.0f;
             lb.mode[1] = d.blend == CourseBlend::Opaque ? 0.0f : light ? 2.0f : 1.0f;
             lb.mode[2] = beam && set == CourseAtmosphere::MainView && d.headlights ? 1.0f : 0.0f;
             SDL_PushGPUFragmentUniformData(cmd, 0, &lb, sizeof lb);
@@ -463,7 +479,8 @@ struct GpuCourseRenderer::Impl : GpuTools {
         if (SDL_SubmitGPUCommandBuffer(cmd)) sight_of = window;
     }
 
-    // Draws a picture in two passes; the depth is forgotten between them.
+    // Draws a picture; the depth is forgotten between its two parts. All in one pass: a phone's graphics chip keeps a pass's many
+    // samples to itself, and would have to write them all to memory and read them back between two.
     template <class Backdrop, class Scenery>
     SDL_GPUTexture* picture(const Targets& to, u32 clear, const Backdrop& backdrop, const Scenery& scenery) const
     {
@@ -476,6 +493,11 @@ struct GpuCourseRenderer::Impl : GpuTools {
         ct.load_op = SDL_GPU_LOADOP_CLEAR;
         ct.store_op = SDL_GPU_STOREOP_STORE;
         ct.cycle = true;
+        if (to.resolved) {
+            ct.store_op = SDL_GPU_STOREOP_RESOLVE;
+            ct.resolve_texture = to.resolved;
+            ct.cycle_resolve_texture = true;
+        }
         SDL_GPUDepthStencilTargetInfo dt{};
         dt.texture = to.depth;
         dt.clear_depth = 1.0f;
@@ -486,16 +508,8 @@ struct GpuCourseRenderer::Impl : GpuTools {
         dt.cycle = true;
         if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt)) {
             backdrop(cmd, pass);
-            SDL_EndGPURenderPass(pass);
-        }
-        ct.load_op = SDL_GPU_LOADOP_LOAD;
-        ct.cycle = false;
-        if (to.resolved) {
-            ct.store_op = SDL_GPU_STOREOP_RESOLVE;
-            ct.resolve_texture = to.resolved;
-            ct.cycle_resolve_texture = true;
-        }
-        if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt)) {
+            SDL_BindGPUGraphicsPipeline(pass, forget_depth);
+            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
             scenery(cmd, pass);
             SDL_EndGPURenderPass(pass);
         }

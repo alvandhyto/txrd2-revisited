@@ -1,6 +1,8 @@
 # 3D rendering (our implementation)
 
 Changelog
+- 2026-12-26: "What a course costs a phone": a picture of a course is one pass, and what isn't cut out has a shader without the alpha test. The pictures are
+  the same to the pixel.
 - 2026-12-26: "The shadow of the car's own shape", for GRAPHICS' SHADOWS.
 - 2026-12-26: all that tyres throw up and leave behind (specs/race_effects.md §3 to §5): `effects_seen` makes the triangles, in batches by picture and
   blend, `GpuCourseRenderer::set_effects` uploads them. Marks are drawn under the cars, the rest over them. (It replaces `smoke_triangles` and `set_smoke`.)
@@ -198,6 +200,15 @@ ORIGINAL still draws the game's two models (specs/race_camera.md §4). Otherwise
 3. `shadow_lay`: one rectangle on the road, tested against the depth like the original's.
 Only the third step depends on the window's size. The shadow falls on the plane of the road alone, not on walls or other cars. The dealers and the garage keep the
 game's soft sheet. If the device can't, the original's are drawn.
+
+## What a course costs a phone
+A phone's graphics chip (and Apple's in a Mac) draws a picture tile by tile, in memory of its own. Two things follow from that for `GpuCourseRenderer`:
+- **One pass.** With several samples a pixel, a second pass over the same picture first writes all samples to memory, then reads them back: at 200 % on an iPhone 16 Pro Max
+  some 240 MB each way with 4 samples. So the depth between the sky with the far scenery and the rest is forgotten by a triangle over the whole picture
+  (`forget.vert`), not by a new pass, and only the finished picture leaves the chip.
+- **No alpha test where nothing is cut out.** The chip skips what lies hidden behind solid things, but not if a shader could leave pixels out. `course.frag` is therefore built
+  twice, with and without the test (`course_cut.frag` in `tools/build_shaders.py`).
+`--timing` (APP.md "Headless runs") measures it.
 
 ## Placeholders and known gaps (each also marked in code)
 - Lamp parts are off, as in the game's garage (car_model.md §10 "Lamps"); part 16 is not drawn.
