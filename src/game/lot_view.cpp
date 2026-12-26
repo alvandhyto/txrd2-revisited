@@ -26,7 +26,10 @@ void LotView::show(GameContext& ctx, const CarDatabase& db, const LotSetting& se
     if (!setting_ || !(*setting_ == setting)) {
         setting_ = setting;
         if (!load(ctx, setting)) lot_.reset();
-        for (Car& c : cars_) c.record.clear();
+        for (Car& c : cars_) { // nobody of the last lot stays, not on a place that is free here either
+            c.record.clear();
+            c.model.reset();
+        }
         look_at(place_, true);
     }
     if (!lot_) return;
