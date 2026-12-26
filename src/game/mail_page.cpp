@@ -384,6 +384,11 @@ private:
         slide_.advance();
         view(kList).advance(kDeleteSlot);
         view(kSheet).advance(kDeleteSlot);
+        if (TapTargets* const taps = tap_targets(); taps && steady() && state_ == kBoxes) { // for a touch screen (docs/dev/TOUCH.md)
+            std::vector<TapPlace> places;
+            for (i32 b = 0; b < Mailbox::kBoxes; ++b) places.push_back(view(kList).place_of(view(kList).item_by_id(kFirstBoxTab + b)));
+            taps->offer(&box_, box_, std::move(places), false, false);
+        }
     }
 
     // ---- what the screens show ----
