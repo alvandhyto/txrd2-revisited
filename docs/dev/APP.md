@@ -77,6 +77,17 @@ at the end. It never saves between two steps of one thing: `FrontEndPage::settle
 - END GAME leaves out "Save?" while autosave keeps up.
 - Runs by a script (`--headless`, `--frames`, `--press`, `--tap`, `--race`) don't autosave; `--autosave` and `--no-autosave` decide it.
 
+### Save editor
+An addition of ours, hidden: in Conquest's menu (KAIDO WORLD, by day or by night) UP, UP, DOWN, DOWN, LEFT, RIGHT, LEFT, RIGHT, START. The
+same on every device: with the keyboard START is P, on a touch screen the d-pad (or swipes) and START beside the picture.
+- `SaveEdit` (`src/game/save_edit.*`) has the values and the code, `SaveEditor` (`save_editor.*`) the window. OK writes what was changed
+  into the save state, which autosave then sees; CANCEL leaves everything as it was. No other byte of the save is touched.
+- **Values:** the money (+0xD70, thousands of CP), the fans (+0xD6C), the race level (the points +0xD0B4 a level starts with), the wear
+  of the car driven (record +0xC8) and the weather dolls (+0xCDC; only all four, and none is taken away).
+- **Left out:** the open courses (+0x49C4). The stage, the messages, the letters and the rivals follow from them (specs/progress.md), so
+  opening them by hand would skip the story's events.
+- To go back to a save from before, see "Copies" above.
+
 This is how screens are checked in the dev VM and how future screen tests will run.
 
 ## Driving

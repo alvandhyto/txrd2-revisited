@@ -15,6 +15,7 @@
 #include "game/new_day.hpp"
 #include "game/news_show.hpp"
 #include "game/progress.hpp"
+#include "game/save_editor.hpp"
 #include "input/menu_code.hpp"
 #include "menu/cursor.hpp"
 #include "menu/dialog.hpp"
@@ -108,7 +109,7 @@ constexpr std::array<u32, 21> kCourseName{714, 722, 713, 717, 723, 716, 725, 715
 constexpr std::array<u32, 3> kAbsolute{2586, 2587, 2588}; // the challenges of the last three courses
 constexpr u32 kRivalName = 1087;
 
-enum class State { Menu, News, Message, Battles, EndQuestion, SaveQuestion };
+enum class State { Menu, News, Message, Battles, EndQuestion, SaveQuestion, Editor };
 
 class ConquestHubPage final : public FrontEndPage {
 public:
@@ -177,10 +178,15 @@ public:
                 if (const auto m = save_ ? save_->first_event(SaveState::kEventMessage) : std::nullopt) {
                     take(*m);
                     switch_to(State::Message);
+                } else if (save_ && editor_code_.next(code)) {
+                    play_menu_sound(kMenuSoundConfirm);
+                    editor_.open(*save_);
+                    switch_to(State::Editor);
                 } else {
                     handle_menu(ctx, code);
                 }
                 break;
+            case State::Editor: handle_editor(code); break;
             case State::Message:
                 if (code == MenuCode::Confirm) {
                     play_menu_sound(kMenuSoundConfirm);
@@ -257,6 +263,11 @@ public:
         bar().draw(ctx.renderer, fe.text);
         if (state_ == State::Message && window_shown_) window().draw(ctx.renderer, fe.text);
         if (yes_no_.shown()) yes_no_.draw(ctx.renderer, fe.text);
+        if (state_ == State::Editor && !closing_) {
+            editor_.draw(ctx.renderer, fe.text);
+            if (fe.help_bar) fe.help_bar->draw(ctx.renderer, fe.text, ascii_to_glyphs(editor_.help(ctx.renderer.shown_keys())), HelpBar::kHintOk | HelpBar::kHintCancel);
+            return;
+        }
         const int help = state_ == State::Menu ? static_cast<int>(bar_->help_text[static_cast<std::size_t>(cursor_)]) : -1;
         if (fe.help_bar) fe.help_bar->draw(ctx.renderer, fe.text, help, fe.help_hints);
     }
@@ -313,6 +324,17 @@ private:
                 switch_to(State::EndQuestion);
             }
         }
+    }
+
+    void handle_editor(MenuCode code)
+    {
+        const SaveEditor::Result result = editor_.handle(code);
+        if (result == SaveEditor::Result::Open) return;
+        if (result == SaveEditor::Result::Save) {
+            editor_.apply(*save_); // Autosave sees the change
+            shown_ = *save_;
+        }
+        switch_to(State::Menu);
     }
 
     // 0x23A700, on the way from the day's page to the night's and back
@@ -560,11 +582,11 @@ private:
         switch (s) {
         case State::Menu:
             // frontend.md §10.4: the bar and the panel animate in, unless coming back from a message or a question.
-            if (first || (from != State::Message && from != State::EndQuestion)) {
+            if (first || (from != State::Message && from != State::EndQuestion && from != State::Editor)) {
                 picture_ = old_picture_ = picture_wanted();
                 bar().play(kEnterSlot, anim(bar_->enter_anim), false);
             }
-            if (first || (from != State::Message && (!night_ || from != State::EndQuestion))) {
+            if (first || (from != State::Message && from != State::Editor && (!night_ || from != State::EndQuestion))) {
                 panel().play(kEnterSlot, anim(kPanelEnterAnim), false);
                 panel().play(kExitSlot, anim(kPanelLoopAnim), true);
             }
@@ -575,7 +597,8 @@ private:
             window().play(kEnterSlot, anim(kWindowOpenAnim), false);
             window().play(kExitSlot, anim(kWindowExitAnim), false); // held at frame 0 until the state closes
             break;
-        case State::News: break; // it has no animations
+        case State::News:
+        case State::Editor: break; // they have no animations
         case State::Battles:
             sheet_back().play(kEnterSlot, anim(kSheetBackAnim), false);
             sheet_back().play(kExitSlot, anim(kSheetLightsAnim), false);
@@ -618,6 +641,8 @@ private:
     int picture_ = 2, old_picture_ = 2;
     std::vector<int> met_;
     NewsShow news_;
+    SaveEditCode editor_code_;
+    SaveEditor editor_;
     int top_ = 0, rows_from_ = 0;
     std::size_t rows_slot_ = kRowsUpSlot;
     bool leaving_ = false;

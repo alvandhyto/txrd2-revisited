@@ -299,6 +299,7 @@ private:
     friend class RecordList;
     friend class SponsorBook;
     friend class SponsorTeam;
+    friend class SaveEdit;
 
     u32 word(u32 at) const
     {
