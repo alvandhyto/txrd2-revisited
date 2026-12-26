@@ -112,7 +112,7 @@ void SaveState::mend_old_save()
     set_half(0x5678, 1);
     set_half(0x567A, 447);
     set_word(0x567C, 0xFFFFF);
-    no_car(0x5684);
+    no_car(kTeamCar);
     no_car(0x575C); // the unknown driver
     std::fill_n(bytes_.begin() + 0x5834, 3, u8{0});
     bytes_[0x5837] = 4;
@@ -234,14 +234,40 @@ void SaveState::add_event(const Event& e)
     }
 }
 
-void SaveState::remove_first_event(u8 type)
+void SaveState::remove_events(const std::function<bool(const Event&)>& which, bool all)
 {
     std::vector<Event> left = events();
-    const auto it = std::find_if(left.begin(), left.end(), [&](const Event& e) { return e.type == type; });
-    if (it == left.end()) return;
-    left.erase(it);
+    if (all) {
+        if (std::erase_if(left, which) == 0) return;
+    } else {
+        const auto it = std::find_if(left.begin(), left.end(), which);
+        if (it == left.end()) return;
+        left.erase(it);
+    }
     clear_events();
     for (const Event& e : left) add_event(e);
+}
+
+void SaveState::remove_first_event(u8 type)
+{
+    remove_events([&](const Event& e) { return e.type == type; }, false);
+}
+
+std::optional<int> SaveState::meeting(int place) const
+{
+    for (const Event& e : events())
+        if (e.type == kEventMeeting && e.first == place && e.second) return e.second;
+    return std::nullopt;
+}
+
+void SaveState::drop_meeting(int place)
+{
+    remove_events([&](const Event& e) { return e.type == kEventMeeting && e.first == place; }, false);
+}
+
+void SaveState::drop_challenges(int driver)
+{
+    remove_events([&](const Event& e) { return e.type == kEventChallenge && e.third == driver; }, true);
 }
 
 bool SaveState::message_shown(int id) const
@@ -468,6 +494,16 @@ bool SaveState::buy_car(const std::vector<u8>& record, bool make_current)
     // frontend.md §12.3 [I]: the purchase removes the "no car yet" event.
     remove_first_event(kEventNoCar);
     return true;
+}
+
+std::vector<u8> SaveState::team_car() const
+{
+    return {bytes_.begin() + kTeamCar, bytes_.begin() + kTeamCar + kCarRecordBytes};
+}
+
+void SaveState::set_team_car(const std::vector<u8>& record)
+{
+    if (record.size() == kCarRecordBytes) std::copy(record.begin(), record.end(), bytes_.begin() + kTeamCar);
 }
 
 SaveState::GarageCar SaveState::garage_car(int position) const { return record_car(garage_record(position)); }

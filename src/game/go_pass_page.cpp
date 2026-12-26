@@ -1,7 +1,5 @@
 // Page 11: GO PASS, the course selection (docs/specs/frontend.md §23): the course, what to do there (category race,
 // parking area, practice, tyres), the kind of race or practice, and changing tyres.
-//
-// PLACEHOLDER, tracked in frontend.md §23.5: rivals' challenges (states 4 and 5) aren't told.
 #include "audio/menu_sound.hpp"
 #include "base/log.hpp"
 #include "formats/car_model.hpp"
@@ -12,6 +10,7 @@
 #include "game/parts.hpp"
 #include "game/parts_list.hpp"
 #include "game/race_calendar.hpp"
+#include "game/rival_challenge.hpp"
 #include "input/menu_code.hpp"
 #include "menu/dialog.hpp"
 #include "menu/frame_cursor.hpp"
@@ -35,8 +34,8 @@ namespace {
 enum ScreenIndex : std::size_t { kBackdrop, kCourses, kMap, kBar, kRaces, kPractice, kAxles, kTyres, kFitted, kScreenCount };
 constexpr std::array<u32, kScreenCount> kEntries{19646, 19645, 19647, 19648, 19343, 19687, 19719, 19720, 19721};
 
-// §23.2: the page's states, by the game's numbers. 4 and 5 are a rival's challenge.
-enum class State { Course = 0, Bar = 1, Race = 2, Practice = 3, Axle = 6, Tyre = 7, Switched = 8 };
+// §23.2: the page's states, by the game's numbers.
+enum class State { Course = 0, Bar = 1, Race = 2, Practice = 3, Challenge = 4, Question = 5, Axle = 6, Tyre = 7, Switched = 8 };
 enum class Phase { Opening, Steady, Closing };
 enum BarItem { kCategoryRace, kEnterParking, kPracticeItem, kTireExchange, kBarItems };
 constexpr int kGymkhana = 1, kRaceKinds = 4, kPracticeKinds = 2, kAxleKinds = 3;
@@ -140,6 +139,7 @@ public:
         const MenuCode code = reader_.next(ctx.pad);
         if (phase_ == Phase::Steady && !sliding_ && !message_.busy() && !leaving_) handle(code);
         advance();
+        if (save_) challenge_.tick(fe.text, *save_);
         picture_.tick(ctx, course_, night_);
         if (const TextBank* bank = fe.text ? fe.text->bank() : nullptr) {
             fill(*bank);
@@ -152,6 +152,13 @@ public:
     {
         if (screens_.empty()) return;
         Renderer2D& r = ctx.renderer;
+        if (state_ == State::Challenge || state_ == State::Question) {
+            challenge_.draw(r, fe.text);
+            if (save_) hud_.set(*save_, fe.text ? fe.text->bank() : nullptr, course_);
+            hud_.draw(r, fe.text);
+            if (fe.help_bar) fe.help_bar->draw(r, fe.text, -1, fe.help_hints);
+            return;
+        }
         const auto show = [&](ScreenIndex s) { screens_[s].draw(r, fe.text); };
         const bool tyres = state_ == State::Tyre || state_ == State::Switched;
         show(tyres ? kTyres : kBackdrop);
@@ -170,6 +177,8 @@ public:
             show(kFitted);
             list_.draw(r, fe.text);
             break;
+        case State::Challenge:
+        case State::Question: break;
         }
         if (!tyres) show(kCourses);
         if (save_) hud_.set(*save_, fe.text ? fe.text->bank() : nullptr, course_);
@@ -257,7 +266,9 @@ private:
             frames_.deactivate();
             if (s == State::Bar) exit(kAxles, kExitSlot);
             break;
-        case State::Tyre: break;
+        case State::Tyre:
+        case State::Challenge:
+        case State::Question: break;
         case State::Switched: message_.close(); break;
         }
     }
@@ -289,7 +300,10 @@ private:
             to(State::Bar);
             return;
         case State::Bar:
-            if (item_ == kCategoryRace) to(State::Race);
+            if (item_ == kCategoryRace) {
+                const bool met = save_ && challenge_.open(ctx_->vfs, fe_->anims, *save_, SaveState::kMetAtGoPass);
+                to(met ? State::Challenge : State::Race);
+            }
             else if (item_ == kPracticeItem) to(State::Practice);
             else if (item_ == kTireExchange) to(State::Axle);
             else {
@@ -304,6 +318,13 @@ private:
         case State::Practice:
             play_menu_sound(kMenuSoundConfirm);
             leave(kPracticePage);
+            return;
+        case State::Challenge: to(State::Question); return;
+        case State::Question:
+            play_menu_sound(kMenuSoundConfirm);
+            challenge_.settle(*save_);
+            back_ = {State::Course, State::Bar};
+            go(State::Race, false);
             return;
         case State::Axle: to(State::Tyre); return;
         case State::Tyre:
@@ -324,7 +345,7 @@ private:
     }
     void back()
     {
-        if (state_ == State::Switched) {
+        if (state_ == State::Switched || state_ == State::Challenge || state_ == State::Question) {
             play_menu_sound(kMenuSoundRefused);
             return;
         }
@@ -417,6 +438,8 @@ private:
             start(kFitted, kEnterSlot, 867);
             list_.build_from(tyres());
             break;
+        case State::Challenge: break;
+        case State::Question: challenge_.ask(); break;
         case State::Switched: message_.open(fe_->anims); break;
         }
     }
@@ -453,9 +476,9 @@ private:
             return busy;
         };
         if (phase_ == Phase::Opening) {
-            if (!run(opening_) && !message_.busy()) phase_ = Phase::Steady;
+            if (!run(opening_) && !message_.busy() && !(challenge_.shown() && challenge_.busy())) phase_ = Phase::Steady;
         } else if (phase_ == Phase::Closing) {
-            const bool busy = state_ == State::Switched ? message_.close() : run(exit_);
+            const bool busy = state_ == State::Switched ? message_.close() : state_ == State::Question ? challenge_.closing() : run(exit_);
             if (!busy) open(next_);
         }
     }
@@ -501,6 +524,12 @@ private:
             if (move(axle_, ~0u, down, kAxleKinds)) frames_.set(axle_, anim(kPulse));
             return;
         case State::Tyre: list_.handle(code); return;
+        case State::Challenge: return;
+        case State::Question:
+            if (down == 0) return;
+            play_menu_sound((down > 0) == (challenge_.answer() == 1) ? kMenuSoundRefused : kMenuSoundCursor);
+            challenge_.choose(down > 0 ? 1 : 0);
+            return;
         case State::Switched: return;
         }
     }
@@ -520,7 +549,9 @@ private:
         };
         const bool steady = phase_ == Phase::Steady;
         switch (state_) {
-        case State::Course: break;
+        case State::Course:
+        case State::Challenge:
+        case State::Question: break;
         case State::Practice:
             text(kPractice, 0, format_text(bank.string(kAttackFormat), {TextArg::str(bank.string(kTimeAttack)), TextArg::str(bank.string(kAttack))}));
             text(kPractice, 1, format_text(bank.string(kAttackFormat), {TextArg::str(bank.string(kAttackCa)), TextArg::str(bank.string(kAttack))}));
@@ -585,6 +616,8 @@ private:
         case State::Bar:
         case State::Practice:
         case State::Axle: return static_cast<int>(kBarHelp) + item_;
+        case State::Challenge:
+        case State::Question:
         case State::Tyre:
         case State::Switched: break;
         }
@@ -600,6 +633,7 @@ private:
     PartsList list_;
     HudHeader hud_;
     Dialog message_;
+    RivalChallenge challenge_;
     FrameCursor frames_;
     MenuCodeReader reader_;
     CoursePicture picture_;

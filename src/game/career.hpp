@@ -62,7 +62,7 @@ struct RaceReport { // what the row of a finished race holds
 
 // An entry for the list of things to tell (frontend.md §10.2): three pairs of a mark and a number.
 struct CareerNews {
-    enum Type : u8 { Prize = 0, Level = 1, Invited = 4, Beaten = 5, Impressed = 8 }; // names inferred
+    enum Type : u8 { Prize = 0, Level = 1, Invited = 4, Beaten = 5, Impressed = 8, TeamRace = 0x80 }; // names inferred; the last is ours
     enum PrizeKind { StickerWon = 0, CarWon = 1, PartWon = 2 };
     u8 type = Prize;
     std::optional<int> first, second, third;
@@ -78,7 +78,6 @@ public:
     };
     struct Outcome {
         std::vector<CareerNews> news;
-        std::vector<int> settled;     // drivers whose accepted challenge goes off the list
         bool next_stranger = false;   // 0x32C7E0 is due: another unknown driver
     };
 

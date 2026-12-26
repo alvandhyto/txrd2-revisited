@@ -1,6 +1,7 @@
 # Spec: day and night in the Conquest, and what opens as it is played
 
 Changelog
+- 2026-12-26: §4a, the team's morning and who waits in the shops (team.md).
 - 2026-12-26: §4a, what the morning tells of the races, and the sponsors' pay.
 - 2026-12-26: letters really come and news have their time (connection_net.md); the 10th and 11th and the last two boards were the wrong way round.
 - 2026-12-24: §4: what the night's words mark, as far as COURSE INFORMATION shows it.
@@ -99,6 +100,8 @@ After the used dealer's day, when the list of things to tell already holds what 
 - **The sponsors' pay**: on every day that divides by 15 (999 at most) the funds (formats/race_table.md §3) of all sponsors with a contract are added to the money, and message 11 names the sum (type 10).
   Confirmed by a real save of day 195: the item left in its list has the very sum of its contracts.
 
+- **The team** and **who waits in a shop or at GO PASS**: team.md. They come before the races.
+
 ## 5. What the menus tell
 
 **The titles of the week** (0x23B770): two numbers at +0x17 and +0x18 (those of the week before move to +0x19 and +0x1A), shown as strings 1616 + the first and 1672 + the second. The first of these that fits draws both,
@@ -131,6 +134,4 @@ Battles won and lost are the shorts +0xBC8 and +0xBCA; the organised races nine 
 
 ## 6. Not done
 
-- The unknown driver's car (0x32C2B0) at a new game; the team at +0x566C, which makes offers from stage 2 (0x22E580) and is met in shops (0x22DD30); who is seen on each course (0x22F470).
-- A letter's text and numbers (0x233100): the bit of a letter is set, the letter isn't put in the box. The clock of a piece of news.
-- The posts and letters can't be read yet, so what waits for that (kinds 1–40 and 68) doesn't come.
+- The unknown driver's car (0x32C2B0) at a new game; who is seen on each course (0x22F470).

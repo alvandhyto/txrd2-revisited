@@ -10,6 +10,7 @@ namespace txrd2r {
 class CarDatabase;
 class Progress;
 class SaveState;
+class SponsorTeam;
 class UsedCarCalendar;
 class Vfs;
 struct RaceTables;
@@ -19,6 +20,7 @@ struct NewDayData {
     const RaceTables& tables;
     const Progress& progress;
     const UsedCarCalendar& used;
+    const SponsorTeam& team;
 };
 
 class NewDay {
@@ -35,6 +37,7 @@ public:
 private:
     explicit NewDay(SaveState& save, u32& seed) : s_(save), seed_(seed) {}
     void night_courses();                      // 0x22F780
+    void meet_rivals(const RaceTables& tables);            // in 0x22DD30
     void announce_races(const RaceTables& tables);         // 0x2313C0
     void sponsors_pay(const RaceTables& tables);           // in 0x22DD30
     void name_the_week(const RaceTables& tables); // 0x23B770

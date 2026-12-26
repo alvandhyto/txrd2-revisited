@@ -6,8 +6,10 @@
 #include "formats/car_db.hpp"
 #include "formats/race_table.hpp"
 #include "game/car_record.hpp"
+#include "game/parking.hpp"
 #include "game/progress.hpp"
 #include "game/race_calendar.hpp"
+#include "game/sponsor_team.hpp"
 #include "game/sponsors.hpp"
 #include "game/used_stock.hpp"
 #include "save/save_state.hpp"
@@ -164,6 +166,21 @@ void NewDay::name_the_week(const RaceTables& tables)
     s_.bytes_[kTitle + 1] = static_cast<u8>(20 - practice);
 }
 
+// Some rivals come to a shop or to the course selection by day to ask for a race
+void NewDay::meet_rivals(const RaceTables& tables)
+{
+    constexpr std::array<std::pair<u32, int>, 3> kWays{{{2, SaveState::kMetAtDealer}, {8, SaveState::kMetAtGoPass}, {4, SaveState::kMetAtParts}}}; // 0x3D95D0
+    constexpr int kMember = 1;
+    for (int i = 0; i < std::min<int>(RaceTables::kDrivers, static_cast<int>(tables.drivers.size())); ++i) {
+        const DriverEntry& d = tables.drivers[static_cast<std::size_t>(i)];
+        const u32 at = kDrivers + 6u * static_cast<u32>(i);
+        if ((d.ways & 0xE) == 0 || d.course < 0 || (s_.unlocked_courses() >> d.course & 1u) == 0 || !ParkingBoard::about(s_, d)) continue;
+        if (s_.bytes_[at + 4] == 0 || s_.half(at + 2) > 0 || d.kind == kMember) continue;
+        for (const auto& [way, place] : kWays)
+            if ((d.ways & way) != 0) s_.add_event({SaveState::kEventMeeting, place, i, {}});
+    }
+}
+
 // What the news show tells of the races: those of the second and third rank that are only held on some days
 void NewDay::announce_races(const RaceTables& tables)
 {
@@ -207,9 +224,11 @@ void NewDay::step(SaveState& s, const NewDayData& data, u32& seed)
     s.set_word(kDayWord, 0);
     s.clear_events();
     data.progress.run(s, data.cars, data.tables);
-    // PLACEHOLDER: the team at +0x566C with its letters (0x22E580, 0x22DD30), which begins in the second stage, and who is seen
-    // on each course (+0x52D0, 0x22F470) aren't ported.
+    data.team.morning(s, seed);
     next_used_stock(s, data.cars, data.used, seed);
+    // PLACEHOLDER: who is seen on each course (+0x52D0, 0x22F470) isn't ported.
+    SponsorTeam::meet(s);
+    now.meet_rivals(data.tables);
     now.announce_races(data.tables);
     now.sponsors_pay(data.tables);
     s.set_word(kStrangerMet, 0);
@@ -235,8 +254,9 @@ bool with_data(SaveState& save, const Vfs& vfs, const CarDatabase& cars, u32& se
     const auto tables = RaceTables::load(vfs, error);
     const auto progress = tables ? Progress::load(vfs, error) : std::nullopt;
     const auto used = progress ? UsedCarCalendar::load(vfs, error) : std::nullopt;
-    if (!used) return false;
-    what(save, {cars, *tables, *progress, *used}, seed);
+    const auto team = used ? SponsorTeam::load(vfs, error) : std::nullopt;
+    if (!team) return false;
+    what(save, {cars, *tables, *progress, *used, *team}, seed);
     return true;
 }
 

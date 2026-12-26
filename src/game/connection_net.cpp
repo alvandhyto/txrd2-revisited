@@ -1,9 +1,12 @@
 #include "game/connection_net.hpp"
 
+#include "base/ee_float.hpp"
+#include "game/sponsor_team.hpp"
 #include "save/save_state.hpp"
 #include "vfs/vfs.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <ctime>
 
 namespace txrd2r {
@@ -227,7 +230,7 @@ void Mailbox::accept(SaveState& s, int box, int index)
     const u32 at = record(s, box, index);
     s.bytes_[at] = kAccepted;
     const int id = static_cast<i32>(s.word(at + 8));
-    if (id >= 118 && id <= 120) s.bytes_[0x566D] = s.bytes_[0x566D] == 4 ? 5 : 7; // the sponsors' team waits for the battle (0x233AD0)
+    if (id >= 118 && id <= 120) SponsorTeam::accept(s);
 }
 
 void Mailbox::remove(SaveState& s, int box, int index)
@@ -245,19 +248,73 @@ void Mailbox::remove(SaveState& s, int box, int index)
 
 u32 Mailbox::value(const SaveState& s, int kind)
 {
-    // The disc's letters ask for these alone; the parts of the weekly ones have more, which go with the team that writes them
+    constexpr u32 kAll = 0x28, kWeek = 0xBC0, kRanks = kWeek + 12; // won and two kinds of lost for each rank
+    const auto whole = [&](u32 at) { return static_cast<u32>(s.half(at)); };
+    const auto driver = [&](u32 at) { return static_cast<u32>(s.half(at)); };
+    const auto rank = [&](u32 of, u32 which, u32 how) { return s.word(of + 12 * which + 4 * how); };
+    // Of the second rank's races, but over the count of the third's: the original's slip. Both are taken twice there.
+    const auto share = [&](u32 how) {
+        const auto entered = static_cast<float>(2 * static_cast<i32>(rank(kAll, 2, 0) + rank(kAll, 2, 1) + rank(kAll, 2, 2)));
+        return std::bit_cast<u32>(ee::div(ee::mul(100.0f, static_cast<float>(2 * static_cast<i32>(rank(kAll, 1, how)))), entered));
+    };
+    const auto car = [](const std::vector<u8>& r) { return r.size() > 9 ? static_cast<u32>(r[8] | r[9] << 8) : 0u; };
+    // SponsorTeam's, which has the drivers' rows and the cars: the courses of the last Devils and Kingdom Twelve (32, 35, 38, 41),
+    // torques and powers (27, 28, 30, 31).
     switch (kind) {
-    case 29: return static_cast<u32>(s.half(0x568C)); // the car of the sponsors' team
-    case 44: return s.bytes_[0x566E];                 // where it is met
-    case 47: return static_cast<u32>(s.half(0x24));   // battles won
-    case 48: return static_cast<u32>(s.half(0x26));   // and lost
+    case 1: return static_cast<u32>(s.bytes_[0x17] | s.bytes_[0x18] << 16); // the week's titles
+    case 2: return whole(kWeek + 128);
+    case 3: return whole(kWeek + 8);  // the week's battles won
+    case 4: return whole(kWeek + 10); // and lost
+    case 5: return rank(kRanks, 2, 0);
+    case 6: return rank(kRanks, 1, 0);
+    case 7: return rank(kRanks, 0, 0);
+    case 8: return s.word(kWeek + 116);
+    case 9: return s.word(kWeek + 112);
+    case 10: return s.word(kWeek + 124);
+    case 11: return s.word(kWeek + 92);
+    case 12: return s.word(kWeek + 120);
+    case 13: return s.word(kWeek + 104);
+    case 14: return s.word(0xC74);
+    case 15: return share(0);
+    case 16: return share(1);
+    case 17: return share(2);
+    case 18: return rank(kAll, 1, 0) + rank(kAll, 1, 1) + rank(kAll, 1, 2);
+    case 19: return rank(kAll, 2, 0) + rank(kAll, 2, 1) + rank(kAll, 2, 2);
+    case 20: return rank(kAll, 2, 0);
+    case 21: return rank(kAll, 2, 2) + rank(kAll, 2, 1);
+    case 22: return rank(kAll, 1, 0);
+    case 23: return rank(kAll, 1, 2) + rank(kAll, 2, 1);
+    case 25: return s.word(kWeek + 100);
+    case 26: return car(s.driven_record());
+    case 29: return car(s.team_car());
+    case 33:
+    case 34: return driver(0xC70); // the last Devil beaten
+    case 36:
+    case 37: return driver(0xC6C); // the last of Kingdom Twelve
+    case 39:
+    case 40: return driver(0xC72); // and those last lost to
+    case 42:
+    case 43: return driver(0xC6E);
+    case 44: return s.bytes_[0x566E]; // where the sponsors' team is met
+    case 45: return whole(0x60);      // today's battles
+    case 46: return whole(0x62);
+    case 47: return whole(0x24); // all of them
+    case 48: return whole(0x26);
     default: return 0;
     }
 }
 
-void Mailbox::deliver(SaveState& s, const Info& info, int id)
+Mailbox::Section Mailbox::section(const SaveState& s, int part, const std::array<int, kArguments>& kinds)
 {
-    const int box = info.box();
+    Section out{part, {}};
+    for (std::size_t k = 0; k < kinds.size(); ++k) out.values[k] = value(s, kinds[k]);
+    return out;
+}
+
+void Mailbox::deliver(SaveState& s, const Info& info, int id) { deliver(s, info, id, {section(s, 0, info.kinds)}, info.box()); }
+
+void Mailbox::deliver(SaveState& s, const Info& info, int id, const std::vector<Section>& sections, int box)
+{
     const u32 b = kMail + kMailBytes * static_cast<u32>(box);
     std::vector<Letter> there = letters(s, box);
     if (static_cast<int>(there.size()) >= kMost) {
@@ -275,11 +332,31 @@ void Mailbox::deliver(SaveState& s, const Info& info, int id)
     s.set_half(b + kCount, static_cast<i16>(s.half(b + kCount) + 1));
     const u32 at = record(s, box, 0);
     std::fill_n(s.bytes_.begin() + at, kLetterBytes, u8{0});
-    s.bytes_[at + 1] = 1;
+    s.bytes_[at + 1] = static_cast<u8>(sections.size());
     s.bytes_[at + 2] = info.flags;
     s.set_word(at + 4, s.word(SaveState::kDayOffset));
     s.set_word(at + 8, static_cast<u32>(id));
-    for (std::size_t k = 0; k < info.kinds.size(); ++k) s.set_word(at + 16 + 4 * static_cast<u32>(k), value(s, info.kinds[k]));
+    u32 to = at + 12;
+    for (const Section& n : sections) {
+        s.set_word(to, static_cast<u32>(n.part));
+        for (const u32 v : n.values) s.set_word(to += 4, v);
+        to += 4;
+    }
+}
+
+void Mailbox::note(SaveState& s, int id)
+{
+    const u32 at = kMailHad + 4 * static_cast<u32>(id >> 5);
+    s.set_word(at, s.word(at) | 1u << (id & 31));
+}
+
+void Mailbox::lapse(SaveState& s, int id)
+{
+    for (int box = 0; box < kBoxes; ++box) {
+        const std::vector<Letter> all = letters(s, box);
+        const auto it = std::find_if(all.begin(), all.end(), [&](const Letter& l) { return l.id == id; });
+        if (it != all.end()) s.bytes_[record(s, box, static_cast<int>(it - all.begin())) + 2] &= static_cast<u8>(~Info::kChallenge);
+    }
 }
 
 bool Mailbox::mended(const SaveState& s) { return s.half(kMail + kMended) == 1; }

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -59,7 +60,7 @@ public:
         u8 type = 0;
         std::optional<int> first, second, third;
     };
-    static constexpr u8 kEventChallenge = 3, kEventUsedCar = 6, kEventRace = 7, kEventNoCar = 9, kEventMessage = 10, kEventNone = 11;
+    static constexpr u8 kEventMeeting = 2, kEventChallenge = 3, kEventUsedCar = 6, kEventRace = 7, kEventNoCar = 9, kEventMessage = 10, kEventNone = 11;
     static constexpr u32 kEventList = 0xD0B8, kEventRecords = kEventList + 0x8C, kEventBytes = 28;
     static constexpr int kEvents = 32;
     std::vector<Event> events() const;
@@ -68,6 +69,11 @@ public:
     void add_event(const Event& e); // 0x22DBA0
     void remove_first_event(u8 type);
     void clear_events();
+    // A rival who waits for the player somewhere in the menus today (specs/team.md §4), and where.
+    static constexpr int kMetAtDealer = 0, kMetAtGoPass = 1, kMetAtParts = 2;
+    std::optional<int> meeting(int place) const; // who is first there
+    void drop_meeting(int place);
+    void drop_challenges(int driver); // the races agreed with a driver
 
     // Money, stock and garage (frontend.md §12.2-12.3).
     static constexpr u32 kMoneyOffset = 0xD70, kDayOffset = 0xD10, kStockOffset = 0x3BE0;
@@ -194,6 +200,9 @@ public:
     void borrow_car(const std::vector<u8>& record); // 0x239D10
     bool borrows_car() const;
     void set_driven_record_byte(u32 offset, u8 value);
+    // The car of the sponsors' team (specs/team.md §1), and the driver it has now.
+    std::vector<u8> team_car() const;
+    void set_team_car(const std::vector<u8>& record);
     std::vector<u8> driven_record() const; // the borrowed car or the garage's current one; empty for neither
     // Takes the car at list position `position` out of the garage (trade-in). The current car follows the list.
     bool remove_car(int position);
@@ -247,6 +256,8 @@ public:
     void set_message_shown(int id);
 
 private:
+    static constexpr u32 kTeamCar = 0x5684;
+    void remove_events(const std::function<bool(const Event&)>& which, bool all); // or the first
     friend class Career; // the counters of the Conquest, which only a race's end writes
     friend class RaceCalendar;
     friend class Progress;
@@ -258,6 +269,7 @@ private:
     friend class RecordBook; // the lists of best runs
     friend class RecordList;
     friend class SponsorBook;
+    friend class SponsorTeam;
 
     u32 word(u32 at) const
     {

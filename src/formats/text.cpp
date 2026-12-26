@@ -102,7 +102,7 @@ std::vector<u16> format_text(const std::vector<u16>& format, const std::vector<T
             }
             continue;
         }
-        const bool is_string = g == 0xFFFB;
+        const bool is_string = g == 0xFFFB || g == 0xFFD5; // a player's titles come as one string
         const bool spaced = g >= 0xFFF1 && g <= 0xFFFA, zeroed = g >= 0xFFDD && g <= 0xFFE6;
         const bool fraction = g >= 0xFFE7 && g <= 0xFFF0, thousands = g == 0xFFD6;
         if (!is_string && !spaced && !zeroed && !fraction && !thousands) {

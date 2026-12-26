@@ -443,7 +443,7 @@ void Career::beat_driver(int driver, Real torque_lead)
     const u32 own = status(driver);
     const bool beaten_before = s_.half(own + 2) != 0;
     const Stake won = stake(driver);
-    out_.settled.push_back(driver);
+    s_.drop_challenges(driver);
     raise_standing(stage_marked() ? 1 : by_kind(kStandingWonBy, d.kind, 0));
 
     const int chance = by_kind(torque_lead <= Real(0.0f) ? kImpressed : kImpressedStronger, d.kind, 1);
@@ -491,6 +491,7 @@ void Career::beat_stranger()
 
 void Career::beat_for_part()
 {
+    out_.news.push_back({CareerNews::TeamRace, 1, std::nullopt, std::nullopt});
     s_.bytes_[kPartDone] = 6;
     const int part = static_cast<u16>(s_.half(kPartAtStake));
     s_.set_part_count(part, s_.part_count(part) + 1);
@@ -501,11 +502,12 @@ void Career::beat_for_part()
     } else {
         s_.bytes_[kPartState] = 8;
     }
-    out_.settled.push_back(s_.half(kPartRival));
+    s_.drop_challenges(s_.half(kPartRival));
 }
 
 void Career::lost_for_part()
 {
+    out_.news.push_back({CareerNews::TeamRace, 0, std::nullopt, std::nullopt});
     const Stake lost = stake(s_.half(kPartRival));
     s_.bytes_[kPartDone] = 6;
     if (s_.bytes_[kPartState] == 5) {
@@ -515,7 +517,7 @@ void Career::lost_for_part()
         s_.bytes_[kPartState] = 8;
     }
     lose(lost.loss);
-    out_.settled.push_back(s_.half(kPartRival));
+    s_.drop_challenges(s_.half(kPartRival));
 }
 
 void Career::lost_to_stranger()

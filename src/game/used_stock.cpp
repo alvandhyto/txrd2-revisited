@@ -80,7 +80,8 @@ void fit_some_parts(std::vector<u8>& r, const SaveState& save, const CarSpec& c,
     }
 }
 
-// 0x32DE50: the best part on sale of every kind, of a random maker or type
+} // namespace
+
 void fit_all_parts(std::vector<u8>& r, const SaveState& save, const CarSpec& c, u32& seed)
 {
     for (int category = 1; category < 40; ++category) {
@@ -111,8 +112,6 @@ void fit_all_parts(std::vector<u8>& r, const SaveState& save, const CarSpec& c, 
         if (id >= first && first >= 0) put_part(r, id);
     }
 }
-
-} // namespace
 
 std::vector<GameEvent> parse_events(const std::vector<u8>& data)
 {

@@ -2,12 +2,12 @@
 // DRESS UP SHOP, from page 12.
 //
 // Screens 105 (background, 19,707) and 106 (the SHOP bar, 19,706).
-// PLACEHOLDERS, tracked in frontend.md §11: the rival encounter (state 1, type-2 events) and its question (state 2)
-// aren't done; there are no cars yet, so the mask is "dealers only" before the first car and everything after.
+// A rival who waits at the new car dealer's or in the parts shop asks for a race first.
 #include "audio/menu_sound.hpp"
 #include "base/log.hpp"
 #include "formats/text.hpp"
 #include "game/front_end.hpp"
+#include "game/rival_challenge.hpp"
 #include "input/menu_code.hpp"
 #include "menu/cursor.hpp"
 #include "menu/frame_cursor.hpp"
@@ -37,6 +37,7 @@ class ShopPage final : public FrontEndPage {
 public:
     void enter(GameContext& ctx, FrontEnd& fe) override
     {
+        ctx_ = &ctx;
         fe_ = &fe;
         save_ = ctx.system_data ? &ctx.system_data->state() : nullptr;
         for (const u32 e : {kBackgroundEntry, kBarEntry}) {
@@ -64,6 +65,12 @@ public:
         if (screens_.size() != 2) return;
         const MenuCode code = reader_.next(ctx.pad);
         mask_ = save_ && save_->has_event(SaveState::kEventNoCar) ? kNoCarMask : kAllMask;
+        if (challenge_.shown()) {
+            meet(code);
+            challenge_.tick(fe.text, *save_);
+            fe.help_hints = HelpBar::kHintOk;
+            return;
+        }
         // Opening (0x2F44F0): no input until the bar's entrance ends.
         if (!bar().playing(kEnterSlot)) handle(code);
         bar().advance(kEnterSlot);
@@ -81,6 +88,11 @@ public:
     void draw(GameContext& ctx, FrontEnd& fe) override
     {
         if (screens_.size() != 2) return;
+        if (challenge_.shown()) {
+            challenge_.draw(ctx.renderer, fe.text);
+            if (fe.help_bar) fe.help_bar->draw(ctx.renderer, fe.text, -1, fe.help_hints);
+            return;
+        }
         bg().draw(ctx.renderer, fe.text);
         bar().draw(ctx.renderer, fe.text);
         if (fe.help_bar)
@@ -117,10 +129,43 @@ private:
             }
             play_menu_sound(kMenuSoundConfirm);
             frames_.deactivate();
-            fe_->request_page(kPageForItem[static_cast<std::size_t>(cursor_)], true);
+            const int page = kPageForItem[static_cast<std::size_t>(cursor_)];
+            const int place = page == kPartsShopPage ? SaveState::kMetAtParts : cursor_ == 0 ? SaveState::kMetAtDealer : -1;
+            if (save_ && place >= 0 && challenge_.open(ctx_->vfs, fe_->anims, *save_, place)) return;
+            fe_->request_page(page, true);
         }
     }
 
+    // States 1 and 2: the rival, and whether to race. Back does nothing. (0x2F2BC0)
+    void meet(MenuCode code)
+    {
+        if (settled_) {
+            if (challenge_.closing()) return;
+            settled_ = false;
+            fe_->request_page(kPageForItem[static_cast<std::size_t>(cursor_)], true);
+            return;
+        }
+        if (challenge_.busy()) return;
+        if (code == MenuCode::Back) play_menu_sound(kMenuSoundRefused);
+        if (code == MenuCode::Confirm) {
+            play_menu_sound(kMenuSoundConfirm);
+            if (challenge_.asking()) {
+                challenge_.settle(*save_);
+                settled_ = true;
+            } else {
+                challenge_.ask();
+            }
+        }
+        if (challenge_.asking() && !settled_ && (code == MenuCode::Up || code == MenuCode::Down)) {
+            const int to = code == MenuCode::Up ? 0 : 1;
+            play_menu_sound(to == challenge_.answer() ? kMenuSoundRefused : kMenuSoundCursor);
+            challenge_.choose(to);
+        }
+    }
+
+    GameContext* ctx_ = nullptr;
+    RivalChallenge challenge_;
+    bool settled_ = false; // the question goes
     FrontEnd* fe_ = nullptr;
     SaveState* save_ = nullptr;
     std::vector<ScreenView> screens_;

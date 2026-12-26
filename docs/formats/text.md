@@ -42,7 +42,7 @@ The loader builds a table of 10,298 offsets for this: exactly 709 + 9,589, the t
 | 0xFFE6 − *k*, *k* = 0…9 | insert a number argument, padded with zeros to *k* digits (0xFFE3 the "000" groups of a price, 0xFFE5 one decimal) [C for the codes, I for the padding] |
 | 0xFFF0 − *k*, *k* = 0…9 | insert a fractional number (a double) with *k* decimals (0xFFED: three, GEAR RATIO's 2957): the whole part, then the rest · 10^*k* + 0.5, cut; a full rest is carried [C: run on 20,000 values, and one decimal on 33,929 shares of a hundred] |
 | 0xFFD6 | insert a number argument and three zeros after it, but only "0" for 0: an amount kept in thousands [C] |
-| 0xFFD5 | insert a player's two titles, strings 1616 and 1672 + the argument's halves [C]; ours writes them with 816 |
+| 0xFFD5 | insert a player's two titles, strings 1616 and 1672 + the argument's halves [C]; ours takes one ready string, the two with 816 between |
 | 0xFFDC − *k*, *k* = 0…5 | rewritten to 0xFFFD *k* before drawing (palette *k*) [C] |
 
 ### 3.1 Format strings (0x2072E0) [C]

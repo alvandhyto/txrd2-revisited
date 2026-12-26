@@ -14,7 +14,6 @@ constexpr u32 kNewsNumber = 3749, kNewsTime = 3750, kNews = 4394, kFirstWeekday 
               kCar = 22, kCourse = 713, kNewLine = 3794, kSubject = 4013, kSender = 4140, kLetter = 4267;
 constexpr int kMostDays = 999, kFirstPalette = 0, kSlashPalette = 5, kLastPalette = 4;
 constexpr std::array<u32, 3> kWeeklyEntry{3128, 3129, 3130}, kWeeklyPart{10113, 10014, 9915};
-constexpr int kWeeklyParts = 99;
 
 // 0x3DB980, 0x3DB9D0, 0x3DBA20, and 0x282F40 for the first
 struct BoardStrings {
@@ -38,6 +37,12 @@ TextArg argument(const TextBank& bank, const SaveState& save, int kind, u32 valu
 {
     switch (kind) {
     case 0: return TextArg::str(ascii_to_glyphs(save.player_name()));
+    case 1: { // the week's two titles
+        constexpr u32 kFirstTitle = 1616, kSecondTitle = 1672, kBetween = 816;
+        std::vector<u16> both = bank.string(kFirstTitle + (value & 0xFFFF));
+        for (const u32 more : {kBetween, kSecondTitle + (value >> 16)}) both.insert(both.end(), bank.string(more).begin(), bank.string(more).end());
+        return TextArg::str(std::move(both));
+    }
     case 26:
     case 29: return TextArg::str(bank.string(kCar + value));
     case 32:
@@ -64,16 +69,17 @@ TextArg argument(const TextBank& bank, const SaveState& save, int kind, u32 valu
     }
 }
 
-std::vector<u16> filled(const TextBank& bank, const SaveState& save, u32 string, const std::array<int, Mailbox::kArguments>& kinds,
-                        const std::array<u32, Mailbox::kArguments>& values)
+
+} // namespace
+
+std::vector<u16> ConnectionText::filled(const TextBank& bank, const SaveState& save, u32 string, const std::array<int, Mailbox::kArguments>& kinds,
+                                         const std::array<u32, Mailbox::kArguments>& values)
 {
     std::vector<TextArg> args;
     for (std::size_t i = 0; i < kinds.size(); ++i)
         if (kinds[i] >= 0) args.push_back(argument(bank, save, kinds[i], values[i]));
     return format_text(bank.string(string), args);
 }
-
-} // namespace
 
 std::optional<ConnectionText> ConnectionText::load(const Vfs& vfs, std::string* error)
 {
@@ -131,15 +137,16 @@ std::vector<u16> ConnectionText::letter_words(const TextBank& bank, const SaveSt
 {
     if (letter.sections.empty()) return {};
     if (letter.id < Mailbox::kFirstWeekly) return filled(bank, save, kLetter + static_cast<u32>(letter.id), info.kinds, letter.sections.front().values);
+    const auto who = static_cast<std::size_t>(std::clamp(letter.id - Mailbox::kFirstWeekly, 0, 2));
     std::vector<u16> all;
-    for (std::size_t k = 0; k < std::min(letter.sections.size(), parts_.size()); ++k) {
-        const int part = letter.sections[k].part;
-        if (part < 0 || part >= kWeeklyParts) continue;
+    for (const Mailbox::Section& section : letter.sections) {
+        if (section.part < 0 || section.part >= kWeeklyParts) continue;
         if (!all.empty()) {
             const std::vector<u16>& line = bank.string(kNewLine);
             all.insert(all.end(), line.begin(), line.end());
         }
-        const std::vector<u16> more = filled(bank, save, kWeeklyPart[k] + static_cast<u32>(part), parts_[k][static_cast<std::size_t>(part)], letter.sections[k].values);
+        const auto part = static_cast<std::size_t>(section.part);
+        const std::vector<u16> more = filled(bank, save, kWeeklyPart[who] + static_cast<u32>(section.part), parts_[who][part], section.values);
         all.insert(all.end(), more.begin(), more.end());
     }
     return all;

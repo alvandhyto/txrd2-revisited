@@ -1,6 +1,7 @@
 # Spec: front-end pages (HOMEMENU)
 
 Changelog
+- 2026-12-26: §11.2 and §23.5: rivals' challenges in SHOP and GO PASS.
 - 2026-12-26: §14.3: the record at +0x3880 is a companion's car the player drives (rival_info.md).
 - 2026-12-26: §10.6, the news show: traced and implemented, with what the used dealer has to tell (§13.3). No capture yet.
 - 2026-12-25: §10.7, §12, §15.3: the YES/NO questions of END GAME, NEW CAR DEALER and "Ride in this car?" answer to up and down, not to left and right.
@@ -1009,14 +1010,20 @@ Names are 992 + cursor (0x2F4000, text box 17), help texts 3046 + cursor (0x2285
 - **Enabled mask** (+0xD0): with a type-9 event (no car yet, §10.2) **3**: only the two dealers. Otherwise by the
   current car (garage record at save +0xE48 + 216 · index, the index found through +0xE40 / +0x387C): its byte
   +0xC4 = 2 or 3 → 0xF (no DRESS UP SHOP), else 0x1F. [C for the values; I: what +0xC4 means]
-- **Confirm** on NEW CAR DEALER or PARTS SHOP first looks for a type-2 event for that shop; if there is one the page
-  goes to state 1 (a rival encounter: 19,708 plays 833/834, the window 19,649 571/572, the rival data 19,664 698)
-  instead of leaving [first look].
+- **Confirm** on NEW CAR DEALER or PARTS SHOP: when somebody waits there (§11.2) the page goes to state 1 instead of leaving.
 - **Back** from the menu: page 12, or page 13 when save byte +0xD14 is 1 [I: night].
 - Open (state 0): the background plays **830** at slot 0 when entered from page 12, and **831** at slot 1 (looping);
   the bar **832** at slot 0; the frame widget on group 21 with pulse 583. Opening advances the bar's slot 0.
-- State 2 is the shared YES/NO window (2F4AC0); the draw 0x2F3830 asks 3792 "Accept this rival's challenge?" [first
-  look].
+
+### 11.2 "RIVAL ENCOUNTER!!" (also GO PASS states 4 and 5) [C]
+
+Ported as `src/game/rival_challenge.*`. Somebody waits when the day's list has an event of type 2 for the place: 0 the new cars, 1 GO PASS, 2 the parts shop (team.md §4); its second value is the driver's row.
+
+- **State 1**, over the backdrop: 19,708 (833 in, 834 loop), its pictures by the place: items 4 and 5 the dealer, 6 and 7 the parts shop, 8 and 9 GO PASS. 19,649 (571 in, 572 loop): the driver's figure, item 2, and
+  words, item 0: string 5046 + row, or the team's line 21. 19,664 (698): what the race is, picture 14; the name 2; the nickname 3, not for the team; the stake 4; items 12, 13 and 24 hidden. OK leads on; Back is refused.
+- **State 2** asks 3792 "Accept this rival's challenge?" over it, YES first. Back is refused.
+- **Yes**: the team's record goes on (team.md §4), another driver gets an event of type 3: the row's course, day or night as it is now, the row. That puts it in the parking area for certain (parking.md §1).
+- Either way the event of type 2 goes, and the page leaves for the shop, or at GO PASS on to the races (state 2).
 
 ## 12. Page 20: NEW CAR DEALER [first look, C unless tagged]
 
@@ -2346,8 +2353,6 @@ at the end of 560. The bar's 567 doesn't play when leaving for page 9, nor 94 wh
 
 ### 23.5 Open
 
-- PLACEHOLDER: a challenge (states 4 and 5) never comes, because the port has no events of type 2. Its exact text and 572 on 19,649
-  (second slot) are untraced.
 - PLACEHOLDER: at night, Back asks for page 13, which isn't ported.
 - Ours: confirming an empty tyre list is refused, and TIRE EXCHANGE needs a car in the garage.
 

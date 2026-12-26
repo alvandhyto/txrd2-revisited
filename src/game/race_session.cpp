@@ -114,6 +114,7 @@ RaceSession rival_race(const RaceTables& tables, const SaveState& save, int driv
         s.start_gate = kLastGate; // the whole course, down
         s.goal_gate = 0;
         s.kind = kPartRivalKind;
+        if (of == 2) s.rival_record = save.team_car();
         if (of == 3) {
             ParkingBoard::Unknown who = ParkingBoard::unknown(save);
             s.kind = who.race_kind;

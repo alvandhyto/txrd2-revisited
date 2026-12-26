@@ -1,7 +1,5 @@
 // Page 9: the parking areas of a course (docs/specs/parking.md §2 to §5): five lots, who waits in them, what they race for,
 // and what a race against one of them left to tell.
-//
-// PLACEHOLDER, tracked in §6: the words of the rivals who race for a part.
 #include "audio/menu_sound.hpp"
 #include "base/log.hpp"
 #include "formats/car_db.hpp"
@@ -20,6 +18,7 @@
 #include "game/prize_view.hpp"
 #include "game/race_calendar.hpp"
 #include "game/race_session.hpp"
+#include "game/rival_challenge.hpp"
 #include "game/system_config.hpp"
 #include "input/menu_code.hpp"
 #include "menu/dialog.hpp"
@@ -45,16 +44,17 @@ namespace {
 // §2 screens
 enum ScreenIndex : std::size_t {
     kBackdrop, kLots, kCourse, kIcon, kPanel, kLotBar, kSponsor, kCarSheet, kTeam, kTeamPicture, kMenu, kProfile, kPartStake,
-    kCarStake, kShort, kFriend, kSpeech, kNews, kStickerNews, kSigned, kNotSigned, kLogo, kScreenCount
+    kCarStake, kShort, kFriend, kSpeech, kNews, kStickerNews, kSigned, kNotSigned, kLogo, kRaced, kScreenCount
 };
 constexpr std::array<u32, kScreenCount> kEntries{19661, 19662, 19663, 19665, 19664, 19666, 19667, 19668, 19669, 19670, 19671,
-                                                 19672, 19673, 19674, 19675, 19677, 19649, 19650, 19652, 19460, 19461, 19459};
+                                                 19672, 19673, 19674, 19675, 19677, 19649, 19650, 19652, 19460, 19461, 19459, 19676};
 
 // §3: the page's states, by the game's numbers. 2 is 1 come upon from the other side; 7 and 10 aren't reached.
 enum class State {
     Lots = 0, Places = 1, Greeting = 3, CarSheet = 4, SponsorsFull = 5, Menu = 6, Short = 8, GarageFull = 9, Profile = 11,
     CarShown = 12, PartQuestion = 13, CarQuestion = 14, Assist = 15,
-    PartWon = 18, StickerWon = 19, CarWon = 20, CarTold = 21, SponsorSigned = 22, SponsorLost = 24, Friend = 25
+    PartWon = 18, StickerWon = 19, CarWon = 20, CarTold = 21, SponsorSigned = 22, SponsorLost = 24, Friend = 25,
+    TeamBeaten = 27, TeamsPart = 28, TeamWon = 29
 };
 enum class Phase { Opening, Steady, Closing };
 enum MenuItem { kBattle, kInformation, kCourseInformation, kMenuItems };
@@ -97,7 +97,8 @@ public:
         cars_ = PresetCars::load(ctx.vfs, &error);
         prices_ = PartPrices::load(ctx.vfs, &error);
         paints_ = PaintTable::load(ctx.vfs, &error);
-        if (!db_ || !tables_ || !cars_ || !prices_ || !save_) {
+        team_ = SponsorTeam::load(ctx.vfs, &error);
+        if (!db_ || !tables_ || !team_ || !cars_ || !prices_ || !save_) {
             TXRD2R_LOG_ERROR("parking areas: %s", save_ ? error.c_str() : "no save");
             leave(kGoPassPage);
             return;
@@ -177,6 +178,9 @@ public:
         const State s = state_ == State::Assist ? before_assist_ : state_;
         if (s == State::Lots) {
             for (const ScreenIndex v : {kBackdrop, kLots, kCourse}) show(v);
+        } else if (s >= State::TeamBeaten) {
+            show(kRaced);
+            show(kSpeech);
         } else if (s >= State::PartWon || s == State::CarShown || s == State::CarQuestion) {
             show(kNews);
             if (s == State::CarShown || s == State::CarQuestion || s == State::CarWon || s == State::CarTold) car_view_.draw(ctx, 0, 0, 640, 448);
@@ -248,6 +252,7 @@ private:
     std::vector<u8> record_of(int driver) const
     {
         if (driver == kNobody) return {};
+        if (Career::driver_class(driver) == kPartRival) return save_->team_car();
         return Career::driver_class(driver) == kUnknown ? ParkingBoard::unknown(*save_).record : cars_->record(*db_, driver);
     }
     static int car_id(const std::vector<u8>& record) { return record.size() > 9 ? record[8] | record[9] << 8 : -1; }
@@ -309,6 +314,7 @@ private:
             news_.erase(it);
             return true;
         };
+        if (take(CareerNews::TeamRace)) return told_.first == 1 ? State::TeamBeaten : State::TeamWon;
         if (take(CareerNews::Invited)) return told_.first == 0 ? State::SponsorSigned : State::SponsorLost;
         while (take(CareerNews::Prize)) {
             if (!told_.second) continue;
@@ -452,6 +458,13 @@ private:
         case State::GarageFull:
         case State::Profile: go_back(); return;
         case State::CarWon: go(State::CarTold, false); return;
+        case State::TeamBeaten: {
+            const State next = next_news().value_or(State::Lots);
+            go(next == State::PartWon ? State::TeamsPart : next, false);
+            return;
+        }
+        case State::TeamsPart:
+        case State::TeamWon:
         case State::PartWon:
         case State::StickerWon:
         case State::CarTold:
@@ -635,7 +648,13 @@ private:
         case State::Assist: question_.open(fe_->anims); break;
         case State::SponsorsFull:
         case State::GarageFull:
+        case State::TeamsPart:
         case State::CarTold: message_.open(fe_->anims); break;
+        case State::TeamBeaten:
+        case State::TeamWon:
+            enter_and_leave(kRaced, 717);
+            enter_and_leave(kSpeech, 571);
+            break;
         case State::PartWon:
             enter(kNews, 573);
             message_.open(fe_->anims);
@@ -701,19 +720,6 @@ private:
     {
         return part_words(bank, paints_ ? &*paints_ : nullptr, id);
     }
-    std::vector<u16> stake_text(const TextBank& bank, const Career::Stake& s) const
-    {
-        if (s.kind == kPartStaked) { // on two lines (0x26AC4C)
-            std::vector<u16> words = part_name(bank, s.value);
-            words.push_back(kTextNewLine);
-            const std::vector<u16> value = part_value(bank, paints_ ? &*paints_ : nullptr, s.value);
-            words.insert(words.end(), value.begin(), value.end());
-            return words;
-        }
-        if (s.kind == kCarStaked || s.kind == kOtherCarStaked) return car_name(bank, s.value);
-        return cp_text(bank, static_cast<u32>(std::max(s.loss, 0)), 0, 0);
-    }
-
     void fill(const TextBank& bank)
     {
         const State s = state_ == State::Assist ? before_assist_ : state_;
@@ -807,8 +813,6 @@ private:
         if (d == kNobody) return;
         const int of = Career::driver_class(d);
         const DriverEntry& r = row(d);
-        constexpr std::array<int, 8> kRacePictures{8, 4, 9, 6, 7, 10, 5, 11}; // by the kind of race
-        const auto race_picture = [&](int kind) { return kind >= 0 && kind < static_cast<int>(kRacePictures.size()) ? kRacePictures[static_cast<std::size_t>(kind)] : kRacePictures[0]; };
         const auto signs = [&](bool sponsor, bool beaten, bool race) {
             show(kPanel, 12 + at, sponsor);
             show(kPanel, 13 + at, beaten);
@@ -860,7 +864,7 @@ private:
         }
         default: return;
         }
-        put(kPanel, at + 4, stake_text(bank, stake(d)));
+        put(kPanel, at + 4, stake_text(bank, paints_ ? &*paints_ : nullptr, stake(d)));
     }
 
     void fill_team(const TextBank& bank, int d)
@@ -883,9 +887,9 @@ private:
         const bool speaks = greeting || s == State::Menu || s == State::PartQuestion;
         const int of = Career::driver_class(d);
         const u32 id = static_cast<u32>(d);
-        // PLACEHOLDER: those who race for a part have words put together from several strings (0x2699A0)
         std::vector<u16> words;
         if (speaks && of == kRegular) words = bank.string((past(d).won > 0 ? kLaterWords : kFirstWords) + id);
+        if (speaks && of == kPartRival) words = team_->words(bank, *save_, SponsorTeam::kGreeting);
         if (speaks && of == kUnknown) words = bank.string(kUnknownWords);
         put(kSpeech, 0, std::move(words));
         constexpr int kUnknownFaces = 11;
@@ -975,6 +979,12 @@ private:
 
     void fill_news(const TextBank& bank)
     {
+        if (state_ >= State::TeamBeaten) { // 0x26AD80
+            const bool speaks = state_ == State::TeamsPart || phase_ != Phase::Opening;
+            put(kSpeech, 0, speaks ? team_->words(bank, *save_, state_ == State::TeamWon ? SponsorTeam::kWon : SponsorTeam::kLost) : std::vector<u16>{});
+            picture(kSpeech, 2, 1 + row(save_->challenger()).portrait);
+            return;
+        }
         if (state_ == State::StickerWon) {
             constexpr int kNumberPalette = 5;
             const int sticker = *told_.second;
@@ -1006,6 +1016,7 @@ private:
         switch (state_) {
         case State::SponsorsFull: return bank.string(kSponsorsFull);
         case State::GarageFull: return bank.string(kNoRoom);
+        case State::TeamsPart:
         case State::PartWon: {
             std::vector<u16> text = part_text(bank, told_.second.value_or(0));
             const std::vector<u16>& rest = bank.string(kPartAcquired);
@@ -1034,6 +1045,7 @@ private:
     SaveState* save_ = nullptr;
     std::optional<CarDatabase> db_;
     std::optional<RaceTables> tables_;
+    std::optional<SponsorTeam> team_;
     std::optional<PresetCars> cars_;
     std::optional<PartPrices> prices_;
     std::optional<PaintTable> paints_;

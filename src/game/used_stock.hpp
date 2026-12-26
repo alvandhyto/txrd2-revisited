@@ -42,6 +42,9 @@ private:
     std::vector<std::pair<int, int>> cars_;
 };
 
+// The best part on sale of every kind the car takes, each of a random maker or type. (0x32DE50)
+void fit_all_parts(std::vector<u8>& record, const SaveState& save, const CarSpec& car, u32& seed);
+
 // 0x238A30: the next day at the used dealer. A car stays a few days, then another takes its place. `seed` is the C library's
 // rand() state.
 void next_used_stock(SaveState& save, const CarDatabase& db, const UsedCarCalendar& calendar, u32& seed);

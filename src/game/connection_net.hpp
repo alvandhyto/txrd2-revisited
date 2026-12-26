@@ -110,6 +110,11 @@ public:
     static void remove(SaveState& save, int box, int index);
     // Writes the letter and puts it on top of its box. A full box loses its last letter that was read, or its last. (0x340C90)
     static void deliver(SaveState& save, const Info& info, int id);
+    static void deliver(SaveState& save, const Info& info, int id, const std::vector<Section>& sections, int box);
+    static void note(SaveState& save, int id);  // that it has come, for the list of events
+    static void lapse(SaveState& save, int id); // its challenge, if it isn't there any more
+    // What a text of these kinds is filled in with now. (0x233100)
+    static Section section(const SaveState& save, int part, const std::array<int, kArguments>& kinds);
 
     // The port kept no letters before round 93. A save it began gets all those that were due, any other the challenges, once.
     static bool mended(const SaveState& save);
@@ -118,7 +123,7 @@ public:
 private:
     static u32 record(const SaveState& save, int box, int index); // where in the save
     static std::vector<int> nodes(const SaveState& save, int box);
-    static u32 value(const SaveState& save, int kind); // 0x233100
+    static u32 value(const SaveState& save, int kind);
 };
 
 } // namespace txrd2r

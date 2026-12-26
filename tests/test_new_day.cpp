@@ -9,6 +9,7 @@
 #include "game/new_day.hpp"
 #include "game/progress.hpp"
 #include "game/race_calendar.hpp"
+#include "game/sponsor_team.hpp"
 #include "game/sponsors.hpp"
 #include "game/used_stock.hpp"
 #include "save/save_state.hpp"
@@ -45,8 +46,9 @@ TXRD2R_DISC_TEST(conquest_days_and_nights)
     const auto tables = RaceTables::load(vfs, &error);
     const auto progress = Progress::load(vfs, &error);
     const auto used = UsedCarCalendar::load(vfs, &error);
-    REQUIRE(db && tables && progress && used);
-    const NewDayData data{*db, *tables, *progress, *used};
+    const auto team = SponsorTeam::load(vfs, &error);
+    REQUIRE(db && tables && progress && used && team);
+    const NewDayData data{*db, *tables, *progress, *used, *team};
 
     SaveState s;
     s.start_conquest("TEST");
@@ -109,8 +111,9 @@ TXRD2R_DISC_TEST(morning_news)
     const auto tables = RaceTables::load(vfs, &error);
     const auto progress = Progress::load(vfs, &error);
     const auto used = UsedCarCalendar::load(vfs, &error);
-    REQUIRE(db && tables && progress && used);
-    const NewDayData data{*db, *tables, *progress, *used};
+    const auto team = SponsorTeam::load(vfs, &error);
+    REQUIRE(db && tables && progress && used && team);
+    const NewDayData data{*db, *tables, *progress, *used, *team};
 
     SaveState s;
     s.start_conquest("TEST");

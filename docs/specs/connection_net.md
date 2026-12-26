@@ -1,6 +1,7 @@
 # CONNECTION NET: the news, the BBS and MAIL (pages 3, 17, 18, 19)
 
 **Changelog**
+- 2026-12-26: the team's letters (team.md) and all kinds of values. A weekly letter's three parts are all in the writer's strings; we had taken one of three strings by part.
 - 2026-12-26: START on a post opens RIVAL INFO.
 - 2026-12-26: first version; everything built (`src/game/connection_net.hpp`, `connection_text.hpp`, `net_page.hpp`, `connection_page.cpp`, `news_page.cpp`, `boards_page.cpp`, `mail_page.cpp`).
 
@@ -52,13 +53,14 @@ node (−1 beside it), at +512 the list's first (−1 beside it), at +516 how ma
 | 12 | the parts, 16 bytes each: the part's text and three values to fill in |
 
 Entry 3125 describes the 127 letters in 12 bytes each: flags (8 a challenge, 0x40 for the box IMPORTANT), the driver who writes or −1 at +4, and the kinds of its three values from +8 (−1 none).
-0–114 come by the events; 115–126 are written by the sponsors' team, the last three every week and out of three parts [the port doesn't have the team yet].
+0–114 come by the events; 115–126 are written by the sponsors' team, the last three every week and out of three parts (team.md).
 
 - **A letter comes** (0x340C90) on top of its box. A box holds 120: a full one first loses the last letter that was read, or its last if none was.
 - **Values** (0x233100, 0x31B1A0): kind 0 the player's name; 29 a car (+0x568C); 44 a course (+0x566E); 47 and 48 battles won and lost (+0x24, +0x26). The weekly letters have
-  more: 26 a car; 32, 35, 38, 41 courses; 33, 36, 39, 42 a driver by string 1728, 34, 37, 40, 43 by string 1087; 15, 16, 17, 27, 28, 30, 31 numbers with decimals; the others whole numbers.
+  more: 26 a car; 32, 35, 38, 41 courses; 33, 36, 39, 42 a driver by string 1728, 34, 37, 40, 43 by string 1087; 15, 16, 17 with decimals: a hundred times the second rank's races won, placed and unplaced over all of the **third** rank's, as the program has it; 27 and 28 the torque (kg·m) and power (PS) of the
+  car in use, 30 and 31 those of the team's car; the others whole numbers.
 - **Accepting a challenge** (0x233AD0): the letter becomes 2, then the events all of whose conditions are of the kinds 52–59 or 68. For letters 118–120 the team's
-  state (+0x566D) goes from 4 to 5, or else to 7; what the team does with it is open [?] (0x22DD30).
+  state (+0x566D) goes from 4 to 5, or else to 7 (team.md §4).
 
 ## 4. The port's older saves
 
@@ -69,7 +71,7 @@ letters it should have had. A save of the original that was played on in the por
 
 - News: 4394 + number; "No." 3749 with number + 1; the time 3750.
 - Posts: subjects, writers and texts of BE FREE from 9641, 9367 and 9093, those of the courses' boards from the tables at 0x3DB980, 0x3DB9D0 and 0x3DBA20.
-- Letters: subject 4013, sender 4140, text 4267 + letter. The weekly ones' parts: 10113, 10014 and 9915 + part (99 each), their values' kinds in entries 3128, 3129 and 3130, three bytes a part.
+- Letters: subject 4013, sender 4140, text 4267 + letter. The weekly ones' parts: 10113, 10014 or 9915 + part (99 each) for letters 124, 125 and 126, their values' kinds in entries 3128, 3129 and 3130, three bytes a part.
 - A driver is written by 3795: the writer's string, a stroke, string 1728 + driver. Letters from 115 on are by the drivers 447, 467 and 487 in turn. The player's own posts have the player's name.
 - A day: 3755 + weekday with the day, 999 at most. New subjects are in palette 3.
 

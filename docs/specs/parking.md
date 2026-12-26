@@ -87,7 +87,7 @@ The page's own numbers (+0x4 of its state object). OK, unless said otherwise, le
 | 15 | "Enable shift assist?" (0x267FA8): preset by the last of the option switches; a car whose lowest ratio is above 0 always has it, and choosing is refused. Up and down |
 | 18, 19, 20 and 21, 25 | after a race (§5): a part, a sticker, a car and its name, a friend |
 | 22, 24 | after a sponsor's test (0x272DF0): the contract, or none; screens 19,460 or 19,461 and 19,459 over 19,650 (sponsors.md §3) |
-| 23, 27–29 | after a race for a part (§6) |
+| 27, 28, 29 | after a race with the team (team.md §5): it lost, screen 19,676 (717 in, 718 loop) with the bubble (571) and line 22; the part it raced for, 3875 in a message over the same; it won, line 23. They go without an animation |
 
 The battle asks in this order (0x267FA8): the money, the stake, the assist. What is at stake is race_rewards.md's.
 
@@ -138,8 +138,7 @@ Then the day goes on by half and the garage (page 12) follows, not the parking a
 ## 6. Open
 
 - Rain and snow in the lots (formats/parking_lot.md §5).
-- The words of those who race for a part (0x2699A0, 0x26AD80): one of 24 texts from 10,212, 10,236 or 10,260 by their temper, chosen by 0x3209D0 with up to three figures of the player's career (0x233100). Ours leaves the bubble empty.
-- States 23 and 27–29.
+- State 23.
 - The scene before a race (+0xF04 of the race's row: 2 at a first meeting with kinds 3, 4, 7, 13, 14, 15; 3 for the second of a pair).
 - Races of kinds 1 and 2 have a ghost of the driver (table 0x3D8900); in ours they are driven alone.
 - Another unknown driver after a win (0x32C2B0).

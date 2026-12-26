@@ -260,6 +260,8 @@ if(TXRD2R_BUILD_APP)
     src/game/rival_list.cpp
     src/game/mail_page.cpp
     src/game/sponsors.cpp
+    src/game/sponsor_team.cpp
+    src/game/rival_challenge.cpp
     src/game/race_entry_page.cpp
     src/game/practice_page.cpp
     src/game/test_run_page.cpp
@@ -307,7 +309,7 @@ if(TXRD2R_BUILD_APP)
     add_executable(txrd2r_game_tests tests/test_main.cpp tests/test_boot.cpp tests/test_screen_view.cpp tests/test_parts.cpp
         tests/test_gearing.cpp tests/test_car_setup.cpp tests/test_car_record.cpp tests/test_parts_shop.cpp tests/test_used_stock.cpp
         tests/test_course_data.cpp
-        tests/test_metric.cpp tests/test_sponsors.cpp tests/test_weather_dolls.cpp tests/test_connection_net.cpp tests/test_news_show.cpp tests/test_rival_list.cpp
+        tests/test_metric.cpp tests/test_sponsors.cpp tests/test_weather_dolls.cpp tests/test_connection_net.cpp tests/test_news_show.cpp tests/test_rival_list.cpp tests/test_sponsor_team.cpp
         tests/test_car_contact.cpp tests/test_car_hearing.cpp tests/test_car_sounds.cpp tests/test_course.cpp tests/test_course_ground.cpp tests/test_course_line.cpp tests/test_course_walls.cpp tests/test_driving_controls.cpp tests/test_engine_sound.cpp tests/test_new_day.cpp tests/test_parking.cpp tests/test_race_calendar.cpp tests/test_race_camera.cpp tests/test_race_sight.cpp tests/test_race_hud.cpp tests/test_corner_arrows.cpp tests/test_course_guide.cpp tests/test_parts_motion.cpp tests/test_race_results.cpp tests/test_race_lamps.cpp tests/test_car_flames.cpp tests/test_tyre_smoke.cpp tests/test_race_music.cpp tests/test_echo.cpp tests/test_race_rules.cpp tests/test_race_rewards.cpp tests/test_rival_driver.cpp tests/test_pad.cpp tests/test_versus.cpp tests/test_versus_room.cpp)
     target_link_libraries(txrd2r_game_tests PRIVATE txrd2r_game)
     add_test(NAME game COMMAND txrd2r_game_tests)

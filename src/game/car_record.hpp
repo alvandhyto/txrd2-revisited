@@ -29,6 +29,7 @@ public:
     int count() const { return static_cast<int>(data_.size() / kSize); }
     // 0x328660: preset `n` as a car record; empty when there is no such preset.
     std::vector<u8> record(const CarDatabase& db, int n) const;
+    int course(int n) const { return data_[kSize * static_cast<u32>(n) + 72]; } // where its driver races
 
 private:
     std::vector<u8> data_;

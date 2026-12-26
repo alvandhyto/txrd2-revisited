@@ -26,5 +26,6 @@ tables and NTSC-U addresses, and every claim is tagged [C], [I] or [?].
 - [rival_info.md](rival_info.md): the rivals' list, their profiles, and driving a companion's car (page 36)
 - [weather_dolls.md](weather_dolls.md): the dolls that fix the weather, and the ??? shop (pages 16 and 5)
 - [connection_net.md](connection_net.md): the news, the BBS and MAIL (pages 3, 17, 18, 19)
+- [team.md](team.md): the driver who comes with the second stage: letters, cars, challenges, lines
 - [sponsors.md](sponsors.md): the sponsors' contracts and the test drives for them (page 43)
 - [vs_battle.md](vs_battle.md): VS BATTLE's pages for two players (page 47)
