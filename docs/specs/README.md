@@ -23,5 +23,7 @@ tables and NTSC-U addresses, and every claim is tagged [C], [I] or [?].
 - [progress.md](progress.md): day and night in the Conquest, and what opens as it is played
 - [course_data.md](course_data.md): COURSE INFORMATION, a course's lengths over its model
 - [parking.md](parking.md): the parking areas, where rivals are met, and the races against them
+- [weather_dolls.md](weather_dolls.md): the dolls that fix the weather, and the ??? shop (pages 16 and 5)
+- [connection_net.md](connection_net.md): the news, the BBS and MAIL (pages 3, 17, 18, 19)
 - [sponsors.md](sponsors.md): the sponsors' contracts and the test drives for them (page 43)
 - [vs_battle.md](vs_battle.md): VS BATTLE's pages for two players (page 47)

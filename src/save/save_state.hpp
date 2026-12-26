@@ -244,6 +244,9 @@ private:
     friend class Career; // the counters of the Conquest, which only a race's end writes
     friend class RaceCalendar;
     friend class Progress;
+    friend class NewsList;
+    friend class MessageBoards;
+    friend class Mailbox;
     friend class NewDay;
     friend class ParkingBoard;
     friend class RecordBook; // the lists of best runs

@@ -1,6 +1,7 @@
 # Spec: day and night in the Conquest, and what opens as it is played
 
 Changelog
+- 2026-12-26: letters really come and news have their time (connection_net.md); the 10th and 11th and the last two boards were the wrong way round.
 - 2026-12-24: §4: what the night's words mark, as far as COURSE INFORMATION shows it.
 - 2026-12-23: first version: the list of events, the guide's messages, the change of day and night, the weather, the week's titles, what is
   waiting to be read. Ours ran beside the game's routines over 24 made-up careers of 240 steps each, the whole save and the random numbers
@@ -53,12 +54,12 @@ Kinds 64, 69–71 and 76–78 exist in the program and not on the disc.
 | 21 | driver *a* may be met (byte +4 of the driver's six at +0x49CC) |
 | 22 | an invitation of sponsor *a* (+0xCE44; the first 20 also at +0xCE4C) |
 | 23 | a piece of news: 16 bytes at +0x5844, 295 at most, count +0x6AB4: the console's clock in six bytes, whether it was read at +8, *a* at +12; and a bit at +0x6AB8 |
-| 24 | a letter, in the second box; and a bit at +0x8E98 |
+| 24 | a letter (connection_net.md §3); and a bit at +0x8E98 |
 | 25, 26 | a car or a part on sale (frontend.md §13.3) |
 | 27 | course *a*, open for one day |
 | 28, 29 | bit *a* at +0xD044, +0xD048: the races of the second and third rank |
 
-**The boards**: posts of 8 bytes from +0x6AE0, everybody's board first and then a course's each, with 274, 51, 55, 59, 58, 62, 63, 70, 67, 56, 57, 64, 29, 31, 29, 28, 17, 28, 24 and 21 posts. The kinds of the events have the 10th and 11th and the last two boards the other way round.
+**The boards**: posts of 8 bytes from +0x6AE0, everybody's board first and then a course's each, with 274, 51, 55, 59, 58, 62, 63, 70, 67, 57, 56, 64, 29, 31, 29, 28, 17, 28, 21 and 24 posts. Two pairs of them lie the other way round in the save (connection_net.md §2).
 
 At a new game 13 and 14 of the first course and 35, 37, 38 and 39 of the second are among the drivers who may be met. Of the 357 rivals 271 come at night only and 86 by day (their
 row's word +0x34, formats/race_table.md §4).

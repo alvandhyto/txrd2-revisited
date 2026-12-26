@@ -225,8 +225,13 @@ bool open_conquest(SaveState& save, const Vfs& vfs, const CarDatabase& cars, u32
 
 void bring_up_to_date(SaveState& save, const Vfs& vfs, const CarDatabase& cars)
 {
-    if (!save.conquest_started() || Progress::begun(save)) return;
+    if (!save.conquest_started()) return;
     std::string error;
+    if (!Mailbox::mended(save)) {
+        if (const auto letters = Mailbox::load(vfs, &error)) Mailbox::mend(save, *letters);
+        else TXRD2R_LOG_ERROR("letters: %s", error.c_str());
+    }
+    if (Progress::begun(save)) return;
     u32 seed = 0x5EED0000u + static_cast<u32>(save.day());
     save.mend_old_save();
     save.clear_used_cars();

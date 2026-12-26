@@ -13,20 +13,9 @@ namespace txrd2r {
 namespace {
 
 constexpr u32 kStageMarks = 0xC88, kCourseDays = 0xD18, kStanding = 0xD6C, kDrivers = 0x49CC, kStrangers = 0x5838;
-constexpr u32 kNews = 0x5844, kNewsCount = 0x6AB4, kNewsHad = 0x6AB8, kPosts = 0x6AE0;
-constexpr u32 kMailHad = 0x8E98, kMail = 0x8EA8, kInvited = 0xCE44, kInvitedOut = 0xCE4C, kStickersOwned = 0xD03C;
+constexpr u32 kNewsHad = 0x6AB8, kMailHad = 0x8E98, kInvited = 0xCE44, kInvitedOut = 0xCE4C, kStickersOwned = 0xD03C;
 constexpr u32 kRankTwoOpen = 0xD044, kRankThreeOpen = 0xD048, kRacesWon = 0xD058;
-constexpr u32 kMailBytes = 8140;
-constexpr int kMailNodes = 120, kStickers = 40, kNewsMost = 295, kFirstSponsor = 20;
-
-// The twenty lists of posts, in bytes from +0x6AE0 (0x3411D0)
-constexpr std::array<u32, 20> kPostLists{0,    2192, 2600, 3040, 3512, 3976, 4472, 4976, 5536, 6520,
-                                         6072, 6976, 7488, 7720, 7968, 8200, 8424, 8560, 8976, 8784};
-// The same by board, the first one everybody's and the others a course's in the courses' order, with how many posts each has (0x341370)
-constexpr std::array<std::array<u32, 2>, 20> kBoards{{{0, 274}, {2192, 51}, {2600, 55}, {3040, 59}, {3512, 58}, {3976, 62}, {4472, 63},
-                                                     {4976, 70}, {5536, 67}, {6072, 56}, {6520, 57}, {6976, 64}, {7488, 29}, {7720, 31},
-                                                     {7968, 29}, {8200, 28}, {8424, 17}, {8560, 28}, {8784, 24}, {8976, 21}}};
-constexpr u8 kPostNew = 1, kPostAnswered = 3, kMailAccepted = 2;
+constexpr int kStickers = 40, kFirstSponsor = 20;
 
 // How an event's conditions go together. (0x3C7E20)
 bool holds(int rule, const std::vector<bool>& c)
@@ -92,8 +81,10 @@ std::optional<Progress> Progress::load(const Vfs& vfs, std::string* error)
 {
     const auto events = vfs.load(kEvents, error);
     const auto messages = events ? vfs.load(kMessages, error) : std::nullopt;
-    if (!messages) return std::nullopt;
+    auto letters = messages ? Mailbox::load(vfs, error) : std::nullopt;
+    if (!letters) return std::nullopt;
     Progress p;
+    p.letters_ = std::move(*letters);
     p.events_ = parse_events(*events);
     p.messages_ = parse_events(*messages);
     if (p.events_.empty() || p.messages_.empty()) {
@@ -113,35 +104,38 @@ bool Progress::begun(const SaveState& save)
 Progress::Unread Progress::unread(const SaveState& s)
 {
     Unread n;
-    for (u32 i = 0; i < std::min(s.word(kNewsCount), static_cast<u32>(kNewsMost)); ++i) n.news += s.word(kNews + 16 * i + 8) == 0;
-    for (const u32 box : {kMail, kMail + kMailBytes}) {
-        int node = s.half(box + 4 * kMailNodes + 4);
-        for (int i = 0; i < s.half(box + 4 * kMailNodes + 8) && node >= 0 && node < kMailNodes; ++i) {
-            n.letters += s.bytes_[box + 520 + 60u * static_cast<u32>(s.half(box + 4u * static_cast<u32>(node) + 2))] == 0;
-            node = s.half(box + 4u * static_cast<u32>(node));
-        }
-    }
-    for (std::size_t b = 0; b < kBoards.size(); ++b) {
-        if (b > 0 && (s.unlocked_courses() >> (b - 1) & 1u) == 0) continue;
-        for (u32 i = 0; i < kBoards[b][1]; ++i) n.posts += s.bytes_[kPosts + kBoards[b][0] + 8 * i] == kPostNew;
-    }
+    for (int i = 0; i < NewsList::count(s); ++i) n.news += !NewsList::item(s, i).read;
+    for (int box = 0; box < Mailbox::kBoxes; ++box) n.letters += Mailbox::unread(s, box);
+    for (int b = 0; b < MessageBoards::kBoards; ++b)
+        if (b == 0 || (s.unlocked_courses() >> (b - 1) & 1u) != 0) n.posts += MessageBoards::unread(s, b);
     return n;
 }
 
-void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables) const
+void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables) const { run(s, db, tables, [](int) { return true; }); }
+
+void Progress::answered(SaveState& s, const CarDatabase& db, const RaceTables& tables, int board) const
+{
+    run(s, db, tables, [&](int kind) { return kind == 21 + board; });
+}
+
+void Progress::accepted(SaveState& s, const CarDatabase& db, const RaceTables& tables) const
+{
+    run(s, db, tables, [](int kind) { return kind == 68 || (kind >= 52 && kind <= 59); });
+}
+
+void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables, const std::function<bool(int)>& looks_at) const
 {
     const auto bit = [&](u32 at, int n) { return n >= 0 && (s.word(at + 4u * static_cast<u32>(n >> 5)) >> (n & 31) & 1u) != 0; };
     const auto set_bit = [&](u32 at, int n) {
         const u32 w = at + 4u * static_cast<u32>(n >> 5);
         s.set_word(w, s.word(w) | 1u << (n & 31));
     };
-    const auto post = [](int list, int n) { return kPosts + kPostLists[static_cast<std::size_t>(list)] + 8u * static_cast<u32>(n); };
     const auto driver = [](int n) { return kDrivers + 6u * static_cast<u32>(n); };
 
     const auto condition = [&](const GameEvent::Item& c) {
         const int a = c.a;
-        if (c.kind >= 1 && c.kind <= 20) return s.bytes_[post(c.kind - 1, a)] >= 2; // read
-        if (c.kind >= 21 && c.kind <= 40) return s.bytes_[post(c.kind - 21, a)] == kPostAnswered;
+        if (c.kind >= 1 && c.kind <= 20) return MessageBoards::state(s, c.kind - 1, a) >= MessageBoards::kRead;
+        if (c.kind >= 21 && c.kind <= 40) return MessageBoards::state(s, c.kind - 21, a) == MessageBoards::kAnswered;
         if (c.kind >= 41 && c.kind <= 59) return static_cast<i32>(s.word(kCourseDays + 4u * static_cast<u32>(c.kind - 41))) >= a;
         switch (c.kind) {
         case 60: return std::min(static_cast<i32>(s.word(SaveState::kDayOffset)), 999) >= a;
@@ -152,15 +146,7 @@ void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables
                 if (tables.drivers[static_cast<std::size_t>(i)].group == a && s.half(driver(i) + 2) <= 0) return false;
             return true;
         case 67: return s.half(driver(a)) > 0;
-        case 68: { // a letter of challenge was accepted
-            int node = s.half(kMail + 4 * kMailNodes + 4);
-            for (int i = 0; i < s.half(kMail + 4 * kMailNodes + 8) && node >= 0 && node < kMailNodes; ++i) {
-                const u32 letter = kMail + 520 + 60u * static_cast<u32>(s.half(kMail + 4u * static_cast<u32>(node) + 2));
-                if (static_cast<i32>(s.word(letter + 8)) == a && s.bytes_[letter] == kMailAccepted) return true;
-                node = s.half(kMail + 4u * static_cast<u32>(node));
-            }
-            return false;
-        }
+        case 68: return Mailbox::accepted(s, a);
         case 72: return static_cast<i32>(s.word(kStanding)) >= a;
         case 73: {
             int owned = 0;
@@ -175,7 +161,7 @@ void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables
 
     const auto had = [&](const GameEvent::Item& r) {
         const int a = r.a;
-        if (r.kind >= 1 && r.kind <= 20) return s.bytes_[post(r.kind - 1, a)] != 0;
+        if (r.kind >= 1 && r.kind <= 20) return MessageBoards::state(s, r.kind - 1, a) != MessageBoards::kNone;
         switch (r.kind) {
         case 21: return s.bytes_[driver(a) + 4] != 0;
         case 22: return bit(kInvited, a);
@@ -193,8 +179,8 @@ void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables
     const auto give = [&](const GameEvent::Item& r) {
         const int a = r.a;
         if (r.kind >= 1 && r.kind <= 20) {
-            s.bytes_[post(r.kind - 1, a)] = kPostNew;
-            s.set_word(post(r.kind - 1, a) + 4, s.word(SaveState::kDayOffset));
+            s.bytes_[MessageBoards::at(r.kind - 1, a)] = MessageBoards::kNew;
+            s.set_word(MessageBoards::at(r.kind - 1, a) + 4, s.word(SaveState::kDayOffset));
             return;
         }
         switch (r.kind) {
@@ -203,18 +189,14 @@ void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables
             set_bit(kInvited, a);
             if (a < kFirstSponsor) set_bit(kInvitedOut, a);
             break;
-        case 23: {
-            // PLACEHOLDER: its first six bytes are the console's clock, which the page with the news will need
-            const u32 n = s.word(kNewsCount);
-            if (n < static_cast<u32>(kNewsMost)) {
-                std::fill_n(s.bytes_.begin() + kNews + 16 * n, 16, u8{0});
-                s.set_word(kNews + 16 * n + 12, static_cast<u32>(a));
-                s.set_word(kNewsCount, n + 1);
-            }
+        case 23:
+            NewsList::add(s, a);
             set_bit(kNewsHad, a);
             break;
-        }
-        case 24: set_bit(kMailHad, a); break; // PLACEHOLDER: the letter itself waits for the page that shows it
+        case 24:
+            if (static_cast<std::size_t>(a) < letters_.size()) Mailbox::deliver(s, letters_[static_cast<std::size_t>(a)], a);
+            set_bit(kMailHad, a);
+            break;
         case 25: {
             const CarSpec* c = db.car(a);
             s.unlock_car(a, c && c->special != 0);
@@ -236,6 +218,7 @@ void Progress::run(SaveState& s, const CarDatabase& db, const RaceTables& tables
         more = false;
         for (const GameEvent& e : events_) {
             if (std::all_of(e.rewards.begin(), e.rewards.end(), had)) continue;
+            if (!std::all_of(e.conditions.begin(), e.conditions.end(), [&](const GameEvent::Item& i) { return looks_at(i.kind); })) continue;
             std::vector<bool> c;
             for (const GameEvent::Item& i : e.conditions) c.push_back(condition(i));
             if (!holds(e.need, c)) continue;
@@ -275,7 +258,7 @@ void Progress::tell(SaveState& s) const
         case 8: return (s.word(SaveState::kUnlockedCourses + word) >> (c.a & 31) & 1u) != 0;
         default:
             if (c.kind < 9 || c.kind > 19) return false;
-            return s.bytes_[kPosts + kPostLists[static_cast<std::size_t>(c.kind - 8)] + 8u * static_cast<u32>(c.a)] != 0;
+            return MessageBoards::state(s, c.kind - 8, c.a) != MessageBoards::kNone;
         }
     };
     std::vector<int> ids;

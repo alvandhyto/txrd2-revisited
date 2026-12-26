@@ -535,6 +535,10 @@ private:
         else if (page == kSponsorPage) next = make_sponsor_page();
         else if (page == kMysteriousShopPage) next = make_mysterious_shop_page();
         else if (page == kDollPage) next = make_doll_page();
+        else if (page == kConnectionPage) next = make_connection_page();
+        else if (page == kNewsPage) next = make_news_page();
+        else if (page == kBoardsPage) next = make_boards_page();
+        else if (page == kMailPage) next = make_mail_page();
         else if (page == kConquestHubPage) next = make_conquest_hub_page();
         else if (page == kNightHubPage) next = make_night_hub_page();
         else if (page == kShopPage) next = make_shop_page();

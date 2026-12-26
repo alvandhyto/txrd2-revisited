@@ -176,6 +176,8 @@ Placeholders: no replay after a race. Races don't wear the car.
   `RaceSession::own_record` is the car lent for it, `back_page` where the race returns to; `src/game/sponsors.*` keeps the contracts in the save.
 - Page 16, MYSTERIOUS SHOP, and page 5, DOLL (`src/game/mysterious_shop_page.cpp`, `src/game/doll_page.cpp`, `src/game/weather_dolls.hpp`,
   weather_dolls.md): four dolls that fix the weather of the next day or night.
+- Pages 3, 18, 17 and 19, CONNECTION NET (`src/game/connection_page.cpp`, `news_page.cpp`, `boards_page.cpp`, `mail_page.cpp`; connection_net.md): the news, the
+  boards and the letters. What they share is `net_page.hpp`: states whose screens come and go.
 - Page 26, PRACTICE (`src/game/practice_page.cpp`, frontend.md §26): the start, the goal and the run between them, with RETRY in its pause menu and
   results.
 - Page 4, COURSE INFORMATION (`src/game/course_data_page.cpp`, course_data.md): the choice of a course and way, and the sheet over the course's model, which

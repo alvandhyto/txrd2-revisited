@@ -1287,7 +1287,7 @@ frames (items 11–19, 80×80 gold), group 34 the tiles. Help texts 2830 + curso
 |---|---|---|---|
 | 0 | 983 PLAYER'S CAR | 2830 | page 25 |
 | 1 | 984 TUNE UP | 2831 | page 44 |
-| 2 | 985 CONNECTION NET | 2832 | page 3 |
+| 2 | 985 CONNECTION NET | 2832 | page 3 (connection_net.md) |
 | 3 | 986 PLAYER STATS | 2833 | page 41 |
 | 4 | 987 RIVAL INFO | 2834 | page 36 |
 | 5 | 988 SPONSOR INFO | 2835 | page 40 |

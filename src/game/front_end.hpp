@@ -133,6 +133,12 @@ inline constexpr int kMysteriousShopPage = 16;
 std::unique_ptr<FrontEndPage> make_mysterious_shop_page();
 inline constexpr int kDollPage = 5;
 std::unique_ptr<FrontEndPage> make_doll_page();
+// CONNECTION NET: its menu, INFORMATION, the BBS and MAIL
+inline constexpr int kConnectionPage = 3, kNewsPage = 18, kBoardsPage = 17, kMailPage = 19;
+std::unique_ptr<FrontEndPage> make_connection_page();
+std::unique_ptr<FrontEndPage> make_news_page();
+std::unique_ptr<FrontEndPage> make_boards_page();
+std::unique_ptr<FrontEndPage> make_mail_page();
 std::unique_ptr<FrontEndPage> make_test_run_page();
 inline constexpr int kShopPage = 39;
 std::unique_ptr<FrontEndPage> make_car_dealer_page();

@@ -114,7 +114,8 @@ void SaveState::mend_old_save()
     no_car(0x575C); // the unknown driver
     std::fill_n(bytes_.begin() + 0x5834, 3, u8{0});
     bytes_[0x5837] = 4;
-    for (const u32 box : {0x8EA8u, 0x8EA8u + 8140u}) clear_list(box, 120);
+    for (const u32 box : {0x8EA8u, 0x8EA8u + 8140u}) clear_list(box, 127); // the letters
+    set_half(0x8EA8 + 518, 1);                                                       // Mailbox::mended
 }
 
 void SaveState::reset_conquest()
