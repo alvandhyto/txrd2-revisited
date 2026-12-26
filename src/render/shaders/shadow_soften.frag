@@ -31,6 +31,9 @@ float shade(vec4 look, bool sun)
 {
     if (look.x <= 0.0) return 0.0;
     const int places = int(s.size.w + 0.5);
+    // Most of the picture has nothing near it. One look at a copy so small that its pixels are wider than the round tells.
+    const vec4 about = textureLod(shape, in_uv, ceil(log2(4.0 * look.w * s.size.z)));
+    if ((sun ? about.r : about.b) <= 0.0) return 0.0;
     const vec2 near = mean(look.w, places / 2, sun);
     if (near.x < 0.002) return 0.0;
     const float height = (1.0 - near.y / near.x) * s.most.x;

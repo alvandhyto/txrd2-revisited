@@ -208,6 +208,9 @@ A phone's graphics chip (and Apple's in a Mac) draws a picture tile by tile, in 
   (`forget.vert`), not by a new pass, and only the finished picture leaves the chip.
 - **No alpha test where nothing is cut out.** The chip skips what lies hidden behind solid things, but not if a shader could leave pixels out. `course.frag` is therefore built
   twice, with and without the test (`course_cut.frag` in `tools/build_shaders.py`).
+- **Shadows.** `shadow_soften.frag` first looks at a tiny copy of the shape, which tells where there is nothing to soften: most of the picture.
+On an M4 Mac at 2868 x 1320 with everything at its highest, one pass and the two shaders brought the graphics time of a night race from 4.6 to 3.5 ms (2026-12-26);
+the resolution then costs the most, the finest shadow and the samples follow, and textures, distance and reflections next to nothing.
 `--timing` (APP.md "Headless runs") measures it.
 
 ## Placeholders and known gaps (each also marked in code)
