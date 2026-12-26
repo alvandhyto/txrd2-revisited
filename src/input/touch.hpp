@@ -40,7 +40,7 @@ struct TouchLayout {
         bool operator==(const Place&) const = default;
     };
     static constexpr int kLeast = 50, kMost = 200;
-    static constexpr std::size_t kPlaces = 13 + kHudPieces; // TouchControl::Id from Steer to Fps
+    static constexpr std::size_t kPlaces = 14 + kHudPieces; // TouchControl::Id from Steer to Fps
     std::array<Place, kPlaces> places{};
 
     bool operator==(const TouchLayout&) const = default;
@@ -73,7 +73,7 @@ struct TouchSettings {
 struct TouchControl {
     enum class Id : u8 {
         DPad, Ok, Back, L1, L2, R1, R2, Start,                                                           // menus
-        Steer, SteerLeft, SteerRight, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Pause, // driving
+        Steer, SteerLeft, SteerRight, Accel, Brake, SideBrake, ShiftUp, ShiftDown, View, BackView, Light, Passing, Hazards, Pause, // driving
         Car, Race, Map, CourseBar, Meters, Dials, Bars, Mirror, Fps,                                     // HudPiece, only in the editor
         Smaller, Bigger, Hide, Reset, Done, Turn,                                                            // the editor's own
         Skip,                                                                                            // movies

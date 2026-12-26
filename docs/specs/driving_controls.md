@@ -1,6 +1,7 @@
 # Spec: from the pad to steering and pedals
 
 Changelog
+- 2026-12-26: the port's hazard lights, bit 0x400 (§6).
 - 2026-12-23: §5: a player's car after the end. The keyboard is §6.
 - 2026-12-23: the brake key reverses on its second tap (§6).
 - 2026-12-23: the direct way to the wheels (§4) is written and compared, rivals use it; what LIGHT and PASSING do, and the rivals' controls, moved to
@@ -113,8 +114,12 @@ The brake key is also the reverse pedal, on the second tap. A press that starts 
 in), or within 20 frames of the press before, asks for reverse for as long as the key is held: it brakes until the car stands, then
 it is BACK instead. In reverse gear it is BACK at once. Every other press brakes, however long it is held. The pad's buttons don't do this.
 
+**Hazard lights** are the port's own too (race_place.md §4): bit 0x400 in the first frame of a press of SELECT (logical 0, which the
+original doesn't use while driving and BUTTON CONFIG can't move), of the key H, or of the touch screen's button. Being in the record it
+goes over the network like the rest.
+
 ## 7. Open
 
 - The controls of a car that drives by itself (0x1C4790).
-- Bits 0x400 and 0x800, which no pad sets (race_place.md §4).
+- Bits 0x400 and 0x800, which no pad sets in the original (race_place.md §4).
 - Vibration. The figure the steering leaves at car +0xC2C (0x166A60, 0x166920) is read by 0x1BB720, for steering wheels [I].

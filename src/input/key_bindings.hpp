@@ -12,13 +12,13 @@
 namespace txrd2r {
 
 enum class KeyFunction : u8 {
-    // The ten functions of BUTTON CONFIG in its order (frontend.md §6.10), then PAUSE.
-    Accel, Brake, SideBrake, ShiftUp, ShiftDown, Back, ViewChange, BackView, Passing, Light, Pause,
+    // The ten functions of BUTTON CONFIG in its order (frontend.md §6.10), then PAUSE and the port's own HAZARDS.
+    Accel, Brake, SideBrake, ShiftUp, ShiftDown, Back, ViewChange, BackView, Passing, Light, Pause, Hazards,
     MenuOk, MenuCancel, Up, Down, Left, Right,
     // The pad's other buttons, in menus.
     MenuL1, MenuR1, MenuL2, MenuR2, MenuSelect, MenuStart,
 };
-inline constexpr int kKeyFunctions = 23;
+inline constexpr int kKeyFunctions = 24;
 inline constexpr int kButtonConfigFunctions = 10; // the ones with a name in the game's own text
 
 constexpr u32 key_function_bit(KeyFunction f) { return 1u << static_cast<u32>(f); }

@@ -12,7 +12,8 @@ VersusRace::VersusRace(std::array<Entrant, 2> cars, CourseCars& field, const Rac
 net::Rollback::Input VersusRace::guess(const net::Rollback::Input& last) const
 {
     DrivingControls c = DrivingControls::unpack(last);
-    constexpr u16 kPresses = DrivingControls::kShiftUp | DrivingControls::kShiftDown | DrivingControls::kLight | DrivingControls::kPause;
+    constexpr u16 kPresses = DrivingControls::kShiftUp | DrivingControls::kShiftDown | DrivingControls::kLight | DrivingControls::kHazards
+        | DrivingControls::kPause;
     c.buttons = static_cast<u16>(c.buttons & ~kPresses);
     return c.pack();
 }

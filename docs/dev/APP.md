@@ -265,8 +265,8 @@ garage only plays the refusal sound (no message, as far as traced); the shop pag
 An addition of the port; `--no-extras` leaves it out, and then the device list is the original's.
 - **The page.** A fourth line in the device list opens it (`OptionState::Keyboard`; `option_menu.cpp` for the rules,
   `option_page.cpp` for the drawing). It is made of the game's own screens: 19,511's third line drawn once more 32 lower,
-  and the button page 19,518 without what belongs to two controllers. Twenty-three rows, ten on screen: the ten functions of
-  the button page, PAUSE, twelve menu functions (OK, CANCEL, the arrows, and L1, R1, L2, R2, SELECT and START in menus). A row shows its two keys as pictures ("Key pictures" below). The names the game doesn't have, and the help lines, are our own text.
+  and the button page 19,518 without what belongs to two controllers. Twenty-four rows, ten on screen: the ten functions of
+  the button page, PAUSE, HAZARD LIGHTS (the port's own), twelve menu functions (OK, CANCEL, the arrows, and L1, R1, L2, R2, SELECT and START in menus). A row shows its two keys as pictures ("Key pictures" below). The names the game doesn't have, and the help lines, are our own text.
 - **The drawing** beside the device list (2026-12-25, `src/menu/keyboard_picture.*`) is ours too, made from lines when it is first shown, so
   nothing comes from the disc. Its style was measured in the game's controller and wheel (19,511 pictures 4 and 5): 256x224, outlines two
   pixels wide and details one, RGB 161,150,143 at the top to 190 grey at the bottom, and a black shadow 3 right and 5 down, spread by 2

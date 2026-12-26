@@ -37,16 +37,16 @@ constexpr Named kNames[] = {
 
 constexpr const char* kFunctionKeys[kKeyFunctions] = {
     "accel", "brake", "side_brake", "shift_up", "shift_down", "back", "view_change", "back_view", "passing", "light",
-    "pause", "menu_ok", "menu_cancel", "up", "down", "left", "right",
+    "pause", "hazards", "menu_ok", "menu_cancel", "up", "down", "left", "right",
     "menu_l1", "menu_r1", "menu_l2", "menu_r2", "menu_select", "menu_start",
 };
 
 // The defaults of the files without a "version" line, one key each.
-constexpr u32 kFirstDefaults[kKeyFunctions] = {kSpace, 'f', '3', 'e', 'q', 'r', kBackspace, 'c', '1', 'z', 'p', kEnter, kEscape,
+constexpr u32 kFirstDefaults[kKeyFunctions] = {kSpace, 'f', '3', 'e', 'q', 'r', kBackspace, 'c', '1', 'z', 'p', 'h', kEnter, kEscape,
                                                kUpArrow, kDownArrow, kLeftArrow, kRightArrow, 'q', 'e', '1', '3', kTab, 'p'};
 
 constexpr int index(KeyFunction f) { return static_cast<int>(f); }
-bool for_driving(int f) { return f <= index(KeyFunction::Pause) || f == index(KeyFunction::Left) || f == index(KeyFunction::Right); }
+bool for_driving(int f) { return f <= index(KeyFunction::Hazards) || f == index(KeyFunction::Left) || f == index(KeyFunction::Right); }
 bool for_menus(int f) { return f >= index(KeyFunction::MenuOk); }
 bool together(int f, int g) { return (for_driving(f) && for_driving(g)) || (for_menus(f) && for_menus(g)); }
 bool has(const KeyBindings::Keys& keys, u32 key) { return key && std::find(keys.begin(), keys.end(), key) != keys.end(); }
@@ -99,7 +99,7 @@ std::string trimmed(const std::string& s)
 
 KeyBindings KeyBindings::defaults()
 {
-    return {{{{kUpArrow, 'w'}, {kDownArrow, 's'}, {kSpace}, {'e'}, {'q'}, {'r'}, {'v'}, {'c'}, {'1'}, {'z'}, {'p'},
+    return {{{{kUpArrow, 'w'}, {kDownArrow, 's'}, {kSpace}, {'e'}, {'q'}, {'r'}, {'v'}, {'c'}, {'1'}, {'z'}, {'p'}, {'h'},
               {kEnter}, {kEscape}, {kUpArrow, 'w'}, {kDownArrow, 's'}, {kLeftArrow, 'a'}, {kRightArrow, 'd'},
               {'q'}, {'e'}, {'1'}, {'3'}, {kTab}, {'p'}}}};
 }

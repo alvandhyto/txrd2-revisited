@@ -97,6 +97,12 @@ std::optional<Ink> drawing_at(Id id, PicturePoint p)
             if (on_line(p, {-0.12f, y - fall / 2}, {-0.68f, y + fall / 2}, 0.13f)) return kGold;
         return std::nullopt;
     }
+    case Id::Hazards: { // the warning triangle, one in the other
+        const auto triangle = [&](float size) { return in_shape(p, {{0, 0.12f - 0.84f * size}, {0.86f * size, 0.12f + 0.6f * size}, {-0.86f * size, 0.12f + 0.6f * size}}); };
+        if (triangle(0.3f)) return kGold;
+        if (triangle(0.56f)) return kPlate;
+        return triangle(1) ? std::optional(kDark) : std::nullopt;
+    }
     case Id::View: // a film camera
         if (in_box(p, -0.76f, 0.24f, 0.3f, 0.36f)) return kGold;
         if (in_box(p, -0.76f, -0.12f, 0.3f, 0.56f, 0.08f) || in_shape(p, {{0.3f, 0.12f}, {0.76f, -0.14f}, {0.76f, 0.56f}, {0.3f, 0.32f}})) return kDark;

@@ -12,7 +12,7 @@ Everything is measured in heights of the window from its top left corner. A mode
 | Use | Left | Right |
 |---|---|---|
 | `Menu` | d-pad, L1, L2 | CROSS (OK), TRIANGLE (back), START, R1, R2 |
-| `Drive` | steering; lights, passing light | accelerator, brake, hand brake (P); pause, view, look back |
+| `Drive` | steering; lights, passing light, hazard lights | accelerator, brake, hand brake (P); pause, view, look back |
 | `DriveManual` | the same | and the two buttons of a manual gearbox |
 | `Edit` | all of driving's controls, to be moved, and the editor's own buttons | |
 | `Skip` (movies) | a tap anywhere is START and CROSS | SKIP, which shows that it works |

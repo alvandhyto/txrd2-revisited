@@ -17,6 +17,7 @@ constexpr int kTableStep = 8, kPastGoal = 40; // segments
 constexpr int kLots = 19;                    // course numbers from here on
 const Real kZero = 0.0f;
 const Real kRaising = 0.05f;                 // of the headlamps, a frame
+constexpr int kBlink = 20;                   // frames the hazards are lit, and then dark: 90 times a minute
 constexpr int kStorm = 4;                    // the weather from which on they are lit by day
 
 physics::Vec3 flat(physics::Vec3 v)
@@ -69,15 +70,23 @@ void RaceCar::obey(const DrivingControls& controls, bool night, int weather)
     if (passing) lit ^= kHighLit;
     raised = lit & (kHeadLit | kHighLit) ? std::min(raised + kRaising, Real(1.0f)) : std::max(raised - kRaising, kZero);
     if (raised == Real(1.0f)) {
-        // the flash counts from when the lamps are up, and only then does WINKER TUNE light the winkers
+        // the flash counts from when the lamps are up
         if (passing) {
             --passing_;
             lit = passing_ / 8 % 2 == 1 ? steady ^ kHighLit : steady;
             if (passing_ <= 0) passing = false;
         }
-        if (winker_tune) lit ^= kWinkersLit;
     } else {
         lit &= static_cast<u8>(~(kHeadLit | kHighLit));
+    }
+    // Ours: the original lights the winkers of a car with WINKER TUNE as long as its headlamps shine (race_place.md §4).
+    if (controls.has(DrivingControls::kHazards)) {
+        hazards = !hazards;
+        blink_ = 0;
+    }
+    if (hazards) {
+        if (blink_ < kBlink) lit |= kWinkersLit;
+        blink_ = (blink_ + 1) % (2 * kBlink);
     }
     if (car->gear == -1) lit |= kReverseLit;
     if (controls.has(DrivingControls::kBrake)) lit |= kBrakeLit;

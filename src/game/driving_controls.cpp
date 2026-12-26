@@ -12,7 +12,7 @@ using ee::Real;
 
 // Logical buttons (input.md §1) by what they do while driving; a button map leads other buttons to them.
 enum Logical : int {
-    kPauseButton = 1, kLeft = 4, kRight = 5, kView = 6, kReverse = 7, kAccel = 8, kBrakePedal = 9, kDown = 10, kUp = 11,
+    kHazard = 0, kPauseButton = 1, kLeft = 4, kRight = 5, kView = 6, kReverse = 7, kAccel = 8, kBrakePedal = 9, kDown = 10, kUp = 11,
     kPass = 12, kHandBrake = 13, kLamp = 14, kBehind = 15, kStickUp = 18, kStickDown = 19, kStickLeft = 20, kStickRight = 21,
 };
 constexpr u32 bit(int logical) { return 1u << logical; }
@@ -35,7 +35,7 @@ constexpr KeySource kKeySources[] = {
     {KeyFunction::Accel, kAccel}, {KeyFunction::Brake, kBrakePedal}, {KeyFunction::SideBrake, kHandBrake},
     {KeyFunction::ShiftUp, kUp}, {KeyFunction::ShiftDown, kDown}, {KeyFunction::Back, kReverse},
     {KeyFunction::ViewChange, kView}, {KeyFunction::BackView, kBehind}, {KeyFunction::Passing, kPass},
-    {KeyFunction::Light, kLamp}, {KeyFunction::Pause, kPauseButton}, {KeyFunction::Left, kLeft},
+    {KeyFunction::Light, kLamp}, {KeyFunction::Pause, kPauseButton}, {KeyFunction::Hazards, kHazard}, {KeyFunction::Left, kLeft},
     {KeyFunction::Right, kRight},
 };
 
@@ -158,6 +158,7 @@ DrivingControls DrivingInput::frame(const PadState& pad, const PlayerControls& s
     set(settled & bit(kPauseButton), DrivingControls::kPause);
     set(held & bit(kBehind), DrivingControls::kBackView);
     set(pressed & bit(kLamp), DrivingControls::kLight);
+    set(pressed & bit(kHazard), DrivingControls::kHazards);
     set(held & bit(kReverse), DrivingControls::kBack);
     set(held & bit(kPass), DrivingControls::kPassing);
 

@@ -17,9 +17,9 @@ class Car;
 struct DrivingControls {
     enum Bit : u16 { // +0x10
         kShiftUp = 0x1, kShiftDown = 0x2, kThrottle = 0x4, kBrake = 0x8, kSteerLeft = 0x10, kSteerRight = 0x20,
-        kViewChange = 0x40, kBackView = 0x80, kPassing = 0x100, kBack = 0x200, kPause = 0x1000, kClutch = 0x2000,
+        kViewChange = 0x40, kBackView = 0x80, kPassing = 0x100, kBack = 0x200, kHazards = 0x400, kPause = 0x1000, kClutch = 0x2000,
         kLight = 0x4000, kSideBrake = 0x8000,
-    };
+    }; // kHazards is ours: the game has the bit, but nothing sets it (race_place.md §4)
     ee::Real throttle, brake, steer, side_brake; // +0x00 … +0x0C; steer −1 (left) to 1, the others 0 to 1
     u16 buttons = 0;
     bool direct = false; // +0x12, 2 in the game: the steering is the wheels' own, as a rival's is, not a pad's

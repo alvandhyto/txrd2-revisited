@@ -68,12 +68,19 @@ TXRD2R_TEST(race_lamps_rise_and_flash)
     CHECK(!night.racer.passing);
 }
 
-TXRD2R_TEST(race_winker_tune)
+TXRD2R_TEST(race_hazards)
 {
+    // Both winkers, 20 frames lit and 20 dark, with the headlamps on or off
+    Lamps day(false, 0);
+    for (int f = 0; f < 100; ++f) CHECK(day.frame(f == 0 ? DrivingControls::kHazards : 0) == (f / 20 % 2 == 0 ? 0xC0 : 0));
+    CHECK(day.frame(DrivingControls::kHazards) == 0 && !day.racer.hazards);
+    CHECK(day.frame(DrivingControls::kHazards) == 0xC0); // each time they begin lit
+
     Lamps night(true, 0);
-    night.racer.winker_tune = true;
-    CHECK(night.frame() == 0xCD);
-    CHECK(night.frame(DrivingControls::kLight) == 0); // only with the headlamps
+    CHECK(night.frame() == 0x0D); // the headlamps alone
+    CHECK(night.frame(DrivingControls::kHazards) == 0xCD);
+    CHECK(night.frame(DrivingControls::kLight) == 0xC0);
+    CHECK(night.frame(DrivingControls::kHazards) == 0);
 }
 
 TXRD2R_TEST(race_lamp_levels_and_beam)

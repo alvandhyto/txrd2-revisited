@@ -1,6 +1,7 @@
 # Spec: where a car stands in a race
 
 Changelog
+- 2026-12-26: §4: the port's hazard lights in place of WINKER TUNE's.
 - 2026-12-23: what reads the time in the air (§6).
 - 2026-12-23: §4 corrected and completed: which lamps are lit; the flash counts only while the headlamps are up.
 - 2026-12-23: past the end of the table (§3); the flag of a car that goes the wrong way (§5.1).
@@ -89,6 +90,11 @@ winkers. It is made anew each frame:
    while counter / 8 is odd, and at 0 the flash ends: two flashes of 8 frames. Also only at 1, a car with WINKER TUNE
    (record +0x3F = 1) has 0x40 and 0x80 the other way round, so both shine as long as the headlamps do.
 5. 0x20 in reverse gear, 0x10 while BRAKE (0x8) is held.
+
+**The port differs here.** Dhyto asked for it (2026-12-26): winkers that shine with the headlamps and never blink look like a fault.
+WINKER TUNE does nothing on the road. Every car has hazard lights with a switch of their own instead: bit 0x400 of the controls turns
+them on and off (the original's use of that bit isn't ported), and 0x40 and 0x80 are lit for 20 frames and dark for 20, whatever the
+other lamps do. They are off at the start of a race, and rivals don't use them.
 
 car_model.md §10 has what each looks like, course.md §9.4 the light on the road. `src/game/car_lamps.*`
 

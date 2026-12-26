@@ -963,7 +963,6 @@ private:
             d.racer.car = &d.car;
             d.racer.on = &*d.on;
             d.racer.layout = d.spec->drive;
-            d.racer.winker_tune = d.record[0x3F] == 1;
             d.racer.light_up(run.night, run.weather);
             run_->way->put(d.racer);
             d.lamps.emplace(run.night, d.record[0x3D]);

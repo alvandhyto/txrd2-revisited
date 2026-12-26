@@ -42,7 +42,7 @@ constexpr std::array<SettingWords, TouchSettings::kRows> kSettings{{
 }};
 
 constexpr std::array<const char*, TouchLayout::kPlaces> kPlaceNames{
-    "slider", "left", "right", "accel", "brake", "side_brake", "shift_up", "shift_down", "view", "back_view", "light", "passing", "pause",
+    "slider", "left", "right", "accel", "brake", "side_brake", "shift_up", "shift_down", "view", "back_view", "light", "passing", "hazards", "pause",
     "hud_car", "hud_race", "hud_map", "hud_course_bar", "hud_meters", "hud_dials", "hud_bars", "hud_mirror", "hud_fps"};
 static_assert(static_cast<std::size_t>(Id::Fps) - static_cast<std::size_t>(Id::Steer) + 1 == TouchLayout::kPlaces);
 
@@ -251,6 +251,7 @@ void TouchControls::lay_out()
             control(Id::SideBrake, r - 0.19f, 0.49f, 0.08f, 0.08f, 1.4f, 0, key(KeyFunction::SideBrake)),
             control(Id::Light, 0.135f, 0.10f, 0.055f, 0.045f, 1.3f, 0, key(KeyFunction::Light)),
             control(Id::Passing, 0.29f, 0.10f, 0.055f, 0.045f, 1.3f, 0, key(KeyFunction::Passing)),
+            control(Id::Hazards, 0.135f, 0.23f, 0.055f, 0.045f, 1.3f, 0, key(KeyFunction::Hazards)),
             control(Id::Pause, r - 0.135f, 0.10f, 0.055f, 0.045f, 1.3f, kPadStart, key(KeyFunction::Pause)),
             control(Id::View, r - 0.29f, 0.10f, 0.055f, 0.045f, 1.3f, 0, key(KeyFunction::ViewChange)),
             control(Id::BackView, r - 0.29f, 0.23f, 0.055f, 0.045f, 1.3f, 0, key(KeyFunction::BackView)),

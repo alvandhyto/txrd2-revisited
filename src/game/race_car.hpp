@@ -47,7 +47,7 @@ struct RaceCar {
     // What is lit, +0x18F2.
     static constexpr u8 kHeadLit = 0x1, kHighLit = 0x2, kSideLit = 0x4, kTailLit = 0x8, kBrakeLit = 0x10, kReverseLit = 0x20, kWinkersLit = 0xC0;
     u8 lit = 0;
-    bool winker_tune = false;  // the record's +0x3F
+    bool hazards = false;      // the port's own: both winkers blink, whatever the other lamps do
     physics::Real raised;      // +0x1904: the headlamps, 1 when they are up; every car's take the time of pop-up ones
 
     void light_up(bool night, int weather);     // at the start of a race
@@ -57,6 +57,7 @@ struct RaceCar {
 private:
     friend class RaceLine;
     int passing_ = 0;     // +0x1900: frames left, while above 0
+    int blink_ = 0;       // frames since the hazards went on
     int in_air_ = 0;      // +0x18D8, frames so far
     int turning_back_ = 0; // +0x18DC, frames that speak for a change of `wrong_way`
 };

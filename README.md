@@ -77,9 +77,9 @@ TUNE UP's TEST RUN drives the garage's current car on any course. PAUSE goes bac
 | Left / right arrow, A / D | steer | C | look back |
 | Space | hand brake | 1 | passing light |
 | R | reverse | Z | lights |
-| P | pause | | |
+| P | pause | H | hazard lights |
 
-Gamepads map by button position (south = Cross, east = Circle, north = Triangle, west = Square), the triggers are L2 and
+On a gamepad SELECT is the hazard lights. Gamepads map by button position (south = Cross, east = Circle, north = Triangle, west = Square), the triggers are L2 and
 R2, and the left stick moves in menus.
 
 Touch screen: `--touch` shows on-screen controls (docs/dev/TOUCH.md). iPhone: `tools/make_ios_project.sh` makes the Xcode project

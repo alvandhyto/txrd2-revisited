@@ -62,7 +62,7 @@ TXRD2R_TEST(driving_keys_are_buttons_pressed_all_the_way)
         {KeyFunction::Accel, kPadCross}, {KeyFunction::Brake, kPadSquare}, {KeyFunction::SideBrake, kPadR2},
         {KeyFunction::ShiftUp, kPadR1}, {KeyFunction::ShiftDown, kPadL1}, {KeyFunction::Back, kPadCircle},
         {KeyFunction::ViewChange, kPadTriangle}, {KeyFunction::BackView, kPadR3}, {KeyFunction::Passing, kPadL2},
-        {KeyFunction::Light, kPadL3}, {KeyFunction::Pause, kPadStart}, {KeyFunction::Left, kPadLeft},
+        {KeyFunction::Light, kPadL3}, {KeyFunction::Pause, kPadStart}, {KeyFunction::Hazards, kPadSelect}, {KeyFunction::Left, kPadLeft},
         {KeyFunction::Right, kPadRight},
     };
     const physics::Car car = moving_car();

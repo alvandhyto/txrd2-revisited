@@ -91,7 +91,7 @@ constexpr const char* kLayoutHelp = "Drag to move, pinch to resize.";
 constexpr int kLayoutHelpLeft = 48, kLayoutHelpTop = 256; // under the editor's own buttons
 constexpr const char* kKeysHelp = "Confirm, then press the new key. It works at once.";
 constexpr const char* kKeysWaitHelp = "Press the new key, or the same one to remove it.";
-constexpr const char* kOwnFunctionNames[] = {"PAUSE", "MENU OK", "MENU CANCEL", "UP", "DOWN", "LEFT", "RIGHT",
+constexpr const char* kOwnFunctionNames[] = {"PAUSE", "HAZARD LIGHTS", "MENU OK", "MENU CANCEL", "UP", "DOWN", "LEFT", "RIGHT",
                                                "MENU L1", "MENU R1", "MENU L2", "MENU R2", "SHORT CUT MENU", "MENU START"};
 // UNITS' own words, and how far apart GAME CONFIG's lines are with it: eleven in the room of ten.
 constexpr const char* kUnitsName = "UNITS";
