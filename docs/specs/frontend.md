@@ -1267,7 +1267,7 @@ below (§14.4) [I].
   A flag +0x1F0 is set for every case but 25 and 5; the draw then calls 0x20FE10 and 0x210020(5, 1) [?: a
   viewer setting].
 - **Enabled mask** (+0x1EC) 0x1FF; bit 8 (DOLL) is cleared when none of bits 0–3 of the save's bit array at
-  +0xCDC is set [I: the four weather dolls].
+  +0xCDC is set (the four weather dolls).
 - **Open** (0x274AF0): screen 287 is given animation **723** at slot 0 and **724** at slot 1, neither looping
   (0x223610's fourth argument is the loop flag); the list widget (0x222350) on group 33 with the cursor and pulse
   583. Entered from page 12 or 13 the car viewer is also given the current car's record (below).
@@ -1293,7 +1293,7 @@ frames (items 11–19, 80×80 gold), group 34 the tiles. Help texts 2830 + curso
 | 5 | 988 SPONSOR INFO | 2835 | page 40 |
 | 6 | 989 PRIZE INFO | 2836 | page 27 |
 | 7 | 990 COURSE INFO | 2837 | page 4 (course_data.md) |
-| 8 | 991 DOLL | 2838 | page 5 |
+| 8 | 991 DOLL | 2838 | page 5 (weather_dolls.md) |
 
 - **Confirm** (jump table 0x3DB640): the page above; the request's third argument (0x20C5C0) is 0 for pages 25,
   44 and 5 and 1 for the others.
@@ -2584,7 +2584,7 @@ GO NIGHT TIME, which makes it night on the way (progress.md §4). It has page 12
 | Cursor (8 icons) | (7 icons) | Name | Help | Goes to | Picture |
 |---|---|---|---|---|---|
 | 0 | 0 | 974 GARAGE | 2542 | page 10 | 2 |
-| 1 | 1 | 980 MYSTERIOUS SHOP | 2549 "???" | page 16 | 10 |
+| 1 | 1 | 980 MYSTERIOUS SHOP | 2549 "???" | page 16 (weather_dolls.md) | 10 |
 | 2 | 2 | 976 GO PASS | 2544 | page 11 | 4 |
 | 3 | 3 | 977 TIE-UP SPONSOR | 2545 | never: always dimmed | 5 |
 | 4 | 4 | 979 GO DAY TIME | 2550 | state 1 | 6 |

@@ -95,7 +95,8 @@ public:
     static int level(int points);        // 1 to 20, by the points of won races
     static int points_for(int level);    // where a level starts; 0 beyond 20
     static int stage_of(int course);     // 0x329220
-    int stage() const;                   // 1 to 5, by the last of the long courses that are open
+    static int stage_of(const SaveState& save); // 1 to 5, by the last of the long courses that are open
+    int stage() const { return stage_of(s_); }
 
 private:
     void add_figures(const RaceReport& r);

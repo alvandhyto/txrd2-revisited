@@ -140,7 +140,7 @@ save data, repeat timing, GAME OPTION's button config and system data.
      12: the news show (states 3–4), the status panel's data, the message conditions. Page 39, SHOP (§11, 2026-12-08). Next,
      what it leads to on the way to a race: page 20, NEW CAR DEALER, buys the first car (§12, car database
      formats/car_db.md; 2026-12-08; car shown as text until 3D), 10 (garage hub, §14, 2026-12-14; page 25 PLAYER'S CAR, §15, 2026-12-20: browse, change car, the car list and sort, STATE CAR's SPEC, EQUIPMENT and PARTS, and the tuned values, 2026-12-22; page 44 TUNE UP's bar, §16, 2026-12-20; page 23 PARTS LIBRARY §17 and page 21 NUMBER PLATE §18, 2026-12-20; page 38 SETTINGS §19, 2026-12-22 with GEAR RATIO and R1 HELP; page 37 ROM SETTINGS §20 and page 42 TEST RUN §21 up to the race, 2026-12-22; page 45 TUNED CAR DEALER §22 and page 46 USED CAR DEALER with SELL CAR §13, 2026-12-22 (none of the four seen next to the game); tuner-part models: wheels, rally kit, eye-line, canard, mudflap, full aero, carbon bonnet, GT wing 2026-12-21; trunk, plate, lights next), 11 (GO PASS, courses → race; the selection and tyres §23, 2026-12-22; pages 2, 9 and 26 next), 13 (results / night),
-     43 (sponsor tests, sponsors.md, 2026-12-24); then Record Challenge (30), Record Tour (33), VS Battle (47); then CAR_RUN (page 52).
+     43 (sponsor tests, sponsors.md, 2026-12-24); 16 and 5 (the weather dolls, weather_dolls.md, 2026-12-26); then Record Challenge (30), Record Tour (33), VS Battle (47); then CAR_RUN (page 52).
      Kaido Theater (page 14) goes on the skipped list.
    - text placeholders ({fb}, {fa}…: string and number arguments, text.md §3) for screens that need them
    - table A, probably the background animation (screen.md §2.1)

@@ -157,9 +157,9 @@ int Career::points_for(int level)
     return level >= 1 && level <= static_cast<int>(kLevels.size()) ? kLevels[static_cast<std::size_t>(level - 1)] : 0;
 }
 
-int Career::stage() const
+int Career::stage_of(const SaveState& save)
 {
-    const u32 open = s_.word(SaveState::kUnlockedCourses) & kLongCourses;
+    const u32 open = save.word(SaveState::kUnlockedCourses) & kLongCourses;
     return stage_of(std::bit_width(open) - 1);
 }
 

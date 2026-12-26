@@ -167,6 +167,14 @@ public:
     std::vector<int> drivers_met_today() const;
     bool night() const { return bytes_[kNight] == 1; }
     int weather() const { return bytes_[kWeather]; }
+    // The weather dolls (weather_dolls.md): the ones the player has, a bit each, and which is up, kWeatherAnew for none.
+    static constexpr u32 kDolls = 0xCDC;
+    static constexpr int kDollCount = 4;
+    bool has_doll(int doll) const { return doll >= 0 && doll < kDollCount && (word(kDolls) >> doll & 1u) != 0; }
+    bool has_any_doll() const { return (word(kDolls) & 0xFu) != 0; }
+    void add_doll(int doll) { set_word(kDolls, word(kDolls) | 1u << doll); }
+    int weather_setting() const { return bytes_[kWeatherSetting]; }
+    void set_weather_setting(int doll) { bytes_[kWeatherSetting] = static_cast<u8>(doll); }
     bool weather_is_set() const { return bytes_[kWeatherSetting] != kWeatherAnew; }
 
     GarageCar garage_car(int position) const;

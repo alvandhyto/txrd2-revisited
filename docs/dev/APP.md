@@ -174,6 +174,8 @@ Placeholders: no replay after a race. Races don't wear the car.
 - A prize that was won (`src/game/prize_view.*`, formats/prize_model.md): in 3D, on the parking areas and the race entry page. It needs SDL's GPU renderer.
 - Page 43, TIE-UP SPONSOR (`src/game/sponsor_page.cpp`, sponsors.md): the contracts and the test for a new one, from the hub and from the parking areas.
   `RaceSession::own_record` is the car lent for it, `back_page` where the race returns to; `src/game/sponsors.*` keeps the contracts in the save.
+- Page 16, MYSTERIOUS SHOP, and page 5, DOLL (`src/game/mysterious_shop_page.cpp`, `src/game/doll_page.cpp`, `src/game/weather_dolls.hpp`,
+  weather_dolls.md): four dolls that fix the weather of the next day or night.
 - Page 26, PRACTICE (`src/game/practice_page.cpp`, frontend.md §26): the start, the goal and the run between them, with RETRY in its pause menu and
   results.
 - Page 4, COURSE INFORMATION (`src/game/course_data_page.cpp`, course_data.md): the choice of a course and way, and the sheet over the course's model, which

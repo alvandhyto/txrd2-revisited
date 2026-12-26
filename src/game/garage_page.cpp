@@ -35,7 +35,6 @@ constexpr u32 kFirstName = 983, kFirstHelp = 2830;
 // §14.2: confirm (0x2742F0, jump table 0x3DB640) by cursor.
 constexpr std::array<int, 9> kPageForItem{25, 44, 3, 41, 36, 40, 27, 4, 5};
 constexpr u32 kAllMask = 0x1FF, kDollBit = 1u << 8;
-constexpr u32 kDollFlags = 0xCDC; // §14.1: save bit array; DOLL is on when any of bits 0-3 is set
 constexpr u32 kBarEnterAnim = 723, kBarSecondAnim = 724;
 constexpr std::size_t kEnterSlot = 0, kSecondSlot = 1;
 constexpr float kDisabledOpacity = 0.3f;
@@ -69,10 +68,7 @@ public:
         }
         // §14.1: the mask, DOLL only once one of the four doll flags is set.
         mask_ = kAllMask;
-        if (save_) {
-            const auto& b = save_->bytes();
-            if (b.size() > kDollFlags && (b[kDollFlags] & 0xFu) == 0) mask_ &= ~kDollBit;
-        }
+        if (save_ && !save_->has_any_doll()) mask_ &= ~kDollBit;
         // §14.1: the starting cursor is the item whose page the player comes back from, else 0.
         cursor_ = 0;
         for (std::size_t i = 0; i < kPageForItem.size(); ++i)
