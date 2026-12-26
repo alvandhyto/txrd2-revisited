@@ -100,6 +100,7 @@ add_library(txrd2r_core STATIC
     src/render/course_sight.cpp
     src/render/graphics.cpp
     src/render/picture_clock.cpp
+    src/render/smaller_pictures.cpp
     src/render/soft_raster.cpp
     src/vfs/vfs.cpp
 )

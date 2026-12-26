@@ -7,6 +7,7 @@
 #include "menu/option_pictures.hpp"
 #include "render/graphics.hpp"
 #include "render/picture_clock.hpp"
+#include "render/smaller_pictures.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -186,4 +187,26 @@ TXRD2R_TEST(option_menu_graphics)
     for (int i = 0; i < 3; ++i) m.input(MenuCode::Right); // ALL DEFAULT
     for (int i = 0; i < 3; ++i) press(m, MenuCode::Confirm);
     CHECK(m.state() == OptionState::Icons && g == Graphics{});
+}
+
+TXRD2R_TEST(smaller_pictures_keep_shapes)
+{
+    const auto drawn = [](const PlainPicture& p) {
+        std::size_t n = 0;
+        for (std::size_t i = 3; i < p.rgba.size(); i += 4) n += p.rgba[i] > 127;
+        return static_cast<double>(n) / static_cast<double>(p.rgba.size() / 4);
+    };
+    const auto picture = [](auto solid) {
+        PlainPicture p{32, 32, std::vector<u8>(std::size_t{4} * 32 * 32, 200)};
+        for (u32 y = 0; y < 32; ++y)
+            for (u32 x = 0; x < 32; ++x) p.rgba[4 * (y * 32 + x) + 3] = solid(x, y) ? 255 : 0;
+        return p;
+    };
+    const auto rail = smaller_pictures(picture([](u32, u32 y) { return y < 12; }), 2, true); // a guardrail over clear ground
+    CHECK(rail.size() == 2 && rail[0].w == 16 && rail[1].h == 8);
+    for (const PlainPicture& p : rail)
+        for (std::size_t i = 3; i < p.rgba.size(); i += 4) CHECK(p.rgba[i] == (i / 4 / p.w < p.h * 12 / 32 ? 255 : 0)); // solid all through
+    const PlainPicture wires = picture([](u32 x, u32 y) { return x % 7 == 0 || y % 9 == 0; });
+    for (const PlainPicture& p : smaller_pictures(wires, 2, true)) CHECK(drawn(p) >= drawn(wires) * 0.9);
+    CHECK(drawn(smaller_pictures(wires, 2, false)[1]) < drawn(wires) * 0.5); // what it is for
 }

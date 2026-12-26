@@ -356,7 +356,7 @@ An addition of the port (2026-12-24); to begin with everything but the cars' sha
 | FRAME RATE | 60, 120 FPS | see "More pictures than ticks"; QUALITY leaves it alone |
 | RESOLUTION | 50 to 200 % | of the 3D pictures, each way, against the window's pixels |
 | ANTI-ALIASING | OFF, 2x, 4x, 8x | samples of a pixel, as many as the graphics card has |
-| TEXTURES | ORIGINAL, SMOOTH, SHARP 4x, 16x | smaller copies of a picture for the distance (`GpuTools::surface`), and samples along a slope. The game has neither. Pictures with holes keep how much of them is filled, and only get two smaller copies, or wire fences would vanish |
+| TEXTURES | ORIGINAL, SMOOTH, SHARP 4x, 16x | smaller copies of a picture for the distance (`GpuTools::surface`, `render/smaller_pictures`), and samples along a slope. The game has neither. Pictures with holes keep how much of them is filled, and only get two smaller copies, or wire fences would vanish |
 | DRAW DISTANCE | 75 to 200 % | how far a course is drawn, with the fog's start and end (`CourseAtmosphere::reach`), also in the mirror |
 | REFLECTIONS | 128, 256, 512 px | the picture of the surroundings on the cars; the game's is 128 |
 | SHADOWS | ORIGINAL, HIGH, VERY HIGH | in races and lots: the game's two models, whose edges show (`--no-extras` has these), or the car's own shape, softened (RENDER3D.md "The shadow of the car's own shape"). HIGH to begin with |
