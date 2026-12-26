@@ -2,7 +2,7 @@
 #include "test.hpp"
 
 #include "game/race_sight.hpp"
-#include "game/tyre_smoke.hpp"
+#include "game/tyre_effects.hpp"
 
 #include <cmath>
 
@@ -68,16 +68,17 @@ TXRD2R_TEST(race_sight_shadows_stay_flat)
     CHECK(near(part_way(a, b, 0.5F).cars[0].parts[kShadowPart].axes[1][0], 0.2F));
 }
 
-TXRD2R_TEST(tyre_smoke_between_two_frames)
+TXRD2R_TEST(tyre_effects_between_two_frames)
 {
-    TyreSmoke smoke;
-    const TyreSmoke::Tyre sliding{true, 30, {0, 0, 0}};
-    smoke.frame({sliding, sliding, sliding, sliding});
-    smoke.frame({sliding, sliding, sliding, sliding});
+    TyreEffects smoke;
+    const TyreEffects::Setting dry;
+    const TyreEffects::Tyre sliding{true, 0, 30};
+    smoke.frame({sliding, sliding, sliding, sliding}, dry);
+    smoke.frame({sliding, sliding, sliding, sliding}, dry);
     REQUIRE(smoke.puffs()[0].size() == 1);
-    CHECK(smoke.puffs(0.5F)[0].empty()); // half a frame ago it wasn't there
+    CHECK(smoke.puffs(0.5F).empty()); // half a frame ago it wasn't there
     const Vec3 was = smoke.puffs()[0][0].at;
-    smoke.frame({});
+    smoke.frame({}, dry);
     REQUIRE(smoke.puffs(0.5F)[0].size() == 1);
     const Vec3 is = smoke.puffs()[0][0].at, half = smoke.puffs(0.5F)[0][0].at;
     for (std::size_t k = 0; k < 3; ++k) CHECK(near(half[k], (was[k] + is[k]) / 2, 1e-6F));

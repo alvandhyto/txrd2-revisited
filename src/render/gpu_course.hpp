@@ -17,6 +17,7 @@ struct SDL_GPUTexture;
 
 namespace txrd2r {
 
+struct CourseEffects;
 struct CourseScene;
 struct CourseVertex;
 
@@ -63,9 +64,9 @@ public:
     // What the driver's mirror shows, `width` pixels wide and a quarter of it high; the same (§7).
     SDL_GPUTexture* draw_mirror(const CourseCamera& camera, u32 width, const Cars& cars = {});
 
-    // The tyres' smoke for the pictures that follow, turned to their camera (game/tyre_smoke.hpp): drawn over the cars in the main
-    // picture and in the mirror.
-    void set_smoke(std::span<const CourseVertex> triangles);
+    // What the tyres do for the pictures that follow, turned to their camera (game/tyre_effects.hpp), in the main picture and in the
+    // mirror: the marks under the cars, the rest over them.
+    void set_effects(const CourseEffects& effects);
     void point_at(int gate); // shows the arrow of that gate of the way through the posts; -1: none
 
     bool people = true; // spectators

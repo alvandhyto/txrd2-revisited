@@ -16,7 +16,7 @@ namespace {
 
 #include "render/shaders/shaders.inc"
 
-constexpr u32 kMostSmoke = 800 * 6; // corners: as many squares as the game has for all its effects (0x32F6C0)
+constexpr u32 kMostEffects = (800 + 2 * 4 * 250) * 6; // corners: all squares the game has for them (0x32F6C0), and two cars' marks
 constexpr float kSpritesBeyond = 70.0f; // sprites are drawn up to this much past the draw distance
 
 struct ViewBlock { // course.vert
@@ -105,8 +105,8 @@ struct GpuCourseRenderer::Impl : GpuTools {
 
     // of the course
     SDL_GPUBuffer* vertices = nullptr;
-    SDL_GPUBuffer* smoke_vertices = nullptr;
-    std::vector<CourseDraw> smoke; // none or one
+    SDL_GPUBuffer* effect_vertices = nullptr;
+    std::vector<CourseDraw> marks, effects; // flat on the road; in the air
     std::vector<SDL_GPUTexture*> tiles;
     std::vector<u8> tile_sampler;
     std::vector<std::array<float, 2>> tile_size;
@@ -135,11 +135,12 @@ struct GpuCourseRenderer::Impl : GpuTools {
     }
     void release_scene()
     {
-        for (auto* b : {vertices, smoke_vertices}) if (b) SDL_ReleaseGPUBuffer(dev, b);
+        for (auto* b : {vertices, effect_vertices}) if (b) SDL_ReleaseGPUBuffer(dev, b);
         for (auto* t : tiles) if (t) SDL_ReleaseGPUTexture(dev, t);
         if (beam_picture) SDL_ReleaseGPUTexture(dev, beam_picture);
-        vertices = smoke_vertices = nullptr;
-        smoke.clear();
+        vertices = effect_vertices = nullptr;
+        marks.clear();
+        effects.clear();
         beam_picture = nullptr;
         tiles.clear();
         tile_sampler.clear();
@@ -355,9 +356,10 @@ struct GpuCourseRenderer::Impl : GpuTools {
         if (!sun) draw(cmd, pass, course.numbers, cam, set, true, nullptr, nullptr, false);
     }
 
-    void draw_smoke(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const CourseCamera& cam, CourseAtmosphere::Set set) const
+    void draw_effects(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<CourseDraw>& draws, const CourseCamera& cam,
+                      CourseAtmosphere::Set set) const
     {
-        draw(cmd, pass, smoke, cam, set, false, nullptr, nullptr, true, smoke_vertices);
+        draw(cmd, pass, draws, cam, set, false, nullptr, nullptr, true, effect_vertices);
     }
 
     // Where the sun is on the picture, in the game's pixels; none if it is behind the camera, or this course has none.
@@ -523,8 +525,9 @@ struct GpuCourseRenderer::Impl : GpuTools {
                 if (people) draw(cmd, pass, e.people, cam, set, true);
             }
             models(cmd, pass, cam, set, model);
+            if (set == CourseAtmosphere::Mirror) draw_effects(cmd, pass, marks, cam, set);
             if (cars) cars(cmd, pass);
-            if (set == CourseAtmosphere::Mirror) draw_smoke(cmd, pass, cam, set);
+            if (set == CourseAtmosphere::Mirror) draw_effects(cmd, pass, effects, cam, set);
         });
     }
 };
@@ -573,12 +576,12 @@ bool GpuCourseRenderer::set_scene(const CourseScene& scene)
     m.vertices = SDL_CreateGPUBuffer(m.dev, &bi);
     if (!m.vertices) return false;
     uploads.push_back({nullptr, m.vertices, 0, 0, reinterpret_cast<const u8*>(scene.vertices.data()), bi.size});
-    if (scene.smoke >= 0) {
-        bi.size = kMostSmoke * sizeof(CourseVertex);
-        m.smoke_vertices = SDL_CreateGPUBuffer(m.dev, &bi);
-        if (!m.smoke_vertices) return false;
+    if (!scene.effects.empty()) {
+        bi.size = kMostEffects * sizeof(CourseVertex);
+        m.effect_vertices = SDL_CreateGPUBuffer(m.dev, &bi);
+        if (!m.effect_vertices) return false;
     }
-    m.course.smoke = scene.smoke;
+    m.course.effects = scene.effects;
     m.course.sky = scene.sky;
     m.course.far = scene.far;
     m.course.reflected_sky = scene.reflected_sky;
@@ -592,25 +595,30 @@ bool GpuCourseRenderer::set_scene(const CourseScene& scene)
     return m.upload(uploads);
 }
 
-void GpuCourseRenderer::set_smoke(std::span<const CourseVertex> triangles)
+void GpuCourseRenderer::set_effects(const CourseEffects& seen)
 {
     Impl& m = *impl_;
-    m.smoke.clear();
-    if (!m.smoke_vertices || triangles.empty()) return;
-    triangles = triangles.first(std::min<std::size_t>(triangles.size(), kMostSmoke));
-    CourseDraw d;
-    d.tile = m.course.smoke;
-    d.blend = CourseBlend::Mix;
-    d.writes_depth = false;
-    d.count = static_cast<u32>(triangles.size());
-    d.min = d.max = triangles.front().pos;
-    for (const CourseVertex& v : triangles)
-        for (std::size_t k = 0; k < 3; ++k) {
-            d.min[k] = std::min(d.min[k], v.pos[k]);
-            d.max[k] = std::max(d.max[k], v.pos[k]);
-        }
-    if (m.upload({{nullptr, m.smoke_vertices, 0, 0, reinterpret_cast<const u8*>(triangles.data()), static_cast<u32>(triangles.size_bytes())}}))
-        m.smoke.push_back(d);
+    m.marks.clear();
+    m.effects.clear();
+    if (!m.effect_vertices || seen.vertices.empty()) return;
+    const std::span<const CourseVertex> sent = std::span(seen.vertices).first(std::min<std::size_t>(seen.vertices.size(), kMostEffects));
+    if (!m.upload({{nullptr, m.effect_vertices, 0, 0, reinterpret_cast<const u8*>(sent.data()), static_cast<u32>(sent.size_bytes())}})) return;
+    for (const CourseEffects::Batch& b : seen.batches) {
+        if (b.first >= sent.size() || b.count == 0) continue;
+        CourseDraw d;
+        d.tile = b.picture < 0 ? -1 : m.course.effects[static_cast<std::size_t>(b.picture)];
+        d.blend = b.blend;
+        d.cut_out = d.writes_depth = b.blend == CourseBlend::Opaque;
+        d.first = b.first;
+        d.count = std::min(b.count, static_cast<u32>(sent.size()) - b.first);
+        d.min = d.max = sent[b.first].pos;
+        for (const CourseVertex& v : sent.subspan(d.first, d.count))
+            for (std::size_t k = 0; k < 3; ++k) {
+                d.min[k] = std::min(d.min[k], v.pos[k]);
+                d.max[k] = std::max(d.max[k], v.pos[k]);
+            }
+        (b.picture < 0 ? m.marks : m.effects).push_back(d);
+    }
 }
 
 void GpuCourseRenderer::point_at(int gate) { impl_->arrow = gate; }
@@ -639,8 +647,9 @@ SDL_GPUTexture* GpuCourseRenderer::draw(const CourseCamera& cam, u32 width, u32 
             if (people) m.draw(cmd, pass, g.people, cam, CourseAtmosphere::MainView, true);
         }
         m.models(cmd, pass, cam, CourseAtmosphere::MainView, &CourseScene::Model::meshes);
+        m.draw_effects(cmd, pass, m.marks, cam, CourseAtmosphere::MainView);
         if (cars) cars(cmd, pass);
-        m.draw_smoke(cmd, pass, cam, CourseAtmosphere::MainView);
+        m.draw_effects(cmd, pass, m.effects, cam, CourseAtmosphere::MainView);
         if (sun) m.draw_sun(cmd, pass, *sun, cam.across);
     });
     m.look_at_sun(cam, sun);

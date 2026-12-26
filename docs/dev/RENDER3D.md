@@ -1,6 +1,8 @@
 # 3D rendering (our implementation)
 
 Changelog
+- 2026-12-26: all that tyres throw up and leave behind (specs/race_effects.md §3 to §5): `effects_seen` makes the triangles, in batches by picture and
+  blend, `GpuCourseRenderer::set_effects` uploads them. Marks are drawn under the cars, the rest over them. (It replaces `smoke_triangles` and `set_smoke`.)
 - 2026-12-24: the smoke of sliding tyres (specs/race_effects.md §3): `smoke_triangles` turns the squares to a camera, `GpuCourseRenderer::set_smoke`
   uploads them, and they are drawn after the cars in the main picture and in the mirror, with the course's own shaders.
 - 2026-12-23: the sun (formats/course.md §9.8): `sun.vert`/`sun.frag`, `CourseScene::sun`, drawn at the end of the main picture. How much of

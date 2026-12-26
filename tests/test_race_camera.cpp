@@ -198,8 +198,9 @@ TXRD2R_DISC_TEST(course_scenes)
             const CourseTile& tile = scene->tiles[static_cast<std::size_t>(t)];
             CHECK(tile.width == 64 && tile.height == 64);
         }
-        REQUIRE(scene->smoke >= 0);
-        CHECK(scene->tiles[static_cast<std::size_t>(scene->smoke)].width == 32);
+        REQUIRE(scene->effects.size() == 17);
+        for (const std::size_t i : {4, 5, 6, 7, 9, 13, 15}) CHECK(scene->effects[i] >= 0);
+        CHECK(scene->effects[0] < 0 && scene->tiles[static_cast<std::size_t>(scene->effects[13])].width == 32);
         CHECK(scene->vertices.size() > 40000 && scene->vertices.size() % 3 == 0);
         CHECK(!scene->reflected_sky.empty() || c == 16); // that one's sky has none
         std::size_t reflected = 0, mirrored = 0;

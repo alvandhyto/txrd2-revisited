@@ -37,7 +37,7 @@
 #include "game/race_sight.hpp"
 #include "game/rival_driver.hpp"
 #include "game/system_config.hpp"
-#include "game/tyre_smoke.hpp"
+#include "game/tyre_effects.hpp"
 #include "game/versus_lobby.hpp"
 #include "game/versus_race.hpp"
 #include "menu/text_draw.hpp"
@@ -71,6 +71,7 @@ constexpr int kClockKind = 2;                    // the last of the original's o
 constexpr int kCornerKind = 1;                   // of the races for points in the bends
 constexpr int kWantedKind = 6;                   // and with points of its own for each
 constexpr int kPostsCourse = 8;                  // the row of the lot with the posts
+constexpr std::size_t kMudflaps = 0x34;          // of a car's record
 constexpr int kRetired = 3, kAgain = 5;          // how a race ended: given up, by RETIRE or by RETRY
 constexpr float kCatchUp = 0.85f, kLeap = 8;    // a frame's share of a wrong guess that stays in sight; m, more than that jumps
 constexpr int kRaceTyres = 5;                    // the compound a tuned car races on (0x3285D0)
@@ -150,14 +151,13 @@ std::array<PartPlace, kCarParts> places_of(const physics::Car& car, const CarFoo
     return parts;
 }
 
-// What the tyres do to the road, for their smoke. (0x374640)
-std::array<TyreSmoke::Tyre, 4> tyres_of(const physics::Car& car, const CarFooting& footing)
+// What the tyres do to the road, for what they throw up. (0x374640)
+std::array<TyreEffects::Tyre, 4> tyres_of(const physics::Car& car, const CarFooting& footing)
 {
-    std::array<TyreSmoke::Tyre, 4> tyres;
+    std::array<TyreEffects::Tyre, 4> tyres;
     for (std::size_t i = 0; i < 4; ++i) {
         const RoadTracker& under = footing.tracker[i];
-        tyres[i] = {car.wheel[i].grounded && TyreSmoke::smokes_on(under.surface), car.slide_speed(i).v, plain(under.place)};
-        tyres[i].at[1] += car.wheel[i].gap.v;
+        tyres[i] = {car.wheel[i].grounded, under.surface, car.slide_speed(i).v, car.wheel[i].spin.v, plain(under.place), car.wheel[i].gap.v};
     }
     return tyres;
 }
@@ -306,7 +306,7 @@ public:
         for (Driven* d : run_->cars()) {
             d->lamps->frame(d->racer.lit);
             d->flames.frame(d->car.gauge_paid, d->car.gauge_gain.v);
-            if (TyreSmoke::smokes_in(ctx.test_run.weather)) d->smoke.frame(tyres_of(d->car, d->on->footing));
+            d->thrown.frame(tyres_of(d->car, d->on->footing), {table_row(ctx.test_run.course), ctx.test_run.weather, d->record[kMudflaps] != 0});
         }
         const CoursePlace beside = run_->me.on->footing.tracker[4].line;
         const bool back = c.has(DrivingControls::kBackView);
@@ -360,7 +360,7 @@ public:
         const auto [w, h] = r.picture_size(kScreenWidth * r.times_wide(), kScreenHeight);
         if (!now_) return;
         const RaceSight seen = before_ ? part_way(*before_, *now_, ctx.between) : *now_;
-        const float ago = before_ && before_->moment != now_->moment ? 1 - ctx.between : 0; // smoke stands still in a pause
+        const float ago = before_ && before_->moment != now_->moment ? 1 - ctx.between : 0; // all stands still in a pause
         const CourseCamera camera = seen.camera.widened(r.times_wide());
         const bool shown = run_->camera->view() == RaceCamera::View::Behind;
         const bool mirror = with_mirror_ && !shown && !run_->camera->looking_back() && !r.hidden(HudPiece::Mirror);
@@ -390,13 +390,13 @@ public:
                 for (const Drawn& d : drawn) d.car->gpu->draw_on_road(cmd, pass, from, d.parts, d.light, d.car->lit(), reflection);
             };
         };
-        const auto turn_smoke = [&](const CourseCamera& to) {
-            std::vector<const TyreSmoke*> smoke;
-            for (const Driven* d : run_->cars()) smoke.push_back(&d->smoke);
-            gpu_course_->set_smoke(smoke_triangles(smoke, to, ago));
+        const auto turn_effects = [&](const CourseCamera& to) {
+            std::vector<const TyreEffects*> thrown;
+            for (const Driven* d : run_->cars()) thrown.push_back(&d->thrown);
+            gpu_course_->set_effects(effects_seen(thrown, to, ago));
         };
         turn_glows(camera);
-        turn_smoke(camera);
+        turn_effects(camera);
         const auto beam = run_->me.lamps->beam(seen.cars.front().parts[kBodyPart]); // only the first car's (0x13AA30)
         gpu_course_->covered = mirror ? std::array{r.margin() + mirror_x, mirror_y, mirror_w, mirror_h} : std::array<float, 4>{};
         if (SDL_GPUTexture* t = gpu_course_->draw(camera, w, h, cars_from(camera), beam ? &*beam : nullptr))
@@ -405,7 +405,7 @@ public:
             const u32 across = r.picture_size(mirror_w, mirror_h)[0];
             const CourseCamera back = mirror_of(seen.camera);
             turn_glows(back);
-            turn_smoke(back);
+            turn_effects(back);
             r.put(Renderer2D::Place::Middle, HudPiece::Mirror);
             if (SDL_GPUTexture* t = gpu_course_->draw_mirror(back, across, cars_from(back)))
                 if (const Texture* tex = r.wrap_gpu_texture("mirror", t, across, across / 4))
@@ -437,7 +437,7 @@ private:
         RaceCar racer;
         std::optional<CarLamps> lamps;
         CarFlames flames;
-        TyreSmoke smoke;
+        TyreEffects thrown;
         std::optional<RivalDriver> driver; // the player's only takes over once the race is over
         std::optional<CarScene> model;     // the glows of its lamps turn to the camera
         std::unique_ptr<GpuCarRenderer> gpu;

@@ -19,7 +19,7 @@ constexpr u64 kNoDepthTest = 0x51001, kCutOutTest = 0x5080D; // TEST (course.md 
 constexpr u32 kFirstLateOrder = 50;                          // §9.1
 constexpr u32 kReplacingChunk = 2;                           // the top byte of a chunk's tag; which race wants it is open [?]
 constexpr std::size_t kBeamEntry = 2867;                      // §9.4
-constexpr std::size_t kSmokePicture = 13;                     // of the effects' (docs/specs/race_effects.md §3)
+constexpr std::array<std::size_t, 7> kTyrePictures{4, 5, 6, 7, 9, 13, 15}; // of the effects' (docs/specs/race_effects.md §4)
 constexpr u32 kMainView = 1, kMirror = 2, kReflection = 8;    // who sees a mesh or a sprite, §8, §6.2
 constexpr std::size_t kPosts = 9;
 constexpr u32 kPeople = 0x20, kGlow = 0x200;                 // sprites, §6.2
@@ -465,14 +465,17 @@ bool load_beam(const Vfs& vfs, CourseScene& scene, std::string* error)
     return true;
 }
 
-bool load_smoke(const Vfs& vfs, CourseScene& scene, std::string* error)
+bool load_effects(const Vfs& vfs, CourseScene& scene, std::string* error)
 {
     const auto file = vfs.load(kEffectsEntry, error);
     auto pictures = file ? decode_tim2(*file, error) : std::nullopt;
-    if (!pictures || pictures->pictures.size() <= kSmokePicture) return false;
-    Tim2Picture& p = pictures->pictures[kSmokePicture];
-    scene.smoke = static_cast<int>(scene.tiles.size());
-    scene.tiles.push_back({p.width, p.height, false, false, std::move(p.rgba)});
+    if (!pictures || pictures->pictures.size() <= kTyrePictures.back()) return false;
+    scene.effects.assign(pictures->pictures.size(), -1);
+    for (const std::size_t i : kTyrePictures) {
+        Tim2Picture& p = pictures->pictures[i];
+        scene.effects[i] = static_cast<int>(scene.tiles.size());
+        scene.tiles.push_back({p.width, p.height, false, false, std::move(p.rgba)});
+    }
     return true;
 }
 
@@ -486,7 +489,7 @@ std::optional<CourseScene> build_course_scene(const Vfs& vfs, const ExeImage& ex
     if (!v || !air) return std::nullopt;
     CourseScene scene;
     scene.atmosphere = *air;
-    if (!Builder(vfs, scene).load(*v, things, error) || !load_beam(vfs, scene, error) || !load_smoke(vfs, scene, error)) return std::nullopt;
+    if (!Builder(vfs, scene).load(*v, things, error) || !load_beam(vfs, scene, error) || !load_effects(vfs, scene, error)) return std::nullopt;
     return scene;
 }
 

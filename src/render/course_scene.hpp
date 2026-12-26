@@ -48,6 +48,17 @@ struct CourseDraw {
     Vec3 min{}, max{};      // what it covers; for the sky from the camera
 };
 
+// Triangles of the moment. A batch without a picture lies on the road.
+struct CourseEffects {
+    struct Batch {
+        int picture = -1; // of the effects' (CourseScene::effects)
+        CourseBlend blend = CourseBlend::Mix; // Opaque: cut out by its alpha, and it hides what is behind it
+        u32 first = 0, count = 0;
+    };
+    std::vector<CourseVertex> vertices;
+    std::vector<Batch> batches; // in drawing order
+};
+
 struct CourseScene {
     std::vector<CourseTile> tiles;
     std::vector<CourseVertex> vertices;
@@ -81,7 +92,7 @@ struct CourseScene {
         std::array<int, 3> flares{-1, -1, -1};
     };
     Sun sun;
-    int smoke = -1; // the tile of the tyres' smoke (docs/specs/race_effects.md §3)
+    std::vector<int> effects; // the tiles of the effects' pictures, by number (docs/specs/race_effects.md §1); -1: not drawn on the course
     CourseAtmosphere atmosphere;
     CourseTile beam; // the light of a car's headlights on the road (docs/formats/course.md §9.4)
 };
