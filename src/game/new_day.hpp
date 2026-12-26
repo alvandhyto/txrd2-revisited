@@ -35,6 +35,8 @@ public:
 private:
     explicit NewDay(SaveState& save, u32& seed) : s_(save), seed_(seed) {}
     void night_courses();                      // 0x22F780
+    void announce_races(const RaceTables& tables);         // 0x2313C0
+    void sponsors_pay(const RaceTables& tables);           // in 0x22DD30
     void name_the_week(const RaceTables& tables); // 0x23B770
     int one_of(int first, int count);
 

@@ -1,6 +1,7 @@
 # Spec: front-end pages (HOMEMENU)
 
 Changelog
+- 2026-12-26: §10.6, the news show: traced and implemented, with what the used dealer has to tell (§13.3). No capture yet.
 - 2026-12-25: §10.7, §12, §15.3: the YES/NO questions of END GAME, NEW CAR DEALER and "Ride in this car?" answer to up and down, not to left and right.
 - 2026-12-24: §25: state 12 shows the prize in 3D (formats/prize_model.md).
 - 2026-12-24: page 43, TIE-UP SPONSOR, has its own spec (sponsors.md). §25: the slides go forward with the first of their two animations, and the assist question answers to up and down.
@@ -835,7 +836,7 @@ The page finds its screens by screen number (word 0 of each loaded screen, list 
 | 82 | 19,618 | HOME bar with **7** icons: group 26 icons, 27 and 28 frames, 24 the item's name, 25 two arrows |
 | 83 | 19,619 | HOME bar with **8** icons (theater): group 29 icons, 30 and 31 frames, 27 the item's name, 28 arrows |
 | 86 | 19,623 | the message window: text box 18, groups 16–17 frame |
-| 87–89 | 19,624–19,626 | full-width bands (news show) |
+| 87–89 | 19,624–19,626 | full-width bands (news show, §10.6) |
 | 90–104 | 19,627–19,641 | the news show: shop adverts (RARE ITEM!!, FULL TUNE!!, GOOD PRICE!!, BARGAIN PRICE!! CP) with slogans, race banners (STRAIGHT MATCH OPEN!!, TURBO FESTA, ADVANCE RACE OPEN!!) with course outlines, the race info box (1ST / PRIZE / PARTS) and course photos |
 | 34–36 | 19,614–19,616 | logo screens (news show) |
 | 7 | 19,589 | the shared YES/NO window (§7) |
@@ -861,8 +862,7 @@ The page finds its screens by screen number (word 0 of each loaded screen, list 
 - Starting cursor by the page entered from (front end +0x20): 10 → 0, 39 → 1, 11 → 2, 43 → 3, 22 → 5, 14 → 6 (8-icon
   bar), 1 → the END GAME item (6 on the 7-icon bar, 7 on the 8-icon bar), anything else 0.
 - Entered from page 13 or with no page before it (−1): if a type-6 event (parameter 0–7) or type-7 event
-  (parameter 0–2) exists, the page starts in **state 3** (the news show) with two random numbers 0–4 (+0x530,
-  +0x534); otherwise state 0.
+  (parameter 0–2) exists, the page starts in **state 3** (the news show, §10.6); otherwise state 0.
 - **Enabled mask**: with a type-9 event only SHOP, OPTION and END GAME can be picked (0xA2 on the 8-icon bar, 0x62
   on the 7-icon bar), otherwise all (0xFF, 0x7F). Disabled icons draw at opacity 0.3 (§4.3).
 
@@ -917,10 +917,45 @@ last, the type-10 event is removed and the page returns to state 0, or shows the
 one. Help-bar hints 2 (OK only). [C for the table and the state switching; I for the window's per-page
 close/open look]
 
-### 10.6 States 3 and 4: the news show [first look]
+### 10.6 States 3 and 4: the news show [C]
 
-Drawn by 0x2412C0 (states 3, 4) instead of 0x242B70. Walks the type-6 and type-7 events (shop adverts, race
-announcements), alternating states 3 and 4 per item, then state 0. Not traced further [?].
+What the used dealer and the races have to tell this morning, a picture each, before the menu. Drawn by 0x2412C0 instead of
+0x242B70, with the top bar (§12.4) and the plain help bar; only OK is lit. Code: `src/game/news_show.*`.
+
+- **Order** (0x240220): a copy of the list of things to tell (page +0xE8) is searched for type 6 with first number 0 to 7, then type 7
+  with 0 to 2. Confirm (sound 0) drops the one shown and searches again, going from state 3 to 4 and back; with none left, state 0.
+  Back is refused. The save's own list stays as it is. Nothing is animated; sound 7 with each picture.
+- **Type 6, a used car**: the first number is its kind (§13.3), the second counts down the list of used cars. A screen for the band, one
+  for the texts, one for the pictures. The car turns between the band and the texts [I: by their depths, 15 and 10], in the garage's
+  studio and camera; it starts afresh with each one (requests 2, 3 and 6 with 0, 5 with 1). [?] In the original it may turn faster for the
+  first moments (car_model.md §12, view 0), here as in the garage.
+
+  | kind | screens | price (§12.2) |
+  |---|---|---|
+  | 1, 5 | 87, 90, 93 GOOD PRICE!! | mode 2 without parts |
+  | 3 | 87, 90, 93 | mode 3 without parts |
+  | 4 | 87, 90, 93 | mode 2 with parts; never told of |
+  | 2 | 89, 92, 95 RARE ITEM!! | mode 3 with parts |
+  | 7 | 88, 91, 94 FULL TUNE!! | mode 2 without parts |
+
+  Two random numbers 0–4 (+0x530, +0x534) choose sprite 0's picture and sprite 1's, 5 further on. The price is group 11: six digits,
+  picture 4 + digit, those in front hidden, and three zeros; comma 9 from 1,000 thousand on. Texts: 13 maker, 14 name, 15 model
+  code in palette 4.
+- **Type 7, a race**: rank and number in the rank; rank 0 shows nothing. Texts on screen 97:
+
+  | item | rank 1 | rank 2 |
+  |---|---|---|
+  | 0 | 646 + number | 636 + number |
+  | 1 | 3826 + number | 3856 + number |
+  | 2 | 1027 COURSE, palette 1 | the same |
+  | 3 | the course, 734 on | the same |
+  | 4 | the first prize, CP in palette 4 | the same |
+  | 5 | what is won: a sticker's name, else 881 | the same |
+  | 6 | a part with its level or a car's name, else 881 | the same, and sprite 12 is picture 1 for a car, else 2 |
+
+  Screens from back to front: 100, 97, 101, 102, 104 for rank 1, 96, 97, 98, 99, 103 for rank 2. Sprite 0 of 101 and 104 is the race's
+  picture (0x2411D0): 0 to 18 for races 1, 2, 4, 6, 8, 10, 12, 13, 15, 16, 18, 19, 21, 22, 24, 25, 27, 28 and 29, 0 for the others. For rank 2 it is the
+  number itself, on 98, 99 and 103.
 
 ### 10.7 States 5 and 6: END GAME
 
@@ -936,7 +971,7 @@ announcements), alternating states 3 and 4 per item, then state 0. Not traced fu
 
 ### 10.8 Open
 
-The timer object +0x708 that plays sound 5 once and sets save +8, and the news show (§10.6).
+The timer object +0x708 that plays sound 5 once and sets save +8.
 
 ### 10.9 The status panel (0x242B70), also page 13's
 
@@ -1186,7 +1221,8 @@ numbers included.
   parts on sale (save **+0x45EC**, a bit per part). Engine parts and mufflers go by the engine's layout, dress-up parts by the
   database, turbo parts need a turbo, an LSD a driven rear axle. At last inter cooler, turbine and air cleaner are cut to the
   turbo kit's level.
-- Lucky, named and fully tuned cars also make an item for the news (0x22DBA0). Not done.
+- A car of any kind but 0, 4 and 6 is told of in the morning (type 6: its kind and its place; 0x22DBA0; §10.6): the lucky ones and
+  those with all the best parts. Kinds 6 and 7 never come up here, though the news show knows 7.
 
 **An event list** (entries 3,135 and 3,136): a count, an offset per event; an event is the number of conditions, the number of rewards, a rule
 for how many of the conditions must hold, and then 8 bytes for each: a kind and two shorts.

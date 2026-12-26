@@ -17,7 +17,7 @@ namespace {
 
 constexpr int kDayOfTier = 1, kDayOfMonth = 2;              // conditions of the calendar
 constexpr int kLuckyPlace = 1, kNamedCar = 2;               // its rewards
-enum : int { kOrdinary = 0, kLucky = 2, kNamed = 4 };       // record +0xD8; one more: the parts cost nothing
+enum : int { kOrdinary = 0, kLucky = 2, kNamed = 4, kNews = 6 }; // record +0xD8; one more: the parts cost nothing
 constexpr int kSpecialPlace = 6;                            // the last place takes from the special set
 constexpr int kStockCars = 264;
 
@@ -224,6 +224,8 @@ void next_used_stock(SaveState& save, const CarDatabase& db, const UsedCarCalend
         r[SaveState::kUsedKind] = static_cast<u8>(kind);
         save.set_used_days(place, days);
         save.put_used_car(r);
+        // the news show finds the car by its place
+        if (kind != kOrdinary && kind != kNamed && kind != kNews) save.add_event({SaveState::kEventUsedCar, kind, place, {}});
     }
 }
 

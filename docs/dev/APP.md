@@ -106,7 +106,8 @@ Placeholders: no replay after a race. Races don't wear the car.
   "no car yet" event exists), help texts, the frame pulse, Back → END GAME, the messages (the tutorial: kinds and
   pages from the original's tables; the window closes and opens per page) and END GAME → "End Conquest Mode?" (NO
   first) → "Save?" (YES: page 1 with a save job, NO: main menu). The panel shows the titles, the fans, the car
-  and what is waiting to be read; its picture goes with the cursor. Placeholder: the news show (states 3–4) is skipped.
+  and what is waiting to be read; its picture goes with the cursor. In the morning the
+  news show comes first (`src/game/news_show.*`).
 - Page 13, the Conquest at night (frontend.md §27, the same class): GO NIGHT TIME and GO DAY TIME change the hour, the
   weather and all that comes with a new day (progress.md, `src/game/new_day.*`, `src/game/progress.*`), and TODAY'S
   BATTLE stands between a night and the next morning. A save the port made before 2026-12-23 gets what it lacks when

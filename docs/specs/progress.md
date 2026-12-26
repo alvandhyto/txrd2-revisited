@@ -1,6 +1,7 @@
 # Spec: day and night in the Conquest, and what opens as it is played
 
 Changelog
+- 2026-12-26: §4a, what the morning tells of the races, and the sponsors' pay.
 - 2026-12-26: letters really come and news have their time (connection_net.md); the 10th and 11th and the last two boards were the wrong way round.
 - 2026-12-24: §4: what the night's words mark, as far as COURSE INFORMATION shows it.
 - 2026-12-23: first version: the list of events, the guide's messages, the change of day and night, the weather, the week's titles, what is
@@ -86,8 +87,17 @@ Called when page 12 is left for page 13, when page 13 is left for page 12, and a
 3. **At night** only this follows (0x22F780): 11 words at +0xCE4, one per long course, are set anew. A few of the open courses are drawn, by the stage rand % 3, rand % 6, 3 + rand % 6, 5 + rand % 4 or
    6 + rand % 6 of them, not the last three when the weather is 2 or 3; each gets some of the bits 1–7 (course 8 of 1–6), by the stage rand % 2, rand % 3, 1 + rand % 2, 2 or 2. They mark seven corners, orange on COURSE INFORMATION's model (course_data.md §4.2). They go to a race's set-up too; what they do there is open [?].
 4. **In the morning**: every open course's days + 1; every garage car's +0xD0 + 1; the list of things to tell is emptied; the list of events (§2); the team's offer (0x22E580, §6); the used dealer (frontend.md §13.3); the tuned
-   dealer (§22 there); who is seen where (0x22F470, §6); the team's meetings (0x22DD30, §6); +0x5840 = 0; on the first day of a week the week's titles (§5), then its figures go to 0 (136 bytes from +0xBC0); and the day's figures go to 0
+   dealer (§22 there); who is seen where (0x22F470, §6); the team's meetings (0x22DD30, §6) and what §4a says; +0x5840 = 0; on the first day of a week the week's titles (§5), then its figures go to 0 (136 bytes from +0xBC0); and the day's figures go to 0
    (2,920 bytes from +0x58).
+
+### 4a. The rest of the morning (0x22DD30)
+
+After the used dealer's day, when the list of things to tell already holds what came due:
+
+- **Races** (0x2313C0): one item of type 7 with rank and number for each race of the second and third rank (30 and 10) that isn't won yet, whose course is open and that is held today
+  (0x232690), but not for those held on every day. The first rank is left out. The news show tells of them (frontend.md §10.6).
+- **The sponsors' pay**: on every day that divides by 15 (999 at most) the funds (formats/race_table.md §3) of all sponsors with a contract are added to the money, and message 11 names the sum (type 10).
+  Confirmed by a real save of day 195: the item left in its list has the very sum of its contracts.
 
 ## 5. What the menus tell
 
@@ -123,5 +133,4 @@ Battles won and lost are the shorts +0xBC8 and +0xBCA; the organised races nine 
 
 - The unknown driver's car (0x32C2B0) at a new game; the team at +0x566C, which makes offers from stage 2 (0x22E580) and is met in shops (0x22DD30); who is seen on each course (0x22F470).
 - A letter's text and numbers (0x233100): the bit of a letter is set, the letter isn't put in the box. The clock of a piece of news.
-- The news the used dealer makes (frontend.md §13.3).
 - The posts and letters can't be read yet, so what waits for that (kinds 1–40 and 68) doesn't come.

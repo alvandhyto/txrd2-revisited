@@ -44,7 +44,7 @@ struct TrialEntry { // entries 3103 and 3104: five levels of ten
 };
 
 struct Sponsor { // entry 3126
-    int funds = 0;            // +0x04: thousands of CP, as the parking areas tell them
+    int funds = 0;            // +0x04: thousands of CP, all of it every 15 days while the contract lasts (progress.md §4a)
     std::array<int, 6> pay{}; // +0x08, by the kind of place on the car
     int car = -1;             // +0x20: driven in their test, of the 40 ready-made cars from row 357
     int driver = -1;          // +0x22: who waits with the test, of the 40 rows from 397

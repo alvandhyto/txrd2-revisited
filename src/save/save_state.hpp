@@ -59,7 +59,7 @@ public:
         u8 type = 0;
         std::optional<int> first, second, third;
     };
-    static constexpr u8 kEventChallenge = 3, kEventNoCar = 9, kEventMessage = 10, kEventNone = 11;
+    static constexpr u8 kEventChallenge = 3, kEventUsedCar = 6, kEventRace = 7, kEventNoCar = 9, kEventMessage = 10, kEventNone = 11;
     static constexpr u32 kEventList = 0xD0B8, kEventRecords = kEventList + 0x8C, kEventBytes = 28;
     static constexpr int kEvents = 32;
     std::vector<Event> events() const;

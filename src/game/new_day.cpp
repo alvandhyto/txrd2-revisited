@@ -7,6 +7,8 @@
 #include "formats/race_table.hpp"
 #include "game/car_record.hpp"
 #include "game/progress.hpp"
+#include "game/race_calendar.hpp"
+#include "game/sponsors.hpp"
 #include "game/used_stock.hpp"
 #include "save/save_state.hpp"
 
@@ -26,6 +28,7 @@ constexpr u32 kTitle = 0x17, kTitleBefore = 0x19, kStageMarks = 0xC88;
 constexpr u32 kNightCourses = 0xCE4, kCourseDays = 0xD18, kDrivers = 0x49CC;
 constexpr u32 kCarDays = 0xD0, kStrangerMet = 0x5840, kDayWord = 0x5254;
 constexpr int kLongCourses = 11, kCourses = 21;
+constexpr int kPayDays = 15, kPayMessage = 11;
 
 int nth_bit(u32 set, int n)
 {
@@ -161,6 +164,30 @@ void NewDay::name_the_week(const RaceTables& tables)
     s_.bytes_[kTitle + 1] = static_cast<u8>(20 - practice);
 }
 
+// What the news show tells of the races: those of the second and third rank that are only held on some days
+void NewDay::announce_races(const RaceTables& tables)
+{
+    const RaceCalendar calendar(s_, tables);
+    for (int rank = 1; rank < 3; ++rank) {
+        for (int i = 0; i < RaceTables::races_of(rank); ++i) {
+            const RaceEntry* race = tables.race(rank, i);
+            if (!race || race->always || !(s_.unlocked_courses() >> race->course & 1u)) continue;
+            if (!calendar.won(rank, i) && calendar.held(rank, i)) s_.add_event({SaveState::kEventRace, rank, i, {}});
+        }
+    }
+}
+
+void NewDay::sponsors_pay(const RaceTables& tables)
+{
+    if (s_.day() % kPayDays != 0) return;
+    int funds = 0;
+    for (const int sponsor : SponsorBook(s_).contracts())
+        if (sponsor < static_cast<int>(tables.sponsors.size())) funds += tables.sponsors[static_cast<std::size_t>(sponsor)].funds;
+    if (funds == 0) return;
+    s_.add_money(static_cast<u32>(funds));
+    s_.add_event({SaveState::kEventMessage, kPayMessage, funds, {}});
+}
+
 void NewDay::step(SaveState& s, const NewDayData& data, u32& seed)
 {
     NewDay now(s, seed);
@@ -183,6 +210,8 @@ void NewDay::step(SaveState& s, const NewDayData& data, u32& seed)
     // PLACEHOLDER: the team at +0x566C with its letters (0x22E580, 0x22DD30), which begins in the second stage, and who is seen
     // on each course (+0x52D0, 0x22F470) aren't ported.
     next_used_stock(s, data.cars, data.used, seed);
+    now.announce_races(data.tables);
+    now.sponsors_pay(data.tables);
     s.set_word(kStrangerMet, 0);
     if ((static_cast<i32>(s.word(SaveState::kDayOffset)) - 1) % 7 == 0) {
         now.name_the_week(data.tables);

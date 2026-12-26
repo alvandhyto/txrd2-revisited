@@ -8,10 +8,13 @@
 #include "formats/race_table.hpp"
 #include "game/new_day.hpp"
 #include "game/progress.hpp"
+#include "game/race_calendar.hpp"
+#include "game/sponsors.hpp"
 #include "game/used_stock.hpp"
 #include "save/save_state.hpp"
 #include "vfs/vfs.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string>
 
@@ -92,4 +95,56 @@ TXRD2R_DISC_TEST(conquest_days_and_nights)
     const std::vector<u8> once = old.bytes();
     bring_up_to_date(old, vfs, *db);
     CHECK(old.bytes() == once);
+}
+
+TXRD2R_DISC_TEST(morning_news)
+{
+    std::string error;
+    auto iso = IsoImage::open(test::disc_path(), &error);
+    REQUIRE(iso);
+    auto archive = BuildArchive::open(*iso, &error);
+    REQUIRE(archive);
+    const Vfs vfs(*archive);
+    const auto db = CarDatabase::load(vfs, &error);
+    const auto tables = RaceTables::load(vfs, &error);
+    const auto progress = Progress::load(vfs, &error);
+    const auto used = UsedCarCalendar::load(vfs, &error);
+    REQUIRE(db && tables && progress && used);
+    const NewDayData data{*db, *tables, *progress, *used};
+
+    SaveState s;
+    s.start_conquest("TEST");
+    u32 seed = 3;
+    NewDay::first(s, data, seed);
+    std::vector<u8> bytes = s.bytes();
+    for (u32 i = 0; i < 4; ++i) bytes[SaveState::kUnlockedCourses + i] = static_cast<u8>(0x1FFFFF >> 8 * i); // every course
+    REQUIRE(s.assign(bytes));
+    SponsorBook(s).sign(2);
+    SponsorBook(s).sign(7);
+    const int funds = tables->sponsors[2].funds + tables->sponsors[7].funds;
+    REQUIRE(funds > 0);
+
+    int cars = 0, races = 0, pays = 0;
+    for (int step = 0; step < 120; ++step) {
+        const u32 money = s.money();
+        NewDay::step(s, data, seed);
+        const auto events = s.events();
+        if (s.night()) continue;
+        const RaceCalendar calendar(s, *tables);
+        for (const auto& e : events) {
+            if (e.type == SaveState::kEventUsedCar) { // a car worth telling, found by its place
+                ++cars;
+                CHECK(*e.first != 0 && *e.first != 4 && *e.first != 6);
+                CHECK(s.used_record(*e.second)[SaveState::kUsedKind] == *e.first && s.used_record(*e.second)[SaveState::kUsedPlace] == *e.second);
+            } else if (e.type == SaveState::kEventRace) {
+                ++races;
+                CHECK((*e.first == 1 || *e.first == 2) && calendar.held(*e.first, *e.second) && !tables->race(*e.first, *e.second)->always);
+            } else if (e.type == SaveState::kEventMessage && e.first == 11) {
+                ++pays;
+                CHECK(s.day() % 15 == 0 && e.second == funds && s.money() == money + static_cast<u32>(funds));
+            }
+        }
+        CHECK(s.day() % 15 == 0 || s.money() == money);
+    }
+    CHECK(s.day() == 61 && pays == 4 && races > 0 && cars > 0);
 }

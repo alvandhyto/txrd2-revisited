@@ -77,7 +77,7 @@ Ten trials of five levels each; row = 5 × trial + level (0x320AD0, 0x320AA0). T
 ## 3. Entry 3,126: the sponsors [C]
 
 40 rows of 40 bytes. From 0x08 six words, the pay by the kind of place on the car (specs/race_rewards.md §4); at 0x24 a short, the
-sticker's number. The word at 0x04 is their funds, shown in the parking areas (specs/parking.md §4). The shorts
+sticker's number. The word at 0x04 is their funds in thousands of CP, shown in the parking areas (specs/parking.md §4) and paid every 15 days (specs/progress.md §4a). The shorts
 at 0x20 and 0x22 are the car of their test, counted from ready-made car 357, and its driver, from row 397 (specs/sponsors.md §4); on the disc both, and the
 sticker, are the row's own number. The first word is 1 in the first 20 rows, else 0. [?]
 

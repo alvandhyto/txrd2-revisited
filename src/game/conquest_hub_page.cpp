@@ -1,8 +1,8 @@
 // Pages 12 and 13: the Conquest hub, "Kaido World", by day and by night (docs/specs/frontend.md §10, §27).
 //
 // Screens 81 (status panel, 19,620), 82 or 83 (the HOME bar with 7 or 8 icons, 19,618 / 19,619) and 86 (the message
-// window, 19,623), plus the shared YES/NO window; at night also 84 and 85 (TODAY'S BATTLE, 19,621 and 19,622).
-// PLACEHOLDER, tracked in frontend.md §10.8: the news show of the day's page (its states 3 and 4) is skipped.
+// window, 19,623), plus the shared YES/NO window; at night also 84 and 85 (TODAY'S BATTLE, 19,621 and 19,622). In the
+// morning the news show comes before the menu (news_show.hpp).
 #include "audio/menu_sound.hpp"
 #include "base/ee_float.hpp"
 #include "base/log.hpp"
@@ -13,6 +13,7 @@
 #include "game/car_view.hpp"
 #include "game/front_end.hpp"
 #include "game/new_day.hpp"
+#include "game/news_show.hpp"
 #include "game/progress.hpp"
 #include "input/menu_code.hpp"
 #include "menu/cursor.hpp"
@@ -107,7 +108,7 @@ constexpr std::array<u32, 21> kCourseName{714, 722, 713, 717, 723, 716, 725, 715
 constexpr std::array<u32, 3> kAbsolute{2586, 2587, 2588}; // the challenges of the last three courses
 constexpr u32 kRivalName = 1087;
 
-enum class State { Menu, Message, Battles, EndQuestion, SaveQuestion };
+enum class State { Menu, News, Message, Battles, EndQuestion, SaveQuestion };
 
 class ConquestHubPage final : public FrontEndPage {
 public:
@@ -152,9 +153,10 @@ public:
         }
         collect_battles();
         apply_clock();
-        // PLACEHOLDER (§10.6): entering from page 13 or from nowhere with news events starts the news show (state
-        // 3); there are no news events yet, so the page starts in the menu.
-        open_state(State::Menu, /*from=*/State::Menu, /*first=*/true);
+        // §10.6: a new morning, or the first page there is
+        if (save_ && !night_ && (fe.previous_page == kNightHubPage || fe.previous_page < 0))
+            news_.start(ctx, shown_, db_ ? &*db_ : nullptr);
+        open_state(news_.showing() ? State::News : State::Menu, /*from=*/State::Menu, /*first=*/true);
     }
 
     void tick(GameContext& ctx, FrontEnd& fe) override
@@ -190,10 +192,22 @@ public:
                     switch_to(State::Message); // the window closes and opens for each page
                 }
                 break;
+            case State::News:
+                if (code == MenuCode::Back) play_menu_sound(kMenuSoundRefused);
+                if (code != MenuCode::Confirm) break;
+                play_menu_sound(kMenuSoundConfirm);
+                if (!news_.next()) switch_to(State::Menu);
+                break;
             case State::Battles: handle_battles(ctx, code); break;
             case State::EndQuestion:
             case State::SaveQuestion: handle_question(code); break;
             }
+        }
+
+        if (state_ == State::News) {
+            if (const TextBank* bank = fe.text ? fe.text->bank() : nullptr) news_.frame(ctx, *bank);
+            fe.help_hints = HelpBar::kHintOk;
+            return;
         }
 
         // Per frame, like the original's draw (0x242B70): the mask, the frame, the texts.
@@ -227,6 +241,11 @@ public:
     void draw(GameContext& ctx, FrontEnd& fe) override
     {
         if (screens_.size() != kScreens) return;
+        if (state_ == State::News) {
+            news_.draw(ctx, fe.text);
+            if (fe.help_bar) fe.help_bar->draw(ctx.renderer, fe.text, -1, fe.help_hints);
+            return;
+        }
         if (state_ == State::Battles) {
             sheet_back().draw(ctx.renderer, fe.text);
             sheet().draw(ctx.renderer, fe.text);
@@ -558,6 +577,7 @@ private:
             window().play(kEnterSlot, anim(kWindowOpenAnim), false);
             window().play(kExitSlot, anim(kWindowExitAnim), false); // held at frame 0 until the state closes
             break;
+        case State::News: break; // it has no animations
         case State::Battles:
             sheet_back().play(kEnterSlot, anim(kSheetBackAnim), false);
             sheet_back().play(kExitSlot, anim(kSheetLightsAnim), false);
@@ -599,6 +619,7 @@ private:
     int message_kind_ = 0, message_number_ = 0, message_page_ = 0;
     int picture_ = 2, old_picture_ = 2;
     std::vector<int> met_;
+    NewsShow news_;
     int top_ = 0, rows_from_ = 0;
     std::size_t rows_slot_ = kRowsUpSlot;
     bool leaving_ = false;
