@@ -37,11 +37,13 @@ Changelog
 - 2026-12-22: mufflers from the garage record, with their per-vertex colours (`SceneTri::vcolour`; the car shader's
   diffuse input is no longer `flat`), and traced brakes: drums, caliper place and colour (car_model.md §9e, §10). Part 13
   is no longer drawn on stock cars.
+- 2026-12-26: the body pitches when front and rear ride heights (or tyre radii) differ, with all wheels on the floor;
+  before, the higher axle's wheels hung in the air (car_model.md §10 "The car's pose").
 - 2026-12-22: toe drawn (stock + setting) and the car view's camera corrected: heights are above the floor
   (`CarScene::ground_y`) and the vertical focal length is the table's 0.9125 of the horizontal one on 448 lines
   (`Camera3D::y_scale`); cars had been about 2.3 % too tall. Checked against five IMPREZA dumps (car_model.md §8, §10).
 - 2026-12-21: wheels follow the garage record: FULL AERO cars' wider track (car +0x224 / +0x228) and RIDE HEIGHT
-  (first order, no pitch), and camber (stock + setting, sense checked on the IMPREZA dump).
+  (first order, no pitch until 2026-12-26), and camber (stock + setting, sense checked on the IMPREZA dump).
 - 2026-12-21: per-triangle alpha test from the mesh's TEST register (car_model.md §6a): the GT WING stands and the
   HKS SILVIA's tail lamps were cut away by our blanket alpha test on non-atlas pictures. Rims follow the same rule.
 - 2026-12-21: garage cars with a NUMBER PLATE design get the composed plate in body slot 2 (formats/number_plate.cpp,
@@ -202,7 +204,6 @@ game's soft sheet. If the device can't, the original's are drawn.
 - A sticker group's "own reflection" flag has no effect yet (car_model.md §10 "Stickers"); the paint's reflection
   strength under carbon and stickers is taken per triangle, not per pixel.
 - The stock plate's brightness is ours.
-- The body's pitch when front and rear ride heights differ is left out.
 - No near-plane clipping (triangles behind the camera are dropped).
 
 ## Showroom shading changes (2026-12-12)

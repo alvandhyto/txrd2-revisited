@@ -412,8 +412,10 @@ The car setup the model build reads (0x362110 / 0x362FE0, §8) is the garage rec
 **The car's pose (0x362450) [C for the code; ride height, the aero track and camber and toe drawn]:** the object it reads is the garage record with the car record copied from +0x160 (so +0x1C0 = car
 +0x60, +0x378 = car +0x218 …) and each axle's wheel radius at +0x4D8 / +0x534.
 - Each axle's height h = radius + 0.006 · RIDE HEIGHT (+0x62 front, +0x63 rear); the body is raised to (h_f + h_r) / 2
-  and pitched by atan2(h_f − h_r, wheelbase). Ours moves each axle's wheels by −0.006 · n in the body's frame (the
-  pitch, under 1.4°, left out).
+  and pitched by atan2(h_f − h_r, wheelbase). The wheels stand level, each at its own
+  radius above the one floor. Ours does the same for cars shown and parked (`BodyPitch`, car_scene.cpp), keeping the
+  model's axes; 43 stock cars have tyres of two sizes and pitch a little too, up to 3.7 cm over the wheelbase. On the
+  road the physics places the body.
 - Wheels at x = ± wheelbase / 2, z = ± (track / 2 + (record +0x38 ? car +0x224 / +0x228 : 0)): the FULL AERO body's
   wider track. Side 0 is at −z.
 - Camber (degrees) = car +0x60 (front) / +0xA0 (rear) + 0.25 · CAMBER (+0x5A / +0x5B); toe (degrees) = car +0x64 /

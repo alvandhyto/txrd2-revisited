@@ -764,6 +764,42 @@ void build_environment(const std::vector<u8>& studio, const std::vector<u8>& spo
         }
 }
 
+// A turn of the body about the axis across the car midway between its hubs, nose up. As made, none.
+struct BodyPitch {
+    float x = 0, y = 0, cosine = 1, sine = 0;
+
+    BodyPitch() = default;
+    BodyPitch(const float hubs[4][3], float angle)
+        : x(0.25f * (hubs[0][0] + hubs[1][0] + hubs[2][0] + hubs[3][0])), y(0.25f * (hubs[0][1] + hubs[1][1] + hubs[2][1] + hubs[3][1])),
+          cosine(std::cos(angle)), sine(std::sin(angle))
+    {
+    }
+    void turn(float v[3]) const
+    {
+        const float ahead = v[0], up = v[1];
+        v[0] = ahead * cosine - up * sine;
+        v[1] = ahead * sine + up * cosine;
+    }
+    void place(float at[3]) const
+    {
+        if (sine == 0) return;
+        at[0] -= x, at[1] -= y;
+        turn(at);
+        at[0] += x, at[1] += y;
+    }
+    void turn(std::vector<SceneTri>& tris, std::size_t from) const
+    {
+        if (sine == 0) return;
+        for (std::size_t i = from; i < tris.size(); ++i) {
+            for (int v = 0; v < 3; ++v) {
+                place(tris[i].pos[v]);
+                turn(tris[i].normal[v]);
+            }
+            turn(tris[i].face);
+        }
+    }
+};
+
 } // namespace
 
 void light_environment(CarScene& scene, const float forward[3])
@@ -858,7 +894,7 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
         return std::nullopt;
     }
     auto body = load_model(vfs, entries->lod[static_cast<std::size_t>(lod)], error);
-    const auto shared = load_model(vfs, entries->shared, error);
+    auto shared = load_model(vfs, entries->shared, error);
     // the run-time slots' sizes, before the plate takes slot 2 over
     u32 sheet_size[2][2]{};
     if (body && body->textures.size() > 2)
@@ -1037,7 +1073,20 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
     }
 
     float centres[4][3];
+    BodyPitch pitch;
     if (shared->model.wheel_centres(centres)) {
+        if (!loose_wheels) {
+            // [C: 0x362450] the car stands on its wheels: each axle's height is its tyre radius + 0.006 · RIDE HEIGHT (+0x62 /
+            // +0x63), the body lies at the mean of the two and turns nose up by atan2(front − rear, wheelbase), and each wheel
+            // stands at its own radius above the one floor. The model's axes are kept: the wheels move down by what the body
+            // rises. On the road the physics does all this.
+            const float front = spec->front.radius + (tuning ? 0.006f * static_cast<float>(tuning->ride[0]) : 0.0f);
+            const float rear = spec->rear.radius + (tuning ? 0.006f * static_cast<float>(tuning->ride[1]) : 0.0f);
+            pitch = BodyPitch(centres, std::atan2(front - rear, spec->wheelbase));
+            const float floor = pitch.y - 0.5f * (front + rear);
+            for (int w = 0; w < 4; ++w) centres[w][1] = floor + (w < 2 ? spec->front : spec->rear).radius;
+            pitch.turn(scene.tris, 0);
+        }
         if (std::getenv("TXRD2R_WHEEL_DEBUG"))
             for (int w = 0; w < 4; ++w)
                 std::fprintf(stderr, "wheel centre %d: %.3f %.3f %.3f\n", w, centres[w][0], centres[w][1], centres[w][2]);
@@ -1208,10 +1257,6 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
                 // Ours: WHEEL OFFSET moves the wheel, its brake with it, straight out or in. The physics doesn't know of it. On the
                 // road the wheel's place is the hub's, so there it is part of the wheel's shape and steers about the hub.
                 const float offset = tuning ? 0.001f * static_cast<float>(CarTuning::kOffsetStep * tuning->offset[axle]) : 0.0f;
-                // [C: 0x362450] RIDE HEIGHT (+0x62 / +0x63, 6 mm steps) raises the body over each axle's wheels by
-                // 0.006 · n: in the body's frame the wheel moves by −0.006 · n (to first order: the body's pitch from
-                // a front / rear difference, at most 0.06 / wheelbase, is left out)
-                if (tuning) centre[1] -= 0.006f * static_cast<float>(tuning->ride[axle]);
                 // [C: 0x362450 for the angle; the IMPREZA's GS dump for the sense: its near rear wheel fits best turned
                 // 1.75° top inward against the stock −1.667°] camber = the car record's stock angle + 0.25° · CAMBER
                 // (+0x5A / +0x5B), negative = the wheel's top leans in; the wheel turns about the car's length axis
@@ -1386,6 +1431,7 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
             }
         }
     }
+    const std::size_t first_lamp = scene.tris.size();
     if (on_ground) {
         // [C: 0x182600] every lamp's lit part, switched on the road; the shared ones take the body's lamp picture too
         struct Lit {
@@ -1418,6 +1464,9 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
     if (const auto second = lod == 1 ? std::nullopt : load_model(vfs, entries->lod[1], nullptr))
         for (const auto& l : second->model.locators)
             if (l.id == 34 && !scene.wing_mount) scene.wing_mount = std::array<float, 3>{l.pos[0], l.pos[1], l.pos[2]};
+    pitch.turn(scene.tris, first_lamp);
+    if (scene.wing_mount) pitch.place(scene.wing_mount->data());
+    for (ModelLocator& l : shared->model.locators) pitch.place(l.pos); // the lamps' glow
     // [C: GS dump of the RX-8 at the NEW dealer 2026-12-14] the floor shadow: the shared entry's part 0, a plane of 79
     // vertices (y 0.02 in model space) whose V4-8 alpha is 200 inside and 0 at the edge; the game draws it
     // black, see-through at 80/128 inside (0.4 × the byte), z-tested but without writing depth, before the car — on the

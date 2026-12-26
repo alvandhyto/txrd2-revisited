@@ -687,3 +687,45 @@ TXRD2R_DISC_TEST(wheel_offset_moves_the_wheels)
         CHECK(moved > 1000 && wrong == 0);
     }
 }
+
+// The wheels stand on one floor whatever the ride heights, and the body tilts to the lower axle.
+TXRD2R_DISC_TEST(ride_height_tilts_the_body)
+{
+    std::string error;
+    auto iso = IsoImage::open(test::disc_path(), &error);
+    REQUIRE(iso != nullptr);
+    auto archive = BuildArchive::open(*iso, &error);
+    REQUIRE(archive != nullptr);
+    Vfs vfs(*archive);
+    const auto db = CarDatabase::load(vfs, &error);
+    REQUIRE(db.has_value());
+    const CarSpec* spec = db->car(47);
+    REQUIRE(spec != nullptr);
+    for (const CarUse use : {CarUse::Shown, CarUse::Parked})
+        for (const auto& [front, rear] : {std::pair{-10, 0}, std::pair{0, -10}, std::pair{-10, -10}}) {
+            CarTuning plain, set;
+            set.ride[0] = front, set.ride[1] = rear;
+            const auto a = build_car_scene(vfs, *db, 47, 0, &error, -1, &plain, kDealerStudioEntry, use);
+            const auto b = build_car_scene(vfs, *db, 47, 0, &error, -1, &set, kDealerStudioEntry, use);
+            REQUIRE(a.has_value() && b.has_value() && a->tris.size() == b->tris.size() && b->ground_y.has_value());
+            float lowest[2] = {1e9f, 1e9f}; // of the front and of the rear half
+            for (const SceneTri& t : b->tris)
+                for (const auto& p : t.pos) lowest[p[0] < 0] = std::min(lowest[p[0] < 0], p[1]);
+            CHECK(std::fabs(lowest[0] - lowest[1]) < 0.003f);
+            CHECK(std::fabs(std::min(lowest[0], lowest[1]) - *b->ground_y) < 0.003f);
+            // the first triangles are the body's: its slope, and its height over the floor
+            const float slope = 0.006f * static_cast<float>(front - rear) / spec->wheelbase;
+            const float rise = 0.003f * static_cast<float>(front + rear);
+            int wrong = 0;
+            const float* first = a->tris[0].pos[0];
+            const float* moved = b->tris[0].pos[0];
+            for (std::size_t t = 0; t < 1000; ++t) {
+                const float *p = a->tris[t].pos[1], *q = b->tris[t].pos[1];
+                wrong += std::fabs((q[1] - p[1]) - (moved[1] - first[1]) - slope * (p[0] - first[0])) > 0.001f;
+            }
+            CHECK(wrong == 0);
+            const float over = (moved[1] - *b->ground_y) - (first[1] - *a->ground_y);
+            const float middle = 0.5f * ((*a->wheel_x)[0] + (*a->wheel_x)[1]);
+            CHECK(std::fabs(over - rise - slope * (first[0] - (use == CarUse::Parked ? 0 : middle))) < 0.001f);
+        }
+}
