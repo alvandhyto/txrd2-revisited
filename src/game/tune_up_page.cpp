@@ -132,7 +132,7 @@ public:
             const SaveState::GarageCar g = current();
             car_ = g.car >= 0 && db_->car(g.car) ? g.car : -1;
             view_.show(ctx, *db_, car_, g.colour >= 0 ? g.colour : -1,
-                       save_ && save_->current_car() >= 0 ? car_tuning(save_->garage_record(save_->current_car())) : CarTuning{});
+                       save_ ? car_tuning(save_->driven_record()) : CarTuning{});
         }
         view_.turn();
     }
@@ -226,7 +226,7 @@ private:
     const Anim* anim(u32 n) const { return fe_ ? fe_->anim(n) : nullptr; }
     SaveState::GarageCar current() const
     {
-        return save_ && save_->current_car() >= 0 ? save_->garage_car(save_->current_car()) : SaveState::GarageCar{};
+        return save_ ? SaveState::record_car(save_->driven_record()) : SaveState::GarageCar{};
     }
 
     // §16.2: the reason an item is refused for the current car, as a message id, or −1.

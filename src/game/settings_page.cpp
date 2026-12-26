@@ -212,10 +212,12 @@ public:
             if (!load(sh.entry, sheet_views_)) return;
         db_ = CarDatabase::load(ctx.vfs, &error);
         if (!db_) TXRD2R_LOG_ERROR("car database: %s", error.c_str());
-        if (db_ && save_ && save_->current_car() >= 0) spec_ = db_->car(save_->garage_car(save_->current_car()).car);
+        const std::vector<u8> driven = record();
+        const int id = SaveState::record_car(driven).car;
+        if (db_ && !driven.empty()) spec_ = db_->car(id);
         // database +0x164 (the 4WD system, int) and +0x2E0, read raw as the original does (0x186610)
-        if (const auto raw = ctx.vfs.load(kCarDbEntry, &error); raw && save_ && save_->current_car() >= 0) {
-            const std::size_t at = static_cast<std::size_t>(save_->garage_car(save_->current_car()).car) * kCarRecordSize;
+        if (const auto raw = ctx.vfs.load(kCarDbEntry, &error); raw && !driven.empty()) {
+            const std::size_t at = static_cast<std::size_t>(std::max(id, 0)) * kCarRecordSize;
             if (at + kCarRecordSize <= raw->size()) {
                 db_4wd_ = static_cast<int>((*raw)[at + 0x164] | (*raw)[at + 0x165] << 8 | (*raw)[at + 0x166] << 16 |
                                            static_cast<u32>((*raw)[at + 0x167]) << 24);
@@ -292,7 +294,7 @@ private:
     ScreenView& view() { return sheet_views_[static_cast<std::size_t>(sheet_)]; }
     std::vector<u8> record() const
     {
-        return save_ && save_->current_car() >= 0 ? save_->garage_record(save_->current_car()) : std::vector<u8>{};
+        return save_ ? save_->driven_record() : std::vector<u8>{};
     }
     int record_byte(u32 offset) const
     {
@@ -604,9 +606,9 @@ private:
     }
     void apply()
     {
-        if (!save_ || save_->current_car() < 0) return;
+        if (record().empty()) return;
         const auto write = [this](u32 offset, int v) {
-            save_->set_garage_record_byte(save_->current_car(), offset, static_cast<u8>(v & 0xFF));
+            save_->set_driven_record_byte(offset, static_cast<u8>(v & 0xFF));
         };
         for (int i = 0; i < rows(); ++i) {
             if (!has_row(i)) continue;

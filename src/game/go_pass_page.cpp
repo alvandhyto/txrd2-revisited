@@ -186,7 +186,7 @@ private:
     {
         u32 m = 1u << kEnterParking | 1u << kPracticeItem;
         if (course_ < CoursePicture::kLongCourses && !night_) m |= 1u << kCategoryRace;
-        if (!car().empty() && save_->garage_car(save_->current_car()).state == 0) m |= 1u << kTireExchange;
+        if (!car().empty() && SaveState::record_car(car()).state == 0) m |= 1u << kTireExchange;
         return m;
     }
     u32 race_mask() const
@@ -200,7 +200,7 @@ private:
         return m;
     }
 
-    std::vector<u8> car() const { return save_ ? save_->garage_record(save_->current_car()) : std::vector<u8>{}; }
+    std::vector<u8> car() const { return save_ ? save_->driven_record() : std::vector<u8>{}; }
     // The tyres the player owns for the axle; one for both must be there twice, one on the car counting too.
     std::vector<int> tyres() const
     {

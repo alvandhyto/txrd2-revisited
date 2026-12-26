@@ -99,13 +99,13 @@ public:
             bar().set_text(bar().item_by_id(kNameText), bank->string(kFirstName + static_cast<u32>(cursor_)));
         fe.help_hints = HelpBar::kHintOk | HelpBar::kHintCancel;
         // §14.3: the current car (save +0x387C, a list position) in its colour.
-        // PLACEHOLDER [I]: with no current car the game shows the record at +0x3880; ours shows none.
+        // With no current car it is the borrowed one (rival_info.md §5).
         if (db_) {
-            const SaveState::GarageCar g = save_ && save_->current_car() >= 0 ? save_->garage_car(save_->current_car())
-                                                                                : SaveState::GarageCar{};
+            const std::vector<u8> driven = save_ ? save_->driven_record() : std::vector<u8>{};
+            const SaveState::GarageCar g = SaveState::record_car(driven);
             car_ = g.car >= 0 && db_->car(g.car) ? g.car : -1;
             view_.show(ctx, *db_, car_, g.colour >= 0 ? g.colour : -1,
-                       save_ && save_->current_car() >= 0 ? car_tuning(save_->garage_record(save_->current_car())) : CarTuning{}); // [?] negative values (−2 seen): not a dealer colour
+                       driven.empty() ? CarTuning{} : car_tuning(driven)); // [?] negative values (−2 seen): not a dealer colour
         }
         view_.turn();
     }
@@ -123,7 +123,7 @@ public:
         if (spec_ && bank && car_ >= 0)
             if (const CarSpec* c = db_->car(car_)) 
                 draw_car_spec_row(*spec_, *c, car_, *bank, r, fe.text,
-                                  save_ ? save_->garage_record(save_->current_car()) : std::vector<u8>{});
+                                  save_ ? save_->driven_record() : std::vector<u8>{});
         if (fe.help_bar)
             fe.help_bar->draw(r, fe.text, static_cast<int>(kFirstHelp + static_cast<u32>(cursor_)), fe.help_hints);
     }

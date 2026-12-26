@@ -271,8 +271,8 @@ private:
     }
     void put_price(u32 entry, i32 item, u32 thousands) { put(entry, item, cp_text(*bank(), thousands, kValuePalette, kLabelPalette)); }
 
-    SaveState::GarageCar current() const { return save_->current_car() >= 0 ? save_->garage_car(save_->current_car()) : SaveState::GarageCar{}; }
-    std::vector<u8> record() const { return save_->current_car() >= 0 ? save_->garage_record(save_->current_car()) : std::vector<u8>{}; }
+    SaveState::GarageCar current() const { return SaveState::record_car(save_->driven_record()); }
+    std::vector<u8> record() const { return save_->driven_record(); }
     const CarSpec* car_spec() const { return db_->car(current().car); }
     bool factory_turbo() const { return car_spec() && car_spec()->aspiration != 0; }
     bool turbo_car() const

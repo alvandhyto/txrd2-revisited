@@ -1,6 +1,7 @@
 # CONNECTION NET: the news, the BBS and MAIL (pages 3, 17, 18, 19)
 
 **Changelog**
+- 2026-12-26: START on a post opens RIVAL INFO.
 - 2026-12-26: first version; everything built (`src/game/connection_net.hpp`, `connection_text.hpp`, `net_page.hpp`, `connection_page.cpp`, `news_page.cpp`, `boards_page.cpp`, `mail_page.cpp`).
 
 Tags: [C] read in the program or seen on data of the disc, [I] inferred, [?] open. Everything here is [C] unless tagged. A real save of the original on
@@ -98,7 +99,7 @@ the screen until then counts as read.
 | 4 the question 3765 | the YES/NO window | YES first; Back goes to NO first |
 
 A post is read when it is left. After YES the next post, the player's reply, shows. A reply stands 8 pixels to the right with a line to its thread (items 44 on). The icons' property 23 is 1 for a challenge not answered yet. The
-original also takes the page's title away after YES [I: a slip]; the port leaves it. PLACEHOLDER: RIVAL INFO (page 36) isn't there yet, so neither is START's hint.
+original also takes the page's title away after YES [I: a slip]; the port leaves it. START works on a post a driver wrote, and coming back from RIVAL INFO (rival_info.md) the page opens on that post (0x282B64).
 
 ### 6.4 Page 19, MAIL
 

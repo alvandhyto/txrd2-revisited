@@ -189,6 +189,12 @@ public:
     void reorder_garage(const std::vector<int>& slots);
     // 0x239D00: the current car becomes the one at list position `position` (frontend.md §15.3).
     void set_current_car(int position) { set_word(kCurrentCar, static_cast<u32>(position)); }
+    // A companion's car, driven in place of one from the garage until another is chosen (docs/specs/rival_info.md §5).
+    static constexpr u32 kBorrowedCar = 0x3880;
+    void borrow_car(const std::vector<u8>& record); // 0x239D10
+    bool borrows_car() const;
+    void set_driven_record_byte(u32 offset, u8 value);
+    std::vector<u8> driven_record() const; // the borrowed car or the garage's current one; empty for neither
     // Takes the car at list position `position` out of the garage (trade-in). The current car follows the list.
     bool remove_car(int position);
 

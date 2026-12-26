@@ -139,8 +139,8 @@ public:
             loaded.push_back(std::move(*v));
         }
         // §21.3: a car with a continuously variable gearbox can't do without the shift assist
-        if (const auto db = CarDatabase::load(ctx.vfs, &error); db && save_ && save_->current_car() >= 0) {
-            const CarSpec* car = db->car(save_->garage_car(save_->current_car()).car);
+        if (const auto db = CarDatabase::load(ctx.vfs, &error); db && save_) {
+            const CarSpec* car = db->car(SaveState::record_car(save_->driven_record()).car);
             always_assist_ = car && car->lowest_ratio > 0.0f;
         }
         screens_ = std::move(loaded);

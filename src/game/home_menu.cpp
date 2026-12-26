@@ -392,7 +392,6 @@ std::vector<u32> placeholder_screens(int page)
     case 44: return {19678, 19679, 19718, 19590, 19724, 19534, 19535, 19420, 19565, 19605};
     case 3: return {19375, 19376, 19377, 19378, 19379, 19380, 19381, 19382, 19383, 19390, 19318, 19319, 19320, 19321,
                     19322, 19323, 19324, 19325, 19399, 19400, 19402, 19401};
-    case 36: // RIVAL INFO: the same list as page 14
     case 14: return {19543, 19546, 19547, 19548, 19549, 19550, 19551, 19411, 19394, 19396, 19397, 19398, 19395, 19391,
                      19392, 19393, 19598, 19599};
     // page 38, TUNE UP's SETTINGS (frontend.md §19): its screens after the shared 21
@@ -534,6 +533,7 @@ private:
         else if (page == kParkingPage) next = make_parking_page();
         else if (page == kSponsorPage) next = make_sponsor_page();
         else if (page == kMysteriousShopPage) next = make_mysterious_shop_page();
+        else if (page == kRivalInfoPage) next = make_rival_info_page();
         else if (page == kDollPage) next = make_doll_page();
         else if (page == kConnectionPage) next = make_connection_page();
         else if (page == kNewsPage) next = make_news_page();

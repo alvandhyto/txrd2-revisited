@@ -449,9 +449,7 @@ private:
     {
         const TextBank* bank = fe.text ? fe.text->bank() : nullptr;
         if (!bank || !db_ || !save_ || (state_ == State::Menu && opening_)) return;
-        const int car = shown_.current_car();
-        if (car < 0 || car >= static_cast<int>(shown_.garage().size())) return;
-        const std::vector<u8> record = shown_.garage_record(car);
+        const std::vector<u8> record = shown_.driven_record();
         const int id = SaveState::record_car(record).car;
         if (const CarSpec* c = db_->car(id)) draw_car_spec_row(spec_row(), *c, id, *bank, ctx.renderer, fe.text, record, {});
     }

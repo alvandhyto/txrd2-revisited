@@ -8,6 +8,7 @@
 #include "formats/car_model.hpp"
 #include "formats/race_table.hpp"
 #include "formats/text.hpp"
+#include "game/car_figures.hpp"
 #include "game/car_record.hpp"
 #include "game/car_view.hpp"
 #include "game/career.hpp"
@@ -20,7 +21,6 @@
 #include "game/race_calendar.hpp"
 #include "game/race_session.hpp"
 #include "game/system_config.hpp"
-#include "game/tuned_spec.hpp"
 #include "input/menu_code.hpp"
 #include "menu/dialog.hpp"
 #include "menu/frame_cursor.hpp"
@@ -70,11 +70,10 @@ constexpr int kProfileLines = 4, kLineHeight = 22;
 constexpr u32 kDriverName = 1087, kNickname = 1728, kSponsorName = 2257, kTeamName = 2297, kFirstWords = 5766, kLaterWords = 6126,
               kUnknownWords = 1031, kLordName = 1032, kLevelName = 1033, kProfileText = 4689, kFunds = 3877, kNotBeaten = 3728, kLotsHelp = 3729,
               kMenuName = 3730, kMenuHelp = 3733, kGamble = 3736, kNoPart = 3737, kNoCar = 3738, kNoRoom = 3739, kSponsorsFull = 3740,
-              kNoMoney = 3741, kFriendNow = 3742, kAssistQuestion = 835, kBlank = 814, kNoValue = 786, kNone = 881, kTwoStrings = 863,
+              kNoMoney = 3741, kFriendNow = 3742, kAssistQuestion = 835, kBlank = 814, kNone = 881, kTwoStrings = 863,
               kDownhill = 819, kUphill = 820, kDownhillShort = 821, kUphillShort = 822, kYes = 711, kNo = 712, kWinWord = 3726, kLoseWord = 3727,
               kSheetTally = 3725, kProfileTally = 3685, kWinLoss = 3653, kDisplacement = 3680, kWeight = 3615, kMostPower = 3619,
-              kMostTorque = 3620, kCourses = 3681, kStrengths = 3682, kProfileWinLoss = 3683, kCurrentTeam = 3684, kWeightValue = 757,
-              kDisplacementValue = 758, kPowerValue = 760, kTorqueValue = 761, kStickerName = 2502, kStickerNumber = 3870,
+              kMostTorque = 3620, kCourses = 3681, kStrengths = 3682, kProfileWinLoss = 3683, kCurrentTeam = 3684, kStickerName = 2502, kStickerNumber = 3870,
               kCarAcquired = 3874, kPartAcquired = 3875, kContractAdded = 3883, kContractNotMade = 3884;
 constexpr std::array<u32, 21> kCourseName{714, 722, 713, 717, 723, 716, 725, 715, 719, 718, 724, 733, 726, 727, 728, 729, 731, 732, 730, 720, 721};
 constexpr u32 kBlue = 1, kRed = 3, kLabel = 4; // text palettes
@@ -396,7 +395,7 @@ private:
     }
     void ask_assist(bool push)
     {
-        const CarSpec* spec = db_->car(car_id(save_->garage_record(save_->current_car())));
+        const CarSpec* spec = db_->car(car_id(save_->driven_record()));
         always_assist_ = spec && spec->lowest_ratio > 0.0f;
         assist_ = always_assist_ || !fe_->config || fe_->config->game_switches.back() == 1;
         before_assist_ = state_;
@@ -893,26 +892,6 @@ private:
         picture(kSpeech, 2, 1 + (of == kUnknown ? ParkingBoard::unknown(*save_).number % kUnknownFaces : row(d).portrait));
     }
 
-    struct Figures { std::vector<u16> displacement, weight, power, torque; };
-    // As the row under a car in the garage: a value the database has none of isn't told.
-    Figures figures(const TextBank& bank, const CarSpec& car, const std::vector<u8>& record) const // 0x26CD7C
-    {
-        constexpr int kSecretState = 2;
-        const bool secret = record.size() > 0xC4 && record[0xC4] == kSecretState;
-        const TunedSpec now = tuned_spec(car, record);
-        const auto whole = [](float v) { return TextArg::num(static_cast<int>(v)); };
-        const TextArg black = TextArg::num(0);
-        const auto told = [&](float stock, u32 format, const std::vector<TextArg>& args) {
-            return stock >= 1.0f && !secret ? format_text(bank.string(format), args) : bank.string(kNoValue);
-        };
-        const int tenths = static_cast<int>(now.torque_tenths);
-        return {told(car.displacement, kDisplacementValue, {whole(car.displacement), black}),
-                told(car.weight, kWeightValue, {whole(now.weight), black}),
-                told(car.power, kPowerValue, {whole(now.power), black, black, whole(now.power_rpm), black}),
-                told(10.0f * car.torque, kTorqueValue, {TextArg::num(tenths / 10), TextArg::num(tenths % 10), black, black, whole(now.torque_rpm), black})};
-    }
-    static bool blown(const CarSpec& car, const std::vector<u8>& record) { return car.aspiration != 0 || (record.size() > 0x11 && record[0x11] != 0); }
-
     void fill_car_sheet(const TextBank& bank, int d) // state 4
     {
         const std::vector<u8> record = record_of(d);
@@ -921,7 +900,7 @@ private:
         if (!car) return;
         constexpr std::array<int, 5> kDrive{2, 3, 4, 5, 0};
         picture(kCarSheet, 17, id == kStrangeCar ? 1 : kDrive[std::min<std::size_t>(car->drive, 4)]);
-        picture(kCarSheet, 18, blown(*car, record) ? 7 : 6);
+        picture(kCarSheet, 18, has_turbo(*car, record) ? 7 : 6);
         put(kCarSheet, 0, bank.string(car->maker));
         put(kCarSheet, 1, car_name(bank, id));
         put(kCarSheet, 2, bank.string(kCarModelFirstString + static_cast<u32>(id)), kLabel);
@@ -930,7 +909,7 @@ private:
         const ParkingBoard::Past p = past(d);
         put(kCarSheet, 8, format_text(bank.string(kSheetTally), {TextArg::num(static_cast<int>(kRed)), TextArg::str(bank.string(kWinWord)), TextArg::num(0), TextArg::num(p.won), TextArg::num(static_cast<int>(kBlue)),
                                                                  TextArg::num(static_cast<int>(kLabel)), TextArg::str(bank.string(kLoseWord)), TextArg::num(0), TextArg::num(p.lost)}));
-        Figures f = figures(bank, *car, record);
+        CarFigures f = car_figures(bank, *car, record);
         put(kCarSheet, 9, std::move(f.displacement));
         put(kCarSheet, 10, std::move(f.weight));
         put(kCarSheet, 11, std::move(f.power));
@@ -947,7 +926,7 @@ private:
         constexpr std::array<int, 5> kDrive{5, 6, 7, 8, 3};
         constexpr int kMostShown = 999, kTalkedTo = 3;
         picture(kProfile, 23, id == kStrangeCar ? 4 : kDrive[std::min<std::size_t>(car->drive, 4)]);
-        picture(kProfile, 22, blown(*car, record) ? 10 : 9);
+        picture(kProfile, 22, has_turbo(*car, record) ? 10 : 9);
         const ParkingBoard::Past p = past(d);
         show(kProfile, 44, p.known >= kTalkedTo);
         const bool steady = phase_ == Phase::Steady;
@@ -978,7 +957,7 @@ private:
         put(kProfile, 20, car_name(bank, id));
         i32 label = 14;
         for (const u32 text : {kDisplacement, kWeight, kMostPower, kMostTorque}) put(kProfile, label++, bank.string(text), kLabel);
-        Figures f = figures(bank, *car, record);
+        CarFigures f = car_figures(bank, *car, record);
         put(kProfile, 10, std::move(f.displacement));
         put(kProfile, 11, std::move(f.weight));
         put(kProfile, 12, std::move(f.power));

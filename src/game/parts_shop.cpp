@@ -20,7 +20,7 @@ bool two_axles(int section, int row) { return row == 0 && (section == kTireSecti
 
 std::vector<u8> current_record(const SaveState& save)
 {
-    return save.current_car() >= 0 ? save.garage_record(save.current_car()) : std::vector<u8>{};
+    return save.driven_record();
 }
 
 void write_record(SaveState& save, const std::vector<u8>& before, const std::vector<u8>& after)

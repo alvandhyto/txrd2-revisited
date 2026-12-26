@@ -50,6 +50,16 @@ private:
         course_frames_.attach(&view(kCourses), kCourseFrames);
         thread_frames_.attach(&view(kThreads), kThreadFrames);
         for (FrameCursor* f : {&kind_frames_, &course_frames_, &thread_frames_}) f->deactivate();
+        if (fe_->previous_page == kRivalInfoPage) { // back to the post (0x282B64)
+            const FrontEnd::BoardVisit& was = fe_->board_visit;
+            kind_ = was.kind;
+            if (kind_ != kBeFree) list_courses();
+            at_course_ = {was.course_top, was.course_row};
+            refresh();
+            at_ = {was.top, was.row};
+            target_ = at_.cursor();
+            state_ = kReading;
+        }
         left_edge_ = view(kThreads).property(view(kThreads).item_by_id(kSubject), 2);
         return true;
     }
@@ -169,7 +179,13 @@ private:
         case MenuCode::L1: to = same_thread(at_.cursor() - 1) ? at_.cursor() - 1 : -1; break;
         case MenuCode::R2: to = thread_from(at_.cursor(), 1); break;
         case MenuCode::L2: to = thread_from(at_.cursor(), -1); break;
-        default: return; // PLACEHOLDER: START opens RIVAL INFO (page 36), which isn't there yet; its hint stays hidden
+        case MenuCode::Start:
+            if (post().post.driver < 0) return;
+            play_menu_sound(kMenuSoundConfirm);
+            fe_->rival_asked = post().post.driver;
+            fe_->board_visit = {kind_, at_course_.top, at_course_.row, at_.top, at_.row};
+            return leave(kRivalInfoPage);
+        default: return;
         }
         play_menu_sound(to >= 0 ? kMenuSoundCursor : kMenuSoundRefused);
         if (to < 0) return;
@@ -265,6 +281,11 @@ private:
             thread_frames_.restart(list_.empty() ? -1 : at_.row, anim(FrameCursor::kPulseAnim));
             return;
         case kReading:
+            if (from < 0) {
+                appear(kTitle, 134);
+                set(kTitle, 0, 0, 1);
+                appear(kArrows);
+            }
             if (from != kAsk || answer_ == kYes) bring(kPost, 68);
             blink(kArrows, 4);
             return;
@@ -365,7 +386,7 @@ private:
         set(kPost, kIcon, kPicture, can_answer() ? 1 : 0);
         show(kPost, kPrevious, same_thread(at_.cursor() - 1));
         show(kPost, kNext, same_thread(at_.cursor() + 1));
-        show(kPost, kRivalHint, false);
+        show(kPost, kRivalHint, p.post.driver >= 0);
         show(kPost, kBattleHint, can_answer());
         set(kPost, kPostTitle, 0, kind_ == kBeFree ? kCourseCount : course());
         if (state_ == kReading || state_ == kAsk) arrows(false, false, false);

@@ -1,6 +1,7 @@
 # Spec: front-end pages (HOMEMENU)
 
 Changelog
+- 2026-12-26: §14.3: the record at +0x3880 is a companion's car the player drives (rival_info.md).
 - 2026-12-26: §10.6, the news show: traced and implemented, with what the used dealer has to tell (§13.3). No capture yet.
 - 2026-12-25: §10.7, §12, §15.3: the YES/NO questions of END GAME, NEW CAR DEALER and "Ride in this car?" answer to up and down, not to left and right.
 - 2026-12-24: §25: state 12 shows the prize in 3D (formats/prize_model.md).
@@ -1325,7 +1326,7 @@ frames (items 11–19, 80×80 gold), group 34 the tiles. Help texts 2830 + curso
 | 1 | 984 TUNE UP | 2831 | page 44 |
 | 2 | 985 CONNECTION NET | 2832 | page 3 (connection_net.md) |
 | 3 | 986 PLAYER STATS | 2833 | page 41 |
-| 4 | 987 RIVAL INFO | 2834 | page 36 |
+| 4 | 987 RIVAL INFO | 2834 | page 36 (rival_info.md) |
 | 5 | 988 SPONSOR INFO | 2835 | page 40 |
 | 6 | 989 PRIZE INFO | 2836 | page 27 |
 | 7 | 990 COURSE INFO | 2837 | page 4 (course_data.md) |
@@ -1340,7 +1341,7 @@ frames (items 11–19, 80×80 gold), group 34 the tiles. Help texts 2830 + curso
 
 The draw (0x274610) copies the current car's record (216 bytes) to the viewer (0x210020(1, record)): the garage
 record at save +0xE48 + 216 · slot, the slot found by walking +0x387C nodes from the list head +0xE40 (+0x387C is
-a list position); with +0x387C = −1 the record at save +0x3880 [?: a default car]. Then viewer settings 2–15
+a list position); with +0x387C = −1 the record at save +0x3880, a companion's car (rival_info.md §5). Then viewer settings 2–15
 (0x210020(n, 0)), 2 being 1 when save byte +0xD14 is set [?].
 
 - The camera is the showroom one: solved from the dump of 2026-12-14 (EVO VIII, 280 inliers, 0.025 px median),
@@ -1352,7 +1353,7 @@ a list position); with +0x387C = −1 the record at save +0x3880 [?: a default c
 
 - The pages behind the items: 25 PLAYER'S CAR is §15. Pages 25, 44 and 5 have the garage's own screen list, so
   they are entered without the timer and keep the garage's screens loaded [C for the lists, I for the reason].
-- What +0x1F0 and viewer settings 2–15 change; the record at +0x3880.
+- What +0x1F0 and viewer settings 2–15 change.
 - The garage record's colour field: values −2 are seen in a real save [?].
 
 ## 15. Page 25: PLAYER'S CAR [first pass, 2026-12-20; C unless tagged]

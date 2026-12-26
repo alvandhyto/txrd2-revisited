@@ -60,6 +60,12 @@ struct FrontEnd {
         int number = 0, trial_kind = 0;   // which of its list, for pages 2 and 43
     };
     CourseVisit course_visit;
+    int rival_asked = 0; // +0x13A8: whom the BBS asks RIVAL INFO about
+    // The post the BBS goes back to from there.
+    struct BoardVisit {
+        int kind = 0, course_top = 0, course_row = 0, top = 0, row = 0;
+    };
+    BoardVisit board_visit;
     // Where TIE-UP SPONSOR was opened from, the hub or the parking areas (0x31DFB0): it goes back there, and page 4 is no such place.
     int sponsors_from = -1;
 
@@ -133,6 +139,8 @@ inline constexpr int kMysteriousShopPage = 16;
 std::unique_ptr<FrontEndPage> make_mysterious_shop_page();
 inline constexpr int kDollPage = 5;
 std::unique_ptr<FrontEndPage> make_doll_page();
+inline constexpr int kRivalInfoPage = 36;
+std::unique_ptr<FrontEndPage> make_rival_info_page();
 // CONNECTION NET: its menu, INFORMATION, the BBS and MAIL
 inline constexpr int kConnectionPage = 3, kNewsPage = 18, kBoardsPage = 17, kMailPage = 19;
 std::unique_ptr<FrontEndPage> make_connection_page();

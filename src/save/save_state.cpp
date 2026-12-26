@@ -16,6 +16,8 @@ constexpr u32 kPlayerSize = 0x58;
 constexpr u32 kMapOffsets[3] = {0x00, 0x1A, 0x34};
 constexpr u32 kAnalogOffset = 0x50;
 constexpr u32 kStickOffset = 0x54;
+constexpr u32 kStateOfRecord = 0xC4;
+constexpr u8 kRivalState = 3;
 
 } // namespace
 
@@ -322,6 +324,31 @@ std::vector<u8> SaveState::garage_record(int position) const
     if (position < 0 || position >= static_cast<int>(slots.size())) return {};
     const u32 rec = kGarageRecords + kCarRecordBytes * static_cast<u32>(slots[static_cast<std::size_t>(position)]);
     return std::vector<u8>(bytes_.begin() + rec, bytes_.begin() + rec + kCarRecordBytes);
+}
+
+void SaveState::borrow_car(const std::vector<u8>& record)
+{
+    if (record.size() < kCarRecordBytes || bytes_.size() < kBorrowedCar + kCarRecordBytes) return;
+    std::copy_n(record.begin(), kCarRecordBytes, bytes_.begin() + kBorrowedCar);
+    bytes_[kBorrowedCar + kStateOfRecord] = kRivalState;
+    set_current_car(-1);
+}
+
+bool SaveState::borrows_car() const
+{
+    return current_car() == -1 && bytes_.size() >= kBorrowedCar + kCarRecordBytes && bytes_[kBorrowedCar + kStateOfRecord] == kRivalState;
+}
+
+void SaveState::set_driven_record_byte(u32 offset, u8 value)
+{
+    if (!borrows_car()) set_garage_record_byte(current_car(), offset, value);
+    else if (offset < kCarRecordBytes) bytes_[kBorrowedCar + offset] = value;
+}
+
+std::vector<u8> SaveState::driven_record() const
+{
+    if (!borrows_car()) return garage_record(current_car());
+    return {bytes_.begin() + kBorrowedCar, bytes_.begin() + kBorrowedCar + kCarRecordBytes};
 }
 
 void SaveState::set_garage_record_byte(int position, u32 offset, u8 value)

@@ -175,6 +175,8 @@ Placeholders: no replay after a race. Races don't wear the car.
 - A prize that was won (`src/game/prize_view.*`, formats/prize_model.md): in 3D, on the parking areas and the race entry page. It needs SDL's GPU renderer.
 - Page 43, TIE-UP SPONSOR (`src/game/sponsor_page.cpp`, sponsors.md): the contracts and the test for a new one, from the hub and from the parking areas.
   `RaceSession::own_record` is the car lent for it, `back_page` where the race returns to; `src/game/sponsors.*` keeps the contracts in the save.
+- Page 36, RIVAL INFO (`src/game/rival_info_page.cpp`, `src/game/rival_list.*`, rival_info.md). A companion's car can be driven: whoever needs the car in use
+  asks `SaveState::driven_record()`, not the garage.
 - Page 16, MYSTERIOUS SHOP, and page 5, DOLL (`src/game/mysterious_shop_page.cpp`, `src/game/doll_page.cpp`, `src/game/weather_dolls.hpp`,
   weather_dolls.md): four dolls that fix the weather of the next day or night.
 - Pages 3, 18, 17 and 19, CONNECTION NET (`src/game/connection_page.cpp`, `news_page.cpp`, `boards_page.cpp`, `mail_page.cpp`; connection_net.md): the news, the

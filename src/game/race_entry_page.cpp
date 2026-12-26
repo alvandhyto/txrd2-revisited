@@ -263,7 +263,7 @@ private:
     bool trial_won(int kind) const { return RaceCalendar(*save_, *tables_).trial_won(kind, course_, number_); }
     int level() const { return Career::level(RaceCalendar(*save_, *tables_).points()); }
 
-    std::vector<u8> car() const { return save_->garage_record(save_->current_car()); }
+    std::vector<u8> car() const { return save_->driven_record(); }
     static int car_id(const std::vector<u8>& record) { return record.size() > 9 ? record[8] | record[9] << 8 : -1; }
     bool car_fits() const
     {

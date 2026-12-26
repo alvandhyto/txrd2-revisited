@@ -1,5 +1,5 @@
-// What CONNECTION NET's four pages have in common (docs/specs/connection_net.md §6): states that go and come with their screens'
-// animations, over the same moving background.
+// What CONNECTION NET's four pages and RIVAL INFO have in common (docs/specs/connection_net.md §6, rival_info.md): states that go and
+// come with their screens' animations, over the same background, which moves in CONNECTION NET.
 #pragma once
 
 #include "audio/menu_sound.hpp"
@@ -31,7 +31,7 @@ public:
         fe_ = &fe;
         save_ = ctx.system_data ? &ctx.system_data->state() : nullptr;
         std::string error = "no save";
-        std::vector<u32> entries{kBackground};
+        std::vector<u32> entries{background_};
         for (const u32 e : entries_) entries.push_back(e);
         for (const u32 e : entries) {
             auto s = save_ ? ScreenView::load(ctx.vfs, e, &error) : std::nullopt;
@@ -39,7 +39,7 @@ public:
             screens_.push_back({std::move(*s), false});
         }
         if (screens_.size() != entries.size() || !begin(ctx, &error)) {
-            TXRD2R_LOG_ERROR("CONNECTION NET: %s", error.c_str());
+            TXRD2R_LOG_ERROR("page %d: %s", fe.page, error.c_str());
             screens_.clear();
             fe.request_page(kGaragePage, true);
             left_ = true;
@@ -50,10 +50,12 @@ public:
         question_.load(ctx.vfs, Dialog::Kind::YesNo);
         ScreenView& back = screens_[0].view;
         screens_[0].shown = true;
-        if (fe.previous_page == kGaragePage) bring(0, 131);
-        else back.finish(anim(131));
-        back.play(2, anim(132), true);
-        back.play(3, anim(133), true);
+        if (background_ == kBackground) {
+            if (fe.previous_page == kGaragePage) bring(0, 131);
+            else back.finish(anim(131));
+            back.play(2, anim(132), true);
+            back.play(3, anim(133), true);
+        }
         opening_ = true;
         open(-1);
     }
@@ -76,8 +78,10 @@ public:
     {
         if (screens_.empty()) return;
         Renderer2D& r = ctx.renderer;
-        for (const Screen& s : screens_)
+        for (const Screen& s : screens_) {
             if (s.shown) s.view.draw(r, fe.text);
+            if (&s == &screens_.front()) draw_behind(ctx);
+        }
         const TextBank* bank = fe.text ? fe.text->bank() : nullptr;
         hud_.set(*save_, bank);
         hud_.draw(r, fe.text);
@@ -97,7 +101,7 @@ protected:
     static constexpr u32 kUnreadPalette = 3;
     static constexpr i32 kPicture = 23, kOpacity = 15;
 
-    explicit NetPage(std::vector<u32> entries) : entries_(std::move(entries)) {}
+    explicit NetPage(std::vector<u32> entries, u32 background = kBackground) : background_(background), entries_(std::move(entries)) {}
 
     // The page's own: what else it needs, what it does with the pad, and its states. `from` -1: from another page.
     virtual bool begin(GameContext&, std::string*) { return true; }
@@ -106,6 +110,8 @@ protected:
     virtual void left(int) {}             // and is gone: what it leaves in the save
     virtual void open(int from) = 0;      // state_ comes
     virtual void move() {}                // once a frame
+    virtual void draw_behind(GameContext&) {} // between the background and the rest
+    virtual bool timed(int page) const { return page == kGaragePage || page == kRivalInfoPage; } // with the front end's timer (0x20C5C0)
     virtual bool sliding() const { return false; } // no input until it is over
     virtual void fill(const TextBank& bank) = 0;
     virtual std::vector<u16> words(const TextBank&) const { return {}; } // of a window
@@ -230,8 +236,7 @@ private:
             left(next_);
             if (next_ < 0) {
                 left_ = true;
-                // The original asks for its next page without the front end's timer (0x20C5C0)
-                fe_->request_page(page_, page_ == kGaragePage);
+                fe_->request_page(page_, timed(page_));
                 return;
             }
             opening_ = true;
@@ -242,6 +247,7 @@ private:
         }
     }
 
+    u32 background_;
     std::vector<u32> entries_;
     std::vector<Screen> screens_;
     std::vector<Moving> moving_;

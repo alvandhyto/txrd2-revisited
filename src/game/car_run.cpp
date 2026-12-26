@@ -872,10 +872,7 @@ private:
         const auto db = CarDatabase::load(ctx.vfs, error);
         if (!db) return false;
         std::vector<u8> record;
-        if (ctx.system_data && ctx.system_data->state().current_car() >= 0) {
-            const SaveState& save = ctx.system_data->state();
-            record = save.garage_record(save.current_car());
-        }
+        if (ctx.system_data) record = ctx.system_data->state().driven_record();
         if (record.empty()) record = new_car_record(*db, 0); // without a garage, as --run may be: the first car
         const auto fit = [&](std::vector<u8>& r) {
             if (r[0xC4] == 2) r[0x2A] = r[0x2E] = kRaceTyres; // a tuned car's

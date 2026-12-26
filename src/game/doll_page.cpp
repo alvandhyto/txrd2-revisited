@@ -90,11 +90,11 @@ public:
             if (message_.shown()) message_.frame(fe.text, 0, words(*bank));
         }
         fe.help_hints = HelpBar::kHintOk | HelpBar::kHintCancel;
-        const int position = save_->current_car();
-        const SaveState::GarageCar g = position >= 0 ? save_->garage_car(position) : SaveState::GarageCar{};
+        const std::vector<u8> driven = save_->driven_record();
+        const SaveState::GarageCar g = SaveState::record_car(driven);
         const bool known = g.car >= 0 && db_->car(g.car);
         car_view_.show(ctx, *db_, known ? g.car : -1, g.colour >= 0 ? g.colour : -1,
-                       position >= 0 ? car_tuning(save_->garage_record(position)) : CarTuning{});
+                       driven.empty() ? CarTuning{} : car_tuning(driven));
         car_view_.turn();
     }
 

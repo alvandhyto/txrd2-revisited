@@ -9,6 +9,7 @@
 #include "base/log.hpp"
 #include "formats/car_db.hpp"
 #include "formats/text.hpp"
+#include "game/car_figures.hpp"
 #include "game/car_panels.hpp"
 #include "game/car_view.hpp"
 #include "game/front_end.hpp"
@@ -66,8 +67,6 @@ constexpr u32 kSpecEnter = 363, kTabsEnter = 367;
 constexpr u32 kEquipArrowsAnim = 584;
 constexpr u32 kSortFormat = 863, kSortWord = 3638;
 constexpr u32 kSortNames[7] = {841, 842, 843, 845, 3637, 957, 887};
-// 0x3DF250: the makers' order for the DEFAULT sort, by maker string id (0-19)
-constexpr int kMakerRank[20] = {1, 3, 6, 7, 8, 9, 13, 14, 15, 0, 2, 4, 5, 10, 11, 12, 16, 17, 18, 19};
 
 // §15.2 strings
 constexpr u32 kSelectCarHelp = 3645, kSubBarHelp = 3646, kRideQuestion = 3648, kSubBarName = 3608, kMilesUnit = 778;
