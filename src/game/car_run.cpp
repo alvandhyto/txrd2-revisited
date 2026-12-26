@@ -668,6 +668,7 @@ private:
         *this = CarRunMode{};
         if (ctx.race) ctx.race->report.reset();
         enter(ctx);
+        step(ctx); // its first frame, as ModeManager does; drawn without it, the meters would be empty and the picture bright
     }
 
     // The next race of a row, without the front end in between.
