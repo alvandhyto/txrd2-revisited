@@ -50,10 +50,14 @@ void PadInput::handle_event(const SDL_Event& e)
     case SDL_EVENT_KEY_UP: keys_held_.erase(e.key.key); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST: keys_held_.clear(); break; // the key-up events go to another window
     case SDL_EVENT_GAMEPAD_ADDED:
-        if (SDL_OpenGamepad(e.gdevice.which)) ++gamepads_;
+        if (SDL_OpenGamepad(e.gdevice.which)) {
+            ++gamepads_;
+            opened_.push_back(e.gdevice.which);
+        }
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (gamepads_ > 0) --gamepads_;
+        std::erase(opened_, e.gdevice.which);
         if (gamepads_ == 0) keyboard_ = true;
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
@@ -83,6 +87,17 @@ void PadInput::handle_event(const SDL_Event& e)
     default:
         break;
     }
+}
+
+void PadInput::shake(u8 power)
+{
+    constexpr u32 kLasts = 500; // ms, so that it stops by itself if the game does
+    if (keyboard_) power = 0;
+    const u64 now = SDL_GetTicks();
+    if (opened_.empty() || (power == shaking_ && (power == 0 || now < shaken_ + kLasts / 2))) return;
+    if (SDL_Gamepad* pad = SDL_GetGamepadFromID(opened_.front())) SDL_RumbleGamepad(pad, static_cast<Uint16>(power * 257), 0, kLasts);
+    shaking_ = power;
+    shaken_ = now;
 }
 
 void PadInput::set_touch(const TouchFrame& frame)

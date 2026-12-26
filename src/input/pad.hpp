@@ -8,6 +8,7 @@
 
 #include <set>
 #include <string>
+#include <vector>
 
 union SDL_Event;
 
@@ -69,6 +70,8 @@ public:
     void inject(u16 buttons) { injected_ |= buttons; }
     // What a touch screen gives for the next frame: as a keyboard does, and the left stick for steering.
     void set_touch(const TouchFrame& frame);
+    // Turns the large motor of the first gamepad: 0 (still) to 255, until the next call. Not while the keyboard is in use.
+    void shake(u8 power);
     // For scripted runs: pretend a second controller is (or isn't) connected.
     void force_controllers(int n) { forced_controllers_ = n; }
 
@@ -83,6 +86,9 @@ private:
     u16 previous_ = 0;
     u16 previous_gamepad_ = 0;
     int gamepads_ = 0;
+    std::vector<u32> opened_; // SDL's ids of them, the first one first
+    u8 shaking_ = 0;
+    u64 shaken_ = 0; // when it was last told, ms
     TouchFrame touch_;
     int forced_controllers_ = 0;
     u8 lx_ = 128, ly_ = 128, rx_ = 128, ry_ = 128, l2_ = 0, r2_ = 0;

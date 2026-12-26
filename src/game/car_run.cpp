@@ -37,6 +37,7 @@
 #include "game/race_sight.hpp"
 #include "game/rival_driver.hpp"
 #include "game/system_config.hpp"
+#include "game/pad_shaking.hpp"
 #include "game/tyre_effects.hpp"
 #include "game/versus_lobby.hpp"
 #include "game/versus_race.hpp"
@@ -65,6 +66,7 @@ using Axes = std::array<std::array<float, 3>, 3>; // rows: where x, y and z go
 
 constexpr float kCastor = 6 * 3.14159265f / 180; // of the front wheels (0x13BDE0)
 constexpr std::size_t kCoursePictSwitch = 1, kCourseGuideSwitch = 2, kCourseBarSwitch = 3, kMeterSwitch = 4, kCautionBarSwitch = 5, kMirrorSwitch = 6; // rows of GAME CONFIG
+constexpr std::size_t kVibrationSwitch = 0;       // another
 constexpr float kMirrorX = 192, kMirrorY = 72, kMirrorWidth = 256; // on the screen; a quarter as high (0x18FB20)
 constexpr int kFirstLot = 19, kGoalKind = 2, kNoGoalKind = 9; // of TEST RUN's courses and races (0x34E5D0)
 constexpr int kClockKind = 2;                    // the last of the original's own for two players
@@ -308,6 +310,11 @@ public:
             d->flames.frame(d->car.gauge_paid, d->car.gauge_gain.v);
             d->thrown.frame(tyres_of(d->car, d->on->footing), {table_row(ctx.test_run.course), ctx.test_run.weather, d->record[kMudflaps] != 0});
         }
+        if (started && over_ == 0) {
+            const auto& under = run_->me.on->footing.tracker;
+            const u8 shake = run_->shaking.frame(run_->me.racer, {under[0].surface, under[1].surface, under[2].surface, under[3].surface});
+            if (!ctx.config || ctx.config->game_switches[kVibrationSwitch] != 0) ctx.shake = shake;
+        }
         const CoursePlace beside = run_->me.on->footing.tracker[4].line;
         const bool back = c.has(DrivingControls::kBackView);
         if (back != run_->camera->looking_back())
@@ -470,6 +477,7 @@ private:
         std::optional<RaceLine> way;
         std::optional<RaceReferee> referee;
         CornersAhead corners;
+        PadShaking shaking;
         bool corners_up = true; // the way their list counts
 
         std::vector<Driven*> cars() { return rival ? std::vector<Driven*>{&me, rival.get()} : std::vector<Driven*>{&me}; }

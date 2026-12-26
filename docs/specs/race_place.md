@@ -113,4 +113,4 @@ bit stays clear.
 
 ## 6. Open
 
-- What reads the blow (+0x18D4); vibration [I]. The time in the air is for the sound of landing (race_sound.md §5.5).
+- What reads the blow (+0x18D4); vibration takes the blow from the contacts themselves (driving_controls.md §7). The time in the air is for the sound of landing (race_sound.md §5.5).

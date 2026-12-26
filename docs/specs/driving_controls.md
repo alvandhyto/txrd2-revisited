@@ -1,6 +1,7 @@
 # Spec: from the pad to steering and pedals
 
 Changelog
+- 2026-12-26: §7, vibration.
 - 2026-12-26: the port's hazard lights, bit 0x400 (§6).
 - 2026-12-23: §5: a player's car after the end. The keyboard is §6.
 - 2026-12-23: the brake key reverses on its second tap (§6).
@@ -118,8 +119,26 @@ it is BACK instead. In reverse gear it is BACK at once. Every other press brakes
 original doesn't use while driving and BUTTON CONFIG can't move), of the key H, or of the touch screen's button. Being in the record it
 goes over the network like the rest.
 
-## 7. Open
+## 7. Vibration (0x1BB720) [C unless tagged]
+
+Only while the player drives: not before the start, in a pause or after the end, and only with VIBRATION on (frontend.md §6.2). Player 1 is looked after
+in every even frame of the race, player 2 in every odd one. What is found then is given to the pad the next time, two frames later (0x1BE580).
+
+Only the large motor turns, at 0 to 255; the small one is never used. Its strength is that of the first of these that applies:
+
+1. **Landing** (touch flag bit 2, race_place.md §5): 127 after 10 to 19 frames in the air, 255 after more.
+2. **A hit** (bits 0 and 1): 0.4 × the blow in N s, at most 255. Of several contacts in the frame the oldest that has a blow counts; without one it is 0.
+3. **Rough ground**, while a wheel is on the ground: 178.5 × roughness × (speed in km/h, at most 100) / 100, at most 178.5. Roughness is 0.7 on
+   ground of kinds 3 and 7, 1.5 on 4, 0.6 on 8, that of the last wheel that has one. Above 100 km/h it is times 1 − 0.4 × (speed − 100) / 20, the speed at
+   most 120. When its whole part is odd, or it isn't above 8, there is none: so it comes and goes as the speed changes.
+4. Else nothing. The figure the steering leaves at car +0xC2C (0x166A60, 0x166920) is fourth, for steering wheels only.
+
+A steering wheel is given the others too, in turn. [I]
+
+**Ours** (`src/game/pad_shaking.*`, `PadInput::shake`): the strength goes to the first gamepad's low motor as it is. It doesn't shake while
+the keyboard is in use.
+
+## 8. Open
 
 - The controls of a car that drives by itself (0x1C4790).
 - Bits 0x400 and 0x800, which no pad sets in the original (race_place.md §4).
-- Vibration. The figure the steering leaves at car +0xC2C (0x166A60, 0x166920) is read by 0x1BB720, for steering wheels [I].

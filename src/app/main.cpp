@@ -526,7 +526,7 @@ int main(int argc, char** argv)
         MusicPlayer music(vfs, sound ? &audio : nullptr);
         MusicPlayer place_sounds(vfs, sound ? &audio : nullptr, AudioOutput::Stream::Place);
         const bool streams = sound && music.ok() && place_sounds.ok();
-        GameContext ctx{vfs, renderer, {}, 0, 1, sound ? &audio : nullptr, streams ? &music : nullptr, streams ? &place_sounds : nullptr, &config,
+        GameContext ctx{vfs, renderer, {}, 0, 0, 1, sound ? &audio : nullptr, streams ? &music : nullptr, streams ? &place_sounds : nullptr, &config,
                         &system_data};
         if (opt.extras) {
             ctx.keys = &keys;
@@ -682,7 +682,9 @@ int main(int argc, char** argv)
                 ctx.pad = input.next_frame();
                 if (ctx.versus) ctx.versus->tick(SDL_GetTicks());
                 const ModeId mode = manager.current();
+                ctx.shake = 0;
                 manager.tick(ctx);
+                input.shake(ctx.shake);
                 if (autosave) {
                     if (manager.current() != mode) autosave->flush(config, manager.settled());
                     else autosave->tick(config, manager.settled());

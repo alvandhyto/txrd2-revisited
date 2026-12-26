@@ -52,6 +52,7 @@ struct GameContext {
     const Vfs& vfs;
     Renderer2D& renderer;
     PadState pad;
+    u8 shake = 0; // of the pad's large motor in this frame; whoever wants it sets it anew each time
     u64 frame = 0; // frames since boot, one per 60 Hz tick
     float between = 1; // for draw(): how far the picture is from the last tick but one to the last (dev/APP.md "More pictures than ticks")
     AudioOutput* audio = nullptr; // null when there's no sound (no device, --mute, headless)
