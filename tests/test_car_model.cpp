@@ -637,3 +637,53 @@ TXRD2R_TEST(headlamp_glow_placement)
     CarScene none;
     CHECK(!place_glows(none, eye, ahead, 0));
 }
+
+// WHEEL OFFSET (the port's own): two bytes the game leaves free, held within the sheet's reach whatever a friend sends
+TXRD2R_TEST(wheel_offset_from_the_record)
+{
+    std::vector<u8> record(216, 0);
+    CHECK(car_tuning(record).offset[0] == 0 && car_tuning(record).offset[1] == 0);
+    record[0xC6] = 10;
+    record[0xC7] = static_cast<u8>(-5);
+    CHECK(car_tuning(record).offset[0] == 10 && car_tuning(record).offset[1] == -5);
+    record[0xC6] = 127;
+    record[0xC7] = 128;
+    CHECK(car_tuning(record).offset[0] == CarTuning::kMostOffset && car_tuning(record).offset[1] == -CarTuning::kMostOffset);
+}
+
+// It moves the wheels of its axle straight out, in the showroom and on the road, and nothing else.
+TXRD2R_DISC_TEST(wheel_offset_moves_the_wheels)
+{
+    std::string error;
+    auto iso = IsoImage::open(test::disc_path(), &error);
+    REQUIRE(iso != nullptr);
+    auto archive = BuildArchive::open(*iso, &error);
+    REQUIRE(archive != nullptr);
+    Vfs vfs(*archive);
+    const auto db = CarDatabase::load(vfs, &error);
+    REQUIRE(db.has_value());
+    CarTuning plain, out;
+    out.offset[1] = 20;
+    for (const CarUse use : {CarUse::Shown, CarUse::Driven, CarUse::Parked}) {
+        const auto a = build_car_scene(vfs, *db, 47, 0, &error, -1, &plain, kDealerStudioEntry, use);
+        const auto b = build_car_scene(vfs, *db, 47, 0, &error, -1, &out, kDealerStudioEntry, use);
+        REQUIRE(a.has_value() && b.has_value() && a->tris.size() == b->tris.size());
+        int moved = 0, wrong = 0;
+        for (std::size_t t = 0; t < a->tris.size(); ++t)
+            for (int v = 0; v < 3; ++v) {
+                const float *p = a->tris[t].pos[v], *q = b->tris[t].pos[v];
+                const float dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2];
+                if (std::fabs(dx) + std::fabs(dy) + std::fabs(dz) < 1e-5f) continue;
+                ++moved;
+                wrong += std::fabs(dx) > 1e-4f || std::fabs(dy) > 1e-4f || std::fabs(std::fabs(dz) - 0.04f) > 1e-4f;
+                if (use == CarUse::Driven) {
+                    const u8 part = a->tris[t].part;
+                    wrong += part != kWheelPart + 2 && part != kWheelPart + 3 && part != kCaliperPart + 2 && part != kCaliperPart + 3;
+                    wrong += (dz > 0) != (part == kWheelPart + 2 || part == kCaliperPart + 2);
+                } else {
+                    wrong += p[0] > 0;
+                }
+            }
+        CHECK(moved > 1000 && wrong == 0);
+    }
+}

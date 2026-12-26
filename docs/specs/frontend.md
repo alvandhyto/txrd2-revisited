@@ -1959,6 +1959,19 @@ that opens or closes. The message bar is blank (814) meanwhile.
 
 Open: the ON / OFF circles' look, and none of the changed parts has a capture beside it yet.
 
+### 19.7 The port's own: the car beside the rows, WHEEL OFFSET (2026-12-26; not with `--no-extras`)
+
+- SUSPENSION and ALIGNMENT show one pair of rows at a time, over the buttons, and the current car above them with the sheet's values on it,
+  saved or not. A front row looks at the car from the front, a rear row from behind. The pairs are the sheets' own items, moved
+  (`Pair` in settings_page.cpp); SUSPENSION's arrows are used on both. Up and down go round on both; back goes to CANCEL and keeps the pair.
+  Without the extras both sheets are the game's (19.1 to 19.6).
+- WHEEL OFFSET, ALIGNMENT's third pair: -50 ... +50 mm in steps of 2, IN ... OUT, front and rear, 0 by DEFAULT, for every car and
+  without a SUSPENSION part. It is kept in the garage record's +0xC6 / +0xC7 as signed steps. Those bytes lie between the state (+0xC4)
+  and the wear (+0xC8) and are 0 in all 47 cars of the real save; no byte or half access to them in the disassembly was tied to a record
+  [I: free]. Values out of range are held (`car_tuning`).
+- Only the drawing knows of it: the wheel and its brake stand further out, in menus, lots and races, on rivals' and friends' cars too. The
+  handling, tyre marks and smoke stay where the physics has the wheel; `VersusLobby::kBuild` is unchanged.
+
 ## 20. Page 37: ROM SETTINGS [2026-12-22; C unless tagged]
 
 Constructor 0x2E36F0, method table 0x3E41D0 (update 0x2DE9C0, draw 0x2E2D70), the switch of its screens 0x2E2370. Ours:

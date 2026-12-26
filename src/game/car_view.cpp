@@ -47,6 +47,8 @@ const PartView& part_view(CarView::View v)
         {{0.0f, 0.0f, 0.0f}, 0.0f, {0.0f, 0.0f, 0.0f}, 0.0f, false},              // 15 both wheels
         {{0.1f, -kPi / 6.0f, 0.0f}, 0.0f, {0.1f, -kPi / 6.0f, 5.0f}, 0.0f, false}, // 16 the front one, 17 the rear one:
         {{0.1f, kPi / 6.0f, 0.0f}, 0.0f, {0.1f, kPi / 6.0f, 5.0f}, 0.0f, false},   // forward from 0x367700, not the table
+        {{-0.03f, -0.9f, -0.6f}, 0.0f, {-0.03f, -0.9f, 0.4f}, 0.0f, false}, // ours: how the front wheels stand, and the rear ones
+        {{-0.03f, 0.9f, -0.6f}, 0.0f, {-0.03f, 0.9f, 0.4f}, 0.0f, false},
     };
     return kViews[static_cast<int>(v) - 1];
 }
@@ -127,6 +129,12 @@ void CarView::start_view(View view)
     }
     place_view();
     aim();
+}
+
+void CarView::glide_to(View view)
+{
+    view_ = view;
+    place_view();
 }
 
 void CarView::place_view()

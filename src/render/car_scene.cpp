@@ -819,6 +819,9 @@ CarTuning car_tuning(const std::vector<u8>& record)
             t.camber[i] = static_cast<std::int8_t>(record[static_cast<std::size_t>(0x5A + i)]);
             t.toe[i] = static_cast<std::int8_t>(record[static_cast<std::size_t>(0x58 + i)]);
         }
+    if (record.size() > CarTuning::kOffsetByte + 1)
+        for (std::size_t i = 0; i < 2; ++i) // a friend's record may hold anything
+            t.offset[i] = std::clamp<int>(static_cast<std::int8_t>(record[CarTuning::kOffsetByte + i]), -CarTuning::kMostOffset, CarTuning::kMostOffset);
     if (record.size() > 0xBB) {
         // 0x362BE0: desc +0x7A … = +0x6C …; desc +0x1C / +0x24 … from the two groups of five at +0x7C and +0x9C
         for (std::size_t i = 0; i < t.logos.size(); ++i) t.logos[i] = static_cast<std::int8_t>(record[0x6C + i]);
@@ -1202,6 +1205,9 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
                 // when the car wears its FULL AERO body (garage record +0x38)
                 const float aero = tuning && tuning->full_aero ? (axle == 0 ? spec->aero_track_front : spec->aero_track_rear) : 0.0f;
                 if (track > 0.5f) centre[2] = (centre[2] < 0 ? -1.0f : 1.0f) * (0.5f * track + aero);
+                // Ours: WHEEL OFFSET moves the wheel, its brake with it, straight out or in. The physics doesn't know of it. On the
+                // road the wheel's place is the hub's, so there it is part of the wheel's shape and steers about the hub.
+                const float offset = tuning ? 0.001f * static_cast<float>(CarTuning::kOffsetStep * tuning->offset[axle]) : 0.0f;
                 // [C: 0x362450] RIDE HEIGHT (+0x62 / +0x63, 6 mm steps) raises the body over each axle's wheels by
                 // 0.006 · n: in the body's frame the wheel moves by −0.006 · n (to first order: the body's pitch from
                 // a front / rear difference, at most 0.06 / wheelbase, is left out)
@@ -1217,6 +1223,7 @@ std::optional<CarScene> build_car_scene(const Vfs& vfs, const CarDatabase& db, i
                                          (tuning ? 0.25f * static_cast<float>(tuning->camber[axle]) : 0.0f);
                 const float side_sign = centre[2] < 0 ? -1.0f : 1.0f;
                 if (loose_wheels) centre[0] = centre[1] = 0, centre[2] = side_sign * 1e-6f;
+                centre[2] += side_sign * offset;
                 const float tilt = loose_wheels ? 0.0f : camber_deg * 3.14159265f / 180.0f * side_sign;
                 const float tc = std::cos(tilt), ts = std::sin(tilt);
                 const float toe_mm = tuning ? static_cast<float>(tuning->toe[axle]) : 0.0f;

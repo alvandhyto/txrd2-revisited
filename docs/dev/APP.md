@@ -281,6 +281,8 @@ garage only plays the refusal sound (no message, as far as traced); the shop pag
 - Page 38 SETTINGS (game/settings_page.cpp): category bar, POWERTRAIN items, six slider sheets driven by one row table
   (`Sheet` / `Row`), a row's changing state, pages and R1 HELP; the gear ratios and speeds come from game/gearing.hpp. Not yet seen
   next to the game since the 2026-12-22 rewrite; placeholder: a rival car's forced values (frontend.md §19).
+  With the extras SUSPENSION and ALIGNMENT show the car beside a pair of rows, and ALIGNMENT has WHEEL OFFSET (frontend.md §19.7). The car
+  is built anew for each changed value (about 25 ms in the cloud).
 
 ### Keyboard (KEYBOARD in BUTTON CONFIG)
 An addition of the port; `--no-extras` leaves it out, and then the device list is the original's.

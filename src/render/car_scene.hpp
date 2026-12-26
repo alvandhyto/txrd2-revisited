@@ -139,6 +139,11 @@ struct CarTuning {
     bool carbon_bonnet = false; // +0x32 == 1 (0x362BE0 desc +0x14): the bonnet in carbon weave (archive entry 16)
     int camber[2]{};            // +0x5A / +0x5B CAMBER front / rear, signed, quarter degrees (0x362450)
     int toe[2]{};               // +0x58 / +0x59 TOE front / rear, signed, mm (0x362450)
+    // The port's own WHEEL OFFSET, front and rear, signed, in kOffsetStep: how far the wheels stand further out. Kept in +0xC6 / +0xC7,
+    // which the game leaves 0 and never reads (frontend.md §19.7).
+    static constexpr u32 kOffsetByte = 0xC6;
+    static constexpr int kOffsetStep = 2, kMostOffset = 25; // mm; steps either way
+    int offset[2]{};
     int muffler = 0;            // +0x1B … +0x1D (0x362BE0 desc +7): 0 = stock, else 1 + 2 · TYPE (0–8) + (level ≥ 4)
     int brake_level = 0;        // +0x25: 0 = the car's own brakes (0x362950)
     int brake_maker = 0;        // +0x26: picks the shop caliper's colour
