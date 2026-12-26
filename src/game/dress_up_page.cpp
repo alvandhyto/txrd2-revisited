@@ -92,6 +92,7 @@ private:
         strip_frames_.attach(&view(kStripMenu), kStripFrames);
         set_frames_.attach(&view(kSetMenu), kSetFrames);
         list_frames_.attach(&view(kLists), kListFrames);
+        for (FrameCursor* f : {&bar_frames_, &decal_frames_, &colour_frames_, &strip_frames_, &set_frames_, &list_frames_}) f->deactivate(); // no list has its cursor yet
         sliders_.attach(&view(kMixer));
         layers_.screen = &view(kLists), layers_.forward = anim(0x1A), layers_.back = anim(0x1B);
         if (fe_->previous_page == kSponsorStickersPage) shop_row_ = 1;
