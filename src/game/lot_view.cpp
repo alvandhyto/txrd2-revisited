@@ -56,7 +56,7 @@ void LotView::put(GameContext& ctx, const CarDatabase& db, std::size_t place, co
     Car& c = cars_[place];
     c.record = record;
     c.model.reset();
-    if (record.size() < 10) return;
+    if (record.size() < 10 || place >= lot_->places.size()) return;
     std::string error;
     CarTuning tuning = car_tuning(record);
     tuning.plate_lit = true; // at any time (0x3661AC)
@@ -82,7 +82,7 @@ LotView::Look LotView::look_of(int place) const
 
 void LotView::look_at(int place, bool at_once)
 {
-    place = std::clamp(place, 0, static_cast<int>(kPlaces) - 1);
+    place = std::clamp(place, 0, static_cast<int>(lot_ ? std::min({kPlaces, lot_->places.size(), lot_->cameras.size()}) : kPlaces) - 1);
     if (place == place_ && !at_once) return;
     place_ = place;
     step_ = at_once ? kSteps : 0;

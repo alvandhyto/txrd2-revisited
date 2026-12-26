@@ -1,6 +1,7 @@
 # Spec: day and night in the Conquest, and what opens as it is played
 
 Changelog
+- 2026-12-26: §4b, who is in the paddocks.
 - 2026-12-26: §4a, the team's morning and who waits in the shops (team.md).
 - 2026-12-26: §4a, what the morning tells of the races, and the sponsors' pay.
 - 2026-12-26: letters really come and news have their time (connection_net.md); the 10th and 11th and the last two boards were the wrong way round.
@@ -87,8 +88,8 @@ Called when page 12 is left for page 13, when page 13 is left for page 12, and a
 
 3. **At night** only this follows (0x22F780): 11 words at +0xCE4, one per long course, are set anew. A few of the open courses are drawn, by the stage rand % 3, rand % 6, 3 + rand % 6, 5 + rand % 4 or
    6 + rand % 6 of them, not the last three when the weather is 2 or 3; each gets some of the bits 1–7 (course 8 of 1–6), by the stage rand % 2, rand % 3, 1 + rand % 2, 2 or 2. They mark seven corners, orange on COURSE INFORMATION's model (course_data.md §4.2). They go to a race's set-up too; what they do there is open [?].
-4. **In the morning**: every open course's days + 1; every garage car's +0xD0 + 1; the list of things to tell is emptied; the list of events (§2); the team's offer (0x22E580, §6); the used dealer (frontend.md §13.3); the tuned
-   dealer (§22 there); who is seen where (0x22F470, §6); the team's meetings (0x22DD30, §6) and what §4a says; +0x5840 = 0; on the first day of a week the week's titles (§5), then its figures go to 0 (136 bytes from +0xBC0); and the day's figures go to 0
+4. **In the morning**: every open course's days + 1; every garage car's +0xD0 + 1; the list of things to tell is emptied; the list of events (§2); the team's morning (0x22E580, team.md §2); the used dealer (frontend.md §13.3); the tuned
+   dealer (§22 there); who is in the paddocks (§4b); the team's meetings (0x22DD30, team.md §4) and what §4a says; +0x5840 = 0; on the first day of a week the week's titles (§5), then its figures go to 0 (136 bytes from +0xBC0); and the day's figures go to 0
    (2,920 bytes from +0x58).
 
 ### 4a. The rest of the morning (0x22DD30)
@@ -101,6 +102,16 @@ After the used dealer's day, when the list of things to tell already holds what 
   Confirmed by a real save of day 195: the item left in its list has the very sum of its contracts.
 
 - **The team** and **who waits in a shop or at GO PASS**: team.md. They come before the races.
+
+### 4b. The paddocks (0x22F470)
+
+Every morning and at a new game, for each of the 11 long courses and each rank of races, 7 words at +0x52D0 + 28 · (3 · course + rank): driver rows, −1 for nobody. Bits of a row's ways
+(formats/race_table.md §4) say who may come to its own course: 0x40 anybody, 0x80 to the second rank and 0x100 to the third, those two only when a race of the rank is held there today. Rows 0–356.
+
+- The team's driver, on its course +3, comes to the second and third rank's, in the last of the seven places, unless its story is over.
+- Five places are left, four beside the team. They are filled from the highest down to the first: first the rank's own guests, one drawn after the other, then from the regular ones. The sixth place always stays empty.
+
+A real save of day 195 fits: its rows, their places and which courses had guests.
 
 ## 5. What the menus tell
 
@@ -134,4 +145,4 @@ Battles won and lost are the shorts +0xBC8 and +0xBCA; the organised races nine 
 
 ## 6. Not done
 
-- The unknown driver's car (0x32C2B0) at a new game; who is seen on each course (0x22F470).
+- The unknown driver's car (0x32C2B0) at a new game.

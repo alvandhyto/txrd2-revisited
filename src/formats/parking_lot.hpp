@@ -16,7 +16,9 @@ class ExeImage;
 class Vfs;
 
 struct LotSetting {
-    int area = 0;      // of the country, 0 to 5
+    static constexpr int kPaddock = 5;
+
+    int area = 0;      // of the country, 0 to 3; 4 Tokyo, 5 the paddock
     bool night = false;
     int weather = 0;   // 0 to 5, as a race's
     int lot = 0;       // 0 to 4

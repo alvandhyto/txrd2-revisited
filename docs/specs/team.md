@@ -1,7 +1,7 @@
 # Spec: the sponsors' team, one driver who comes with the second stage
 
 **Changelog**
-- 2026-12-26: first version, built: `src/game/sponsor_team.hpp`, `rival_challenge.hpp`, parking.md states 27–29. Still missing: its place among the people of the paddock (§6).
+- 2026-12-26: first version, built: `src/game/sponsor_team.hpp`, `rival_challenge.hpp`, parking.md states 27–29.
 
 Tags: [C] read in the program or seen on data of the disc, [I] inferred, [?] open. Everything here is [C] unless tagged. Not compared with pictures of the original yet.
 Offsets are the save's; "+n" alone is in the team's record at 0x566C. "rand" is the C library's.
@@ -77,4 +77,4 @@ Afterwards the parking area shows it once more with line 22 (it lost) and the pa
 24 for each: strings from 10,260, 10,236 and 10,212 by who. 0–19 are its lines of the day (0x22F120), 20 the greeting in the parking area, 21 the challenge in a shop, 22 and 23 after the race. What is filled in is said by
 entries 3131–3133, three kinds a line, the same kinds as the letters' (connection_net.md §3).
 
-The lines of the day belong to the paddock, where it stands on course +3 (0x22F470); not built yet.
+The lines of the day belong to the paddock, where it stands on course +3 (0x22F470); built (frontend.md §25.7).

@@ -206,6 +206,19 @@ std::optional<SaveState::Event> SaveState::first_event(u8 type) const
     return std::nullopt;
 }
 
+SaveState::Paddock SaveState::paddock(int course, int rank) const
+{
+    Paddock out{};
+    const u32 at = kPaddock + 28u * static_cast<u32>(course * kPaddockRanks + rank);
+    for (u32 i = 0; i < out.size(); ++i) out[i] = static_cast<i32>(word(at + 4 * i));
+    return out;
+}
+void SaveState::set_paddock(int course, int rank, const Paddock& drivers)
+{
+    const u32 at = kPaddock + 28u * static_cast<u32>(course * kPaddockRanks + rank);
+    for (u32 i = 0; i < drivers.size(); ++i) set_word(at + 4 * i, static_cast<u32>(drivers[i]));
+}
+
 void SaveState::clear_events() { clear_list(kEventList, kEvents); }
 
 void SaveState::add_event(const Event& e)

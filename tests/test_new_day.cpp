@@ -127,7 +127,7 @@ TXRD2R_DISC_TEST(morning_news)
     const int funds = tables->sponsors[2].funds + tables->sponsors[7].funds;
     REQUIRE(funds > 0);
 
-    int cars = 0, races = 0, pays = 0;
+    int cars = 0, races = 0, pays = 0, guests = 0;
     for (int step = 0; step < 120; ++step) {
         const u32 money = s.money();
         NewDay::step(s, data, seed);
@@ -147,7 +147,21 @@ TXRD2R_DISC_TEST(morning_news)
                 CHECK(s.day() % 15 == 0 && e.second == funds && s.money() == money + static_cast<u32>(funds));
             }
         }
+        for (int course = 0; course < SaveState::kPaddockCourses; ++course) {
+            for (int rank = 0; rank < SaveState::kPaddockRanks; ++rank) {
+                const auto seen = s.paddock(course, rank);
+                const bool race = rank > 0 && !calendar.held_on(course, rank).empty();
+                for (std::size_t i = 0; i < seen.size(); ++i) {
+                    if (seen[i] < 0) continue;
+                    const DriverEntry& d = tables->drivers[static_cast<std::size_t>(seen[i])];
+                    guests += (d.ways & 0x40) == 0;
+                    CHECK(i < 5 && d.course == course && std::ranges::count(seen, seen[i]) == 1);
+                    CHECK((d.ways & 0x40) != 0 || (race && (d.ways & (rank == 1 ? 0x80 : 0x100)) != 0));
+                }
+                CHECK(seen[0] >= 0 && seen[4] >= 0);
+            }
+        }
         CHECK(s.day() % 15 == 0 || s.money() == money);
     }
-    CHECK(s.day() == 61 && pays == 4 && races > 0 && cars > 0);
+    CHECK(s.day() == 61 && pays == 4 && races > 0 && cars > 0 && guests > 0);
 }

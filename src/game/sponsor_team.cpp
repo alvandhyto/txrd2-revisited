@@ -287,7 +287,13 @@ void SponsorTeam::accept(SaveState& s)
 
 int SponsorTeam::part(const SaveState& save) { return static_cast<u16>(save.half(kPart)); }
 
-std::vector<u16> SponsorTeam::words(const TextBank& bank, const SaveState& save, Line line) const
+int SponsorTeam::in_paddock(const SaveState& s, int course)
+{
+    return s.bytes()[kPlace] == course && s.bytes()[kState] != Over ? s.half(kDriver) : -1;
+}
+int SponsorTeam::line_of_day(const SaveState& s) { return std::clamp(static_cast<int>(s.bytes()[kLineOfDay]), 0, kGreeting - 1); }
+
+std::vector<u16> SponsorTeam::words(const TextBank& bank, const SaveState& save, int line) const
 {
     constexpr std::array<u32, 3> kWords{10260, 10236, 10212};
     const std::size_t who = std::min<std::size_t>(save.bytes()[kWho], 2);

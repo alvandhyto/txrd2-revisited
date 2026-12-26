@@ -13,9 +13,9 @@ namespace txrd2r {
 namespace {
 
 constexpr int kFirstLot = 18735, kLots = 5;
-constexpr int kLastOrdinary = 3, kTokyo = 4, kSpecial = 5; // areas; the last two have one time of day and one weather
+constexpr int kLastOrdinary = 3, kTokyo = 4; // areas; the last two have one time of day and one weather
 constexpr u32 kLightTable = 0x3CBED0;
-constexpr int kTokyoLight = 48, kSpecialLight = 49;
+constexpr int kTokyoLight = 48, kPaddockLight = 49;
 constexpr std::size_t kLotLight = 52, kShine = 260, kFogs = 268, kFog = 20, kLightSize = 328;
 constexpr std::size_t kCameraSize = 32, kPlaceSize = 24, kSunShown = 48;
 constexpr float kDegree = 180 / 3.14159265F;
@@ -31,7 +31,7 @@ std::nullopt_t fail(std::string* error, const char* text)
 
 int light_record(const LotSetting& s)
 {
-    if (s.area > kLastOrdinary) return s.area == kTokyo ? kTokyoLight : kSpecialLight;
+    if (s.area > kLastOrdinary) return s.area == kTokyo ? kTokyoLight : kPaddockLight;
     return s.area * 12 + (s.night ? 6 : 0) + s.weather;
 }
 
@@ -47,7 +47,7 @@ LotSetting LotSetting::of_course(int course, bool night, int weather, int lot)
 int LotSetting::entry() const // 0x360CC0
 {
     if (area == kTokyo) return kFirstLot + 80 + lot;
-    if (area == kSpecial) return kFirstLot + 85;
+    if (area == LotSetting::kPaddock) return kFirstLot + 85;
     return kFirstLot + area * 20 + (night ? 10 : 0) + (weather > 0 ? 5 : 0) + lot;
 }
 
@@ -62,7 +62,7 @@ ByteSpan ParkingLot::item(Item i) const
 
 std::optional<ParkingLot> load_parking_lot(const Vfs& vfs, const ExeImage& exe, const LotSetting& setting, std::string* error)
 {
-    if (setting.area < 0 || setting.area > kSpecial || setting.weather < 0 || setting.weather > 5 || setting.lot < 0 || setting.lot >= kLots)
+    if (setting.area < 0 || setting.area > LotSetting::kPaddock || setting.weather < 0 || setting.weather > 5 || setting.lot < 0 || setting.lot >= kLots)
         return fail(error, "no such parking lot");
     auto file = vfs.load(static_cast<std::size_t>(setting.entry()), error);
     if (!file) return std::nullopt;

@@ -188,7 +188,7 @@ Placeholders: no replay after a race. Races don't wear the car.
   `CourseMap` (`src/game/course_map.*`) draws with the 2D renderer. The pages that lead there leave what to show in `FrontEnd::course_visit`.
 - Page 2, the race entry (`src/game/race_entry_page.cpp`, frontend.md §25): the organised races of a course (`src/game/race_calendar.cpp`) and the
   trials. It makes a `RaceSession` (`src/game/race_session.*`), which `CAR_RUN` drives and `HOMEMENU` settles when it comes back.
-  PLACEHOLDER: the paddock is refused.
+  The paddock is a `LotView` of area 5.
 - Text: `format_text` takes palette arguments for 0xFFFD and pads numbers as the game's codes say (text.md §3.1);
   `cp_text` writes an amount of CP like the game (money header, dealer price, car list).
 - The headless software renderer mis-draws sprites turned exactly 90° or 270° (seen on EQUIPMENT's down arrow); the

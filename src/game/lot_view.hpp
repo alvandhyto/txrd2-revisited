@@ -1,9 +1,8 @@
-// A parking lot with the cars that stand in it (docs/formats/parking_lot.md), as page 9 shows it.
+// A parking lot with the cars that stand in it (docs/formats/parking_lot.md), as page 9 shows it, and the paddock of page 2.
 #pragma once
 
 #include "base/bytes.hpp"
 #include "formats/parking_lot.hpp"
-#include "game/parking.hpp"
 #include "render/car_scene.hpp"
 #include "render/gpu_car.hpp"
 #include "render/gpu_course.hpp"
@@ -21,7 +20,7 @@ class CarDatabase;
 
 class LotView {
 public:
-    static constexpr std::size_t kPlaces = ParkingBoard::kPlaces;
+    static constexpr std::size_t kPlaces = 7; // a lot has six, the paddock seven
     using Records = std::array<std::vector<u8>, kPlaces>; // of the cars, as the garage keeps them; empty for a free place
 
     // What stands where; only what changed is loaded. Another lot is seen from its place at once.

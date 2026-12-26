@@ -38,9 +38,11 @@ public:
     static void accept(SaveState& save);
 
     static int part(const SaveState& save); // what it races for
+    static int in_paddock(const SaveState& save, int course); // its driver's row, -1 when it isn't seen there
+    static int line_of_day(const SaveState& save);            // 0x22F120
 
     // One of its lines, filled in. (0x3209D0, 0x22F1A0)
-    std::vector<u16> words(const TextBank& bank, const SaveState& save, Line line) const;
+    std::vector<u16> words(const TextBank& bank, const SaveState& save, int line) const;
 
 private:
     SponsorTeam(PresetCars cars, CarDatabase db) : cars_(std::move(cars)), db_(std::move(db)) {}

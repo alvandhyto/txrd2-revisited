@@ -1,6 +1,7 @@
 # The parking lots in 3D
 
 Changelog
+- 2026-12-26: area 5 is the paddock, and drawn.
 - 2026-12-24: first version, drawn in ours. Read from the code and from all 86 files; no picture of the original has been compared yet.
 
 Tags: **[C]** confirmed, **[I]** inferred, **[?]** open. All [C] unless tagged. Code: `src/formats/parking_lot.*`, `build_lot_scene` in
@@ -14,7 +15,7 @@ Archive entries 18,735–18,820, one for each lot of an area at a time of day an
 |---|---|---|
 | 0–3 | 18,735 + 20 · area + 10 by night + 5 when the weather isn't 0 + lot | 0: 0, 1 · 1: 2, 3, 4, 10 · 2: 5, 6, 7 · 3: 8, 9, 16 |
 | 4 | 18,815 + lot | 11–15 and all others |
-| 5 | 18,820, a garage with seven places | not page 9's; who asks for it is open [?] |
+| 5 | 18,820, a garage with seven places | the paddock of the race entry (specs/frontend.md §25.7), always by day and in weather 0 |
 
 The weather is a race's, 0 to 5 (specs/race_place.md §4).
 

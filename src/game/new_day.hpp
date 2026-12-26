@@ -34,6 +34,9 @@ public:
     // The weather of a day by its month's chances: 0 fine, 1 to 3 the others. (0x329280)
     static int weather(int day, u32& seed);
 
+    // Who is seen in the paddocks of the long courses' races today. (0x22F470)
+    static void fill_paddocks(SaveState& save, const RaceTables& tables, u32& seed);
+
 private:
     explicit NewDay(SaveState& save, u32& seed) : s_(save), seed_(seed) {}
     void night_courses();                      // 0x22F780

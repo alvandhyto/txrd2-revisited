@@ -1,8 +1,5 @@
 // Page 2: the entry sheet of the organised races and of the trials (docs/specs/frontend.md §25): the races of a kind that are
-// held on a course, what they pay and ask for, their regulation, and the start.
-//
-// PLACEHOLDERS, tracked in §25.6: PADDOCK (states 10 and 11) is refused; what a race has won is told without the pictures of
-// the sticker and of the car.
+// held on a course, what they pay and ask for, their regulation, the paddock, and the start.
 #include "audio/menu_sound.hpp"
 #include "base/log.hpp"
 #include "formats/car_db.hpp"
@@ -11,12 +8,15 @@
 #include "formats/text.hpp"
 #include "game/car_view.hpp"
 #include "game/career.hpp"
+#include "game/car_record.hpp"
 #include "game/front_end.hpp"
+#include "game/lot_view.hpp"
 #include "game/parts.hpp"
 #include "game/prize_view.hpp"
 #include "game/race_calendar.hpp"
 #include "game/race_rules.hpp"
 #include "game/race_session.hpp"
+#include "game/sponsor_team.hpp"
 #include "game/system_config.hpp"
 #include "input/menu_code.hpp"
 #include "menu/dialog.hpp"
@@ -42,22 +42,23 @@ namespace {
 // §25.1 screens; the last two have a file for each course
 enum ScreenIndex : std::size_t {
     kBackdrop, kRaceInfo, kTrialInfo, kTrialPicture, kEntryBar, kTrialBar, kSheetBack, kSheet, kNews, kStickerNews, kLevelNews,
-    kSpec, kPlates, kPictures, kScreenCount
+    kSpec, kPaddockNames, kSpeech, kPlates, kPictures, kScreenCount
 };
 constexpr std::array<u32, kScreenCount> kEntries{19344, 19345, 19346, 19347, 19348, 19349, 19350, 19351, 19650, 19652, 19651,
-                                                 19585, 19353, 19364};
+                                                 19585, 19352, 19649, 19353, 19364};
 
-// §25.2: the page's states, by the game's numbers. 10 and 11 are the paddock.
+// §25.2: the page's states, by the game's numbers.
 enum class State {
     Races = 0, Bar = 1, RaceSheet = 2, Trials = 3, TrialBar = 4, TrialSheet = 5, Assist = 6, Violation = 7, GarageFull = 8,
-    LowLevel = 9, StickerWon = 12, CarWon = 13, CarTold = 14, PartWon = 15, LevelUp = 16
+    LowLevel = 9, Paddock = 10, Talk = 11, StickerWon = 12, CarWon = 13, CarTold = 14, PartWon = 15, LevelUp = 16
 };
 enum class Phase { Opening, Steady, Closing };
-enum BarItem { kEntry, kPaddock, kCourseData, kBarItems };
+enum BarItem { kEntry, kToPaddock, kCourseData, kBarItems };
 enum TrialItem { kTrialEntry, kTrialCourseData, kTrialItems };
 
 constexpr int kKinds = 4, kNormal = 0, kTrialKind = 1, kMaster = 3; // GO PASS's kinds of race
 constexpr int kPlaces = 5, kSheetRows = 4, kShownCars = 3, kTopLevel = 20;
+constexpr int kDrivers = static_cast<int>(LotView::kPlaces), kNobody = -1, kTeamDriver = 2; // of Career::driver_class
 constexpr int kRivalCar = 3, kNoMaker = 17; // a car record's state; a maker of the database
 
 // Strings
@@ -67,6 +68,7 @@ constexpr u32 kTrialName = 626, kNone = 881, kNoTime = 884, kNoPoints = 880, kNu
               kAttackDrift = 926, kKindText = 3823, kAdvanceText = 3826, kMasterText = 3856, kTrialText = 3866,
               kSpecialCar = 3816, kRivalCarText = 3817, kViolation = 3820, kLevelNeeded = 3821, kGarageFull = 3822, kAssistQuestion = 835,
               kListHelp = 3807, kBarName = 3808, kTrialBarName = 3811, kBarHelp = 3813, kTrialBarHelp = 3818, kBlank = 814,
+              kDriverName = 1087, kNickname = 1728, kSpeechWords = 5406,
               kStickerNumber = 3870, kStickerDay = 3871, kLevelUp = 3872, kLevelNow = 3873, kCarAcquired = 3874, kPartAcquired = 3875;
 constexpr u32 kDigits = 1, kLabels = 4, kFrom = 3; // text palettes
 
@@ -93,7 +95,9 @@ public:
         db_ = CarDatabase::load(ctx.vfs, &error);
         tables_ = RaceTables::load(ctx.vfs, &error);
         paints_ = PaintTable::load(ctx.vfs, &error);
-        if (!db_ || !tables_ || !save_) {
+        presets_ = PresetCars::load(ctx.vfs, &error);
+        team_ = SponsorTeam::load(ctx.vfs, &error);
+        if (!db_ || !tables_ || !presets_ || !team_ || !save_) {
             TXRD2R_LOG_ERROR("race entry: %s", save_ ? error.c_str() : "no save");
             leave(kGoPassPage);
             return;
@@ -121,6 +125,7 @@ public:
         slide(plates_, kPlates, 125, 126);
         slide(trials_, kTrialInfo, 106, 107);
         slide(cars_, kSheet, 119, 120);
+        slide(drivers_, kPaddockNames, 122, 123);
         slide(pictures_, kPictures, 128, 128);
         slide(trial_pictures_, kTrialPicture, 110, 110);
         pictures_.slot = trial_pictures_.slot = kFadeSlot;
@@ -169,6 +174,7 @@ public:
         if (question_.shown()) question_.frame(fe.text, assist_ ? 0 : 1, static_cast<int>(kAssistQuestion));
         if (state_ == State::CarWon || state_ == State::CarTold) car_view_.turn();
         if (state_ == State::StickerWon) prize_view_.frame();
+        if (state_ == State::Paddock || state_ == State::Talk) paddock_.frame();
         fe.help_hints = HelpBar::kHintOk | HelpBar::kHintCancel;
     }
 
@@ -193,7 +199,7 @@ public:
             show(kTrialInfo);
         };
         const State s = state_ == State::Assist ? back_.back() : state_;
-        const bool telling = s >= State::StickerWon;
+        const bool telling = s >= State::Paddock;
         switch (s) {
         case State::Bar:
             race_list();
@@ -209,6 +215,12 @@ public:
             if (phase_ != Phase::Steady) s == State::RaceSheet ? race_list() : trial_list();
             show(kSheetBack);
             show(kSheet);
+            break;
+        case State::Paddock:
+        case State::Talk:
+            if (!paddock_.draw(ctx)) show(kBackdrop);
+            show(kPaddockNames);
+            if (s == State::Talk) show(kSpeech);
             break;
         case State::StickerWon:
             show(kNews);
@@ -327,18 +339,12 @@ private:
     bool arriving() const { return phase_ == Phase::Opening && first_state_; }
     bool sliding() const
     {
-        return names_.moving() || pictures_.moving() || trials_.moving() || trial_pictures_.moving() || cars_.moving();
+        return names_.moving() || pictures_.moving() || trials_.moving() || trial_pictures_.moving() || cars_.moving() || drivers_.moving();
     }
     void leave(int page)
     {
         leaving_ = true;
         fe_->request_page(page, true);
-    }
-    // PLACEHOLDER: what ours hasn't got
-    void missing(const char* what)
-    {
-        TXRD2R_LOG_INFO("race entry: %s (not in the port yet)", what);
-        play_menu_sound(kMenuSoundRefused);
     }
     void go(State s, bool push)
     {
@@ -365,6 +371,7 @@ private:
             break;
         case State::RaceSheet:
         case State::TrialSheet: exit_ = {{kSheetBack, kExitSlot}, {kSheet, kExitSlot}}; break;
+        case State::Talk: exit_ = {{kSpeech, kExitSlot}}; break;
         default: break;
         }
     }
@@ -385,6 +392,7 @@ private:
 
     void confirm() // 0x24C7D0
     {
+        if (state_ == State::Paddock && somebody(driver_) == kNobody) return; // without a sound
         play_menu_sound(kMenuSoundConfirm);
         switch (state_) {
         case State::Races:
@@ -409,6 +417,8 @@ private:
         case State::GarageFull:
         case State::LowLevel: go_back(); return;
         case State::TrialSheet: return;
+        case State::Paddock: go(State::Talk, true); return;
+        case State::Talk: go_back(); return;
         case State::CarWon: go(State::CarTold, false); return;
         case State::StickerWon:
         case State::CarTold:
@@ -421,9 +431,14 @@ private:
         const bool list = state_ == State::Races || state_ == State::Trials;
         const bool sheet = state_ == State::RaceSheet || state_ == State::TrialSheet;
         if (code == MenuCode::Confirm) {
-            if (state_ == State::Bar && item_ == kPaddock) missing("the paddock");
-            else if (state_ == State::Bar ? item_ == kCourseData : state_ == State::TrialBar && trial_item_ == kTrialCourseData) show_course();
-            else confirm();
+            if (state_ == State::Bar && item_ == kToPaddock) {
+                play_menu_sound(kMenuSoundConfirm);
+                go(State::Paddock, true);
+            } else if (state_ == State::Bar ? item_ == kCourseData : state_ == State::TrialBar && trial_item_ == kTrialCourseData) {
+                show_course();
+            } else {
+                confirm();
+            }
             return;
         }
         if (code == MenuCode::Back) {
@@ -481,6 +496,11 @@ private:
             if (move(first, down, car_places_)) cars_.go(first);
             return;
         }
+        case State::Paddock:
+            if (!move(driver_, across, kDrivers)) return;
+            drivers_.go(driver_);
+            paddock_.look_at(driver_);
+            return;
         case State::Assist: {
             if (down == 0) return;
             const bool changed = !always_assist_;
@@ -579,6 +599,19 @@ private:
             view(kSheet).play(kExitSlot, anim(118), false);
             arrows(kSheet, 75);
             break;
+        case State::Paddock: {
+            LotView::Records cars;
+            for (int i = 0; i < kDrivers; ++i) cars[static_cast<std::size_t>(i)] = record_of(somebody(i));
+            paddock_.show(*ctx_, *db_, LotSetting{.area = LotSetting::kPaddock}, cars);
+            paddock_.look_at(driver_, from != State::Talk);
+            drivers_.place(driver_);
+            start(kPaddockNames, kEnterSlot, 121);
+            break;
+        }
+        case State::Talk:
+            view(kSpeech).play(kExitSlot, anim(572), false);
+            start(kSpeech, kEnterSlot, 571);
+            break;
         case State::Assist: question_.open(fe_->anims); break;
         case State::Violation:
         case State::GarageFull:
@@ -610,7 +643,7 @@ private:
         bar_frames_.advance();
         trial_frames_.advance();
         trial_bar_frames_.advance();
-        for (Slide* s : {&names_, &plates_, &trials_, &cars_, &pictures_, &trial_pictures_}) s->advance();
+        for (Slide* s : {&names_, &plates_, &trials_, &cars_, &pictures_, &trial_pictures_, &drivers_}) s->advance();
         if (phase_ == Phase::Steady) {
             const ScreenIndex shown = state_ == State::Races ? kRaceInfo : state_ == State::Trials ? kTrialInfo : kSheet;
             if (shown != kSheet) view(shown).advance(kShineSlot);
@@ -631,6 +664,36 @@ private:
             const bool busy = message_.shown() ? message_.close() : question_.shown() ? question_.close() : run(exit_);
             if (!busy) open(next_);
         }
+    }
+
+    // --- The paddock (§25.7) ---
+    int somebody(int place) const { return save_->paddock(course_, rank())[static_cast<std::size_t>(place)]; }
+    std::vector<u8> record_of(int driver) const
+    {
+        if (driver == kNobody) return {};
+        return Career::driver_class(driver) == kTeamDriver ? save_->team_car() : presets_->record(*db_, driver);
+    }
+    void fill_paddock(const TextBank& bank)
+    {
+        ScreenView& v = view(kPaddockNames);
+        const auto panel = [&](int place, i32 group, i32 name, i32 nickname) {
+            const int driver = somebody(place);
+            v.set_visible(v.item_by_id(group), driver != kNobody);
+            if (driver == kNobody) return;
+            put(kPaddockNames, name, bank.string(kDriverName + static_cast<u32>(driver)));
+            put(kPaddockNames, nickname, bank.string(kNickname + static_cast<u32>(driver)), kLabels);
+        };
+        panel(drivers_.wanted, 9, 4, 3);
+        panel(drivers_.shown, 8, 0, 1);
+        v.set_visible(v.item_by_id(6), somebody(drivers_.wanted) != kNobody);
+        v.set_property(v.item_by_id(7), kPictureProperty, static_cast<float>(course_ + 2));
+        const int driver = somebody(driver_);
+        if (state_ != State::Talk || driver == kNobody) return;
+        ScreenView& speech = view(kSpeech);
+        speech.set_property(speech.item_by_id(2), kPictureProperty, static_cast<float>(tables_->drivers[static_cast<std::size_t>(driver)].portrait + 1));
+        if (phase_ == Phase::Opening) put(kSpeech, 0, {});
+        else if (Career::driver_class(driver) == kTeamDriver) put(kSpeech, 0, team_->words(bank, *save_, SponsorTeam::line_of_day(*save_)));
+        else put(kSpeech, 0, bank.string(kSpeechWords + static_cast<u32>(driver)));
     }
 
     // --- What the screens show (§25.4) ---
@@ -664,6 +727,7 @@ private:
         if (state_ == State::Bar) put(kEntryBar, 12, bank.string(kBarName + static_cast<u32>(item_)));
         if (state_ == State::TrialBar) put(kTrialBar, 9, bank.string(kTrialBarName + static_cast<u32>(trial_item_)));
         if (state_ == State::RaceSheet || state_ == State::TrialSheet) fill_sheet(bank);
+        if (state_ == State::Paddock || state_ == State::Talk) fill_paddock(bank);
         if (state_ == State::StickerWon) fill_sticker(bank);
         if (state_ == State::LevelUp) {
             put(kLevelNews, 20, bank.string(kLevelUp));
@@ -858,7 +922,7 @@ private:
         case State::Bar: return static_cast<int>(kBarHelp) + item_;
         case State::TrialBar: return static_cast<int>(kTrialBarHelp) + trial_item_;
         case State::Assist: return back_.back() == State::Bar ? static_cast<int>(kBarHelp) + item_ : static_cast<int>(kTrialBarHelp) + trial_item_;
-        default: return state_ >= State::StickerWon ? -1 : static_cast<int>(kBlank);
+        default: return state_ >= State::Paddock ? -1 : static_cast<int>(kBlank);
         }
     }
 
@@ -868,13 +932,16 @@ private:
     std::optional<CarDatabase> db_;
     std::optional<RaceTables> tables_;
     std::optional<PaintTable> paints_;
+    std::optional<PresetCars> presets_;
+    std::optional<SponsorTeam> team_;
     std::vector<ScreenView> screens_;
     HudHeader hud_;
     Dialog message_, question_;
     CarView car_view_{"race prize"};
     PrizeView prize_view_;
     FrameCursor bar_frames_, trial_frames_, trial_bar_frames_;
-    Slide names_, plates_, trials_, cars_, pictures_, trial_pictures_;
+    LotView paddock_;
+    Slide names_, plates_, trials_, cars_, pictures_, trial_pictures_, drivers_;
     MenuCodeReader reader_;
     State state_ = State::Races, next_ = State::Races;
     Phase phase_ = Phase::Opening;
@@ -889,6 +956,7 @@ private:
     int number_ = 0;                      // the place in that list, or the trial
     int trial_kind_ = 0;                  // 0 gymkhana, 1 drifting
     int item_ = 0, trial_item_ = 0;       // the bars' cursors
+    int driver_ = 0;                      // the place in the paddock
     bool assist_ = true, always_assist_ = false;
     std::vector<int> fitting_;            // the sheet's cars
     int car_places_ = 1;                  // how far the sheet's list goes

@@ -167,6 +167,13 @@ public:
     struct Tally {
         int won = 0, lost = 0;
     };
+    // Who is seen in the paddock of a course's races of a rank: driver rows, -1 for nobody.
+    static constexpr u32 kPaddock = 0x52D0;
+    static constexpr int kPaddockCourses = 11, kPaddockRanks = 3;
+    using Paddock = std::array<int, 7>;
+    Paddock paddock(int course, int rank) const;
+    void set_paddock(int course, int rank, const Paddock& drivers);
+
     Tally battles() const { return {half(0x24), half(0x26)}; }
     Tally battles_today() const { return {half(0x60), half(0x62)}; }
     Tally battles_today(int driver) const { return {half(0x5FE + 4u * static_cast<u32>(driver)), half(0x5FC + 4u * static_cast<u32>(driver))}; }

@@ -181,6 +181,48 @@ void NewDay::meet_rivals(const RaceTables& tables)
     }
 }
 
+// Up to five drivers of a course in the paddock of each rank: first those who only come to the two higher ranks' races, when
+// there is one today, then the regular ones. The team's driver comes besides, in the place of one of the five.
+void NewDay::fill_paddocks(SaveState& save, const RaceTables& tables, u32& seed)
+{
+    constexpr u32 kRegular = 0x40, kSecondRank = 0x80, kThirdRank = 0x100;
+    constexpr int kCrowd = 5, kRegularRows = 357;
+    constexpr std::size_t kTeamPlace = 6;
+    const RaceCalendar calendar(save, tables);
+    const int rows = std::min(kRegularRows, static_cast<int>(tables.drivers.size()));
+    for (int course = 0; course < SaveState::kPaddockCourses; ++course) {
+        const auto who = [&](u32 way) {
+            std::vector<int> out;
+            for (int i = 0; i < rows; ++i) {
+                const DriverEntry& d = tables.drivers[static_cast<std::size_t>(i)];
+                if (d.course == course && (d.ways & way) != 0) out.push_back(i);
+            }
+            return out;
+        };
+        for (int rank = 0; rank < SaveState::kPaddockRanks; ++rank) {
+            SaveState::Paddock seen;
+            seen.fill(-1);
+            int left = kCrowd;
+            std::vector<int> guests;
+            if (rank > 0) {
+                if (const int driver = SponsorTeam::in_paddock(save, course); driver >= 0) {
+                    seen[kTeamPlace] = driver;
+                    --left;
+                }
+                if (!calendar.held_on(course, rank).empty()) guests = who(rank == 2 ? kThirdRank : kSecondRank);
+            }
+            for (std::vector<int> from : {guests, who(kRegular)}) {
+                while (left > 0 && !from.empty()) {
+                    const auto one = from.begin() + next_random(seed) % static_cast<int>(from.size());
+                    seen[static_cast<std::size_t>(--left)] = *one;
+                    from.erase(one);
+                }
+            }
+            save.set_paddock(course, rank, seen);
+        }
+    }
+}
+
 // What the news show tells of the races: those of the second and third rank that are only held on some days
 void NewDay::announce_races(const RaceTables& tables)
 {
@@ -226,7 +268,7 @@ void NewDay::step(SaveState& s, const NewDayData& data, u32& seed)
     data.progress.run(s, data.cars, data.tables);
     data.team.morning(s, seed);
     next_used_stock(s, data.cars, data.used, seed);
-    // PLACEHOLDER: who is seen on each course (+0x52D0, 0x22F470) isn't ported.
+    fill_paddocks(s, data.tables, seed);
     SponsorTeam::meet(s);
     now.meet_rivals(data.tables);
     now.announce_races(data.tables);
@@ -243,6 +285,7 @@ void NewDay::first(SaveState& s, const NewDayData& data, u32& seed)
 {
     data.progress.run(s, data.cars, data.tables);
     next_used_stock(s, data.cars, data.used, seed);
+    fill_paddocks(s, data.tables, seed);
     NewDay(s, seed).night_courses();
 }
 
@@ -280,8 +323,13 @@ void bring_up_to_date(SaveState& save, const Vfs& vfs, const CarDatabase& cars)
         if (const auto letters = Mailbox::load(vfs, &error)) Mailbox::mend(save, *letters);
         else TXRD2R_LOG_ERROR("letters: %s", error.c_str());
     }
-    if (Progress::begun(save)) return;
     u32 seed = 0x5EED0000u + static_cast<u32>(save.day());
+    if (Progress::begun(save)) {
+        // Nobody is there in the port's saves from before it had the paddocks. Five drivers always are, and never driver 0.
+        if (save.paddock(0, 0)[4] <= 0)
+            if (const auto tables = RaceTables::load(vfs, &error)) NewDay::fill_paddocks(save, *tables, seed);
+        return;
+    }
     save.mend_old_save();
     save.clear_used_cars();
     if (!open_conquest(save, vfs, cars, seed, &error)) TXRD2R_LOG_ERROR("the Conquest's events: %s", error.c_str());

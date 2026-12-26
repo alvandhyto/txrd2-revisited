@@ -1,6 +1,7 @@
 # Spec: front-end pages (HOMEMENU)
 
 Changelog
+- 2026-12-26: §25.7, the paddock.
 - 2026-12-26: §11.2 and §23.5: rivals' challenges in SHOP and GO PASS.
 - 2026-12-26: §14.3: the record at +0x3880 is a companion's car the player drives (rival_info.md).
 - 2026-12-26: §10.6, the news show: traced and implemented, with what the used dealer has to tell (§13.3). No capture yet.
@@ -2519,7 +2520,8 @@ Plate and picture are counted from the rank's first race on the course: from 0 A
 | 7 | the car doesn't fit: 3820, 3816 a car of maker 17, 3817 a rival's car | back |
 | 8 | the garage is full and the race gives a car: 3822 | back |
 | 9 | the level is too low: 3821 | back |
-| 10, 11 | the paddock | |
+| 10 | the paddock (§25.7), left and right | 11, or nothing where nobody stands |
+| 11 | what the driver says | back |
 | 12 | a sticker won, which is a medal, shield or trophy: in 3D (formats/prize_model.md) | the next news, else 0 or 3 |
 | 13, 14 | a car won: its picture, then 3874 | the same |
 | 15 | a part won: 3875 | the same |
@@ -2546,9 +2548,14 @@ First, last, loop: 19,344 95, –, 96; 19,345 97 (from the bar 99), 98, shine 10
 19,351 117, 118; plates 124, pictures 127, news 573, 574, 575. Slides forward and back: 100 and 101 names, 125 and 126 plates, 106 and 107 trials, 119 and 120 cars; pictures fade
 with 128, the trials' with 110. The arrows loop with 584, the frames with 583.
 
-### 25.6 Open
+### 25.7 The paddock (states 10 and 11)
 
-- PLACEHOLDER: PADDOCK (10, 11) is refused.
+Built, but not compared with a picture of the original. A garage in 3D (formats/parking_lot.md, area 5) with the cars of the seven who are there today (progress.md §4b): the row's own car, the team's from its record. The camera goes from place to
+place as in a parking area. Left and right stop at the ends, where the move is refused; the place is kept for as long as the page is open. No help line.
+
+- 19,352 (121 in, 122 and 123 to the next and back): group 9 the driver looked at, name 1087 + row in text 4 and nickname 1728 + row in 3, palette 4; group 8 the one before, texts 0 and 1. Item 6, TALK, and the group are hidden
+  where nobody stands. Item 7 the parking area's name, picture 2 + course.
+- State 11 adds 19,649 (571 in, 572 out): the figure, item 2, 1 + the row's; the words, text 0, 5406 + row, or the team's line of the day (team.md §6). They come once the bubble stands.
 
 ## 26. Page 26: PRACTICE [2026-12-23; C unless tagged]
 
