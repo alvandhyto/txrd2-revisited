@@ -44,6 +44,7 @@ private:
     u32 repeat_mask(u32 held);
 
     int held_frames_[32] = {};
+    bool first_ = true;
 };
 
 // The logical directions of input.md §1 as bits of this reader's own mask (not the original's bit numbers).

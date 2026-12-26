@@ -11,6 +11,7 @@
 #include "input/touch.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,9 +44,16 @@ const char* mode_name(ModeId id);
 // What TEST RUN (frontend.md §21) hands to CAR_RUN: the course by the game's number (0-18 the course selection's, 19 the test
 // course, 20 gymkhana), the way round (0 clockwise or downhill), the weather (0 fine, 1 rain, 2 snow, 3 cloudy, 4 storm,
 // 5 snowstorm), night, and AT for the shift assist.
+// A car on the bench of CUSTOM FACTORY (docs/specs/record_challenge.md §8): its record, and its slot in the registry, -1 before it has one.
+struct CustomCar {
+    std::vector<u8> record;
+    int slot = -1;
+};
+
 struct TestRun {
     int course = 0, direction = 0, weather = 0;
     bool night = false, shift_assist = true;
+    std::optional<CustomCar> custom{}; // the car of CUSTOM FACTORY that is tried instead of the garage's
 };
 
 struct GameContext {

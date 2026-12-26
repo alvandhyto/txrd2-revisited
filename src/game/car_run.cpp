@@ -690,6 +690,41 @@ private:
         else modes().request(to);
     }
 
+    // A run of the RECORD CHALLENGE: beside the best one, its points, and its place in the lists. (0x1B3140)
+    void keep_record(const RaceResult& result)
+    {
+        const RaceTally& t = run_->referee->tally(0);
+        const RecordChoice& choice = *race_->record;
+        const auto parts = [](const std::vector<int>& of) {
+            RecordList::Parts p;
+            p.count = static_cast<int>(std::min(of.size(), p.values.size()));
+            std::copy_n(of.begin(), p.count, p.values.begin());
+            return p;
+        };
+        TimeAttackRun run;
+        run.course = race_->run.course;
+        run.direction = choice.way;
+        run.condition = choice.category;
+        run.kind = race_->kind;
+        run.car = choice.car[8] | choice.car[9] << 8;
+        run.weather = race_->run.weather;
+        run.night = race_->run.night ? 1 : 0;
+        run.time = t.time;
+        run.times = parts(t.times);
+        run.times.penalty_time = t.penalty_time;
+        run.times.wall_hits = run.wall_hits = t.penalties;
+        run.scores = parts(t.scores);
+        const auto way = static_cast<std::size_t>(race_->run.course == RecordBook::kPark ? 0 : choice.way);
+        run.goal_frames = race_->record_goals.goal_frames[way];
+        run.goal_score = race_->record_goals.goal_scores[way];
+        run.goal_points = race_->record_goals.goal_points;
+        run.best_bend = t.best_section;
+        run.times_bettered = t.bettered;
+        race_->record_outcome.own = choice.by_time() ? run.times : run.scores;
+        race_->record_outcome.points = 0;
+        if (result.reason == RaceResult::Goal && records_) race_->record_outcome.points = RecordBook(*records_).finish(run);
+    }
+
     // At the goal or by RETIRE. The car rolls on for another 90 frames (race_hud.md §6).
     void end_race(const RaceResult& result)
     {
@@ -722,6 +757,7 @@ private:
         r.wall_hits = t.penalties;
         r.km = t.km;
         r.wall_mark = t.wall_mark;
+        if (race_->record) keep_record(result);
         TXRD2R_LOG_INFO("run: race over, reason %d, winner %d, time %d, points %d", result.reason, result.winner, t.time, t.score);
     }
 
@@ -827,7 +863,7 @@ private:
             ctx.place_sounds->play(RaceMusic::kNone);
             ctx.music->play(told ? RaceMusic::result(race_->report->reason, race_->report->winner) : RaceMusic::kNone);
         }
-        if (told && RaceMusic::in_first_place(race_->purse, *race_->report)) play_system_sound(RaceMusic::kFirstPlaceSound);
+        if (told && !race_->record && RaceMusic::in_first_place(race_->purse, *race_->report)) play_system_sound(RaceMusic::kFirstPlaceSound);
     }
     void hush(Driven& d)
     {
@@ -864,6 +900,7 @@ private:
             versus_ = std::make_unique<Versus>();
             versus_->mode = battle_mode(ctx.versus->race_settings().mode);
         }
+        if (race_ && race_->record) read_record(ctx);
         if (!ctx.exe) return fail(error, "the disc's program is missing");
         gpu_course_ = GpuCourseRenderer::create(ctx.renderer.gpu_device(), ctx.renderer.graphics());
         if (!gpu_course_) return fail(error, "driving needs a graphics card with Vulkan or Metal");
@@ -882,6 +919,7 @@ private:
         if (!db) return false;
         std::vector<u8> record;
         if (ctx.system_data) record = ctx.system_data->state().driven_record();
+        if (!race_ && run.custom) record = run.custom->record;
         if (record.empty()) record = new_car_record(*db, 0); // without a garage, as --run may be: the first car
         const auto fit = [&](std::vector<u8>& r) {
             if (r[0xC4] == 2) r[0x2A] = r[0x2E] = kRaceTyres; // a tuned car's
@@ -1004,6 +1042,7 @@ private:
         if (race_) {
             rules.kind = race_->kind;
             rules.terms = race_->terms();
+            if (race_->record) rules.sort = RaceRules::Alone2;
             rules.time_limit = race_->time_limit;
             rules.score_wanted = race_->score_wanted;
             rules.section_table = race_->section_table;
@@ -1060,6 +1099,10 @@ private:
             on_screen.practice = race_->practice;
             on_screen.driver = std::max(race_->driver, 0);
             if (ctx.system_data) on_screen.titles = ctx.system_data->state().titles();
+            if (race_->record) {
+                on_screen.attack = true;
+                on_screen.best = race_->record_outcome.best;
+            }
         }
         if (versus_) {
             // A guest is on the other side of a duel.
@@ -1104,6 +1147,18 @@ private:
         TXRD2R_LOG_INFO("run: course %d variant %d, car %d, %zu triangles", row, variant, id, scene->vertices.size() / 3);
         return true;
     }
+    // What this run has to better: the best one so far, and for points the best bend.
+    void read_record(GameContext& ctx)
+    {
+        records_ = ctx.system_data ? &ctx.system_data->state() : nullptr;
+        race_->record_outcome = {};
+        if (!records_) return;
+        const RecordChoice& choice = *race_->record;
+        RecordBook book(*records_);
+        const auto list = (choice.by_time() ? book.times(race_->run.course, choice.way, choice.category) : book.scores(race_->run.course, choice.way, choice.category));
+        if (list && !list->entries().empty()) race_->record_outcome.best = list->best_parts();
+        if (race_->kind == RaceSession::kBendsKind) race_->score_wanted = book.best_bend();
+    }
     static bool fail(std::string* error, std::string why)
     {
         *error = std::move(why);
@@ -1129,6 +1184,7 @@ private:
     std::optional<RaceSight> before_, now_; // after the last tick but one, and after the last
     DrivingInput input_;
     PlayerControls controls_;
+    SaveState* records_ = nullptr;      // where the RECORD CHALLENGE keeps its lists
     std::shared_ptr<RaceSession> race_; // null for a run by oneself
     std::unique_ptr<Versus> versus_;     // against another player
     std::size_t own_ = 0;                // the player's place among the cars: a guest's is the second

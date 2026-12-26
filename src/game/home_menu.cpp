@@ -406,8 +406,6 @@ std::vector<u32> placeholder_screens(int page)
     case 4: return {19645, 19647, 19384, 19385, 19386, 19387, 19388, 19389, 19602};
     case 43: return {19453, 19454, 19455, 19456, 19457, 19458, 19459, 19460, 19461, 19462, 19463, 19464, 19612};
     case 13: return {19620, 19618, 19619, 19623, 19621, 19622};
-    case 30: return {19437, 19438, 19439, 19416, 19417, 19427, 19430, 19431, 19428, 19429, 19432, 19433, 19434, 19435,
-                     19436, 19405};
     case 33: return {19590, 19591, 19724, 19445, 19446, 19440, 19441, 19442, 19443, 19444, 19447, 19448, 19597};
     case 47: return {19413, 19414, 19592, 19593, 19590, 19591, 19724, 19297, 19298, 19299, 19300, 19301, 19302, 19303,
                      19613};
@@ -479,7 +477,10 @@ public:
             ctx.home_menu_visited = true;
             switch_to(ctx, kSystemDataPage);
         } else {
-            if (ctx.race && (ctx.race->practice || ctx.race->versus)) ctx.race.reset(); // it leaves nothing behind
+            if (ctx.race && ctx.race->record) fe_.record = *ctx.race->record;
+            if (ctx.race && (ctx.race->practice || ctx.race->versus || ctx.race->record)) ctx.race.reset(); // it leaves nothing for the Conquest
+            if (!ctx.race && ctx.home_menu_return_page == kTestRunPage) fe_.custom = std::move(ctx.test_run.custom);
+            ctx.test_run.custom.reset();
             if (ctx.race) settle_race(ctx, *ctx.race);
             if (ctx.race && tell_of_boss(ctx, *ctx.race)) return;
             const int back = ctx.home_menu_return_page;
@@ -556,6 +557,11 @@ private:
         else if (page == kSponsorPage) next = make_sponsor_page();
         else if (page == kMysteriousShopPage) next = make_mysterious_shop_page();
         else if (page == kRivalInfoPage) next = make_rival_info_page();
+        else if (page == kRecordPage) next = make_record_challenge_page();
+        else if (page == kRecordCarPage) next = make_record_car_page();
+        else if (page == kRecordCoursePage) next = make_record_course_page();
+        else if (page == kRecordExchangePage) next = make_record_exchange_page();
+        else if (page == kRecordFactoryPage) next = make_record_factory_page();
         else if (page == kDollPage) next = make_doll_page();
         else if (page == kPlayerStatsPage) next = make_player_stats_page();
         else if (page == kSponsorInfoPage) next = make_sponsor_info_page();
@@ -608,6 +614,20 @@ private:
 };
 
 } // namespace
+
+int FrontEnd::tuning_page() const { return custom ? kRecordFactoryPage : kTuneUpPage; }
+
+std::vector<u8> FrontEnd::tuned_record(const SaveState* save) const
+{
+    if (custom) return custom->record;
+    return save ? save->driven_record() : std::vector<u8>{};
+}
+
+void FrontEnd::set_tuned_byte(SaveState& save, u32 offset, u8 value)
+{
+    if (!custom) save.set_driven_record_byte(offset, value);
+    else if (offset < custom->record.size()) custom->record[offset] = value;
+}
 
 std::unique_ptr<FrontEndPage> make_main_menu_page() { return std::make_unique<MainMenuPage>(); }
 

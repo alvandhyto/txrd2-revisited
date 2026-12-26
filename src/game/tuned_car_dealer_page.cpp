@@ -57,7 +57,7 @@ constexpr u32 kSelectCar = 3484, kSelectColour = 3485, kPayAnswer = 3486, kPayHe
               kLayoutName = 3531, kLayoutHelp = 3535, kChoiceHelp = 3539, kPriceLabel = 3542, kYes = 711, kNo = 712;
 constexpr u32 kCpPalette = 4, kRedPalette = 3;
 
-constexpr i32 kPictureProperty = 0, kColourProperty = 25;
+constexpr i32 kPictureProperty = 0;
 constexpr std::size_t kEnterSlot = 0, kExitSlot = 1, kLoopSlot = 2;
 
 class TunedCarDealerPage final : public FrontEndPage {
@@ -578,7 +578,7 @@ private:
             help_ = static_cast<int>(kSelectCar);
             break;
         case State::Colour:
-            fill_colours();
+            fill_colour_swatches(screens_[kColours], db_->car(SaveState::record_car(car_).car));
             help_ = static_cast<int>(kSelectColour);
             break;
         case State::Choice:
@@ -625,29 +625,6 @@ private:
             break;
         default: break;
         }
-    }
-    // 0x21E340: a swatch for each dealer colour, its halves the colour's two paints
-    void fill_colours()
-    {
-        ScreenView& v = screens_[kColours];
-        const CarSpec* c = db_->car(SaveState::record_car(car_).car);
-        const auto swatches = v.children(v.item_by_id(64));
-        for (std::size_t i = 0; i < swatches.size(); ++i) {
-            const bool there = c && i < c->dealer_colours.size();
-            v.set_visible(swatches[i], there);
-            if (!there) continue;
-            const auto halves = v.children(swatches[i]);
-            for (std::size_t k = 0; k < 2 && k < halves.size(); ++k) {
-                const PaintColour& p = c->dealer_colours[i][k];
-                float rgb[3];
-                paint_to_rgb(p.hue, p.saturation, p.value, rgb);
-                u32 packed = 0;
-                for (const float channel : rgb)
-                    packed = packed << 8 | static_cast<u32>(std::clamp(channel, 0.0f, 1.0f) * 255.0f + 0.001f);
-                v.set_property(halves[k], kColourProperty, static_cast<float>(packed));
-            }
-        }
-        v.set_visible(v.item_by_id(62), false);
     }
     FrontEnd* fe_ = nullptr;
     SaveState* save_ = nullptr;

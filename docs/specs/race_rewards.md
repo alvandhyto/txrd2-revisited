@@ -1,6 +1,7 @@
 # Spec: what a race pays, and its records
 
 Changelog
+- 2026-12-26: §8: the third index of the lists is the category of the car; the rest of the mode is record_challenge.md.
 - 2026-12-24: what is called a sticker in §3 and below is a medal, shield or trophy (formats/prize_model.md), but for those on a car.
 - 2026-12-23: first version.
 
@@ -137,7 +138,7 @@ A finished run (reason 1) is worth 1 point, and
 
 The time is that of the gates with the penalties'. The points of all runs add up at +0xD4C4 + 0x17A4, at most 999 (0x315E70).
 
-**The lists** follow at +0xD4C4: one for each course number (course.md §1.1), direction and condition (0 to 2, the race's +0xF8C [I]), in this
+**The lists** follow at +0xD4C4: one for each course number (course.md §1.1), direction and condition (0 to 2, the race's +0xF8C: the car's category, record_challenge.md §1), in this
 order, the condition fastest. In the park the test's number, 0 to 9, takes the place of course and direction. Course 19 has none.
 
 | From +0xD4C4 | Lists | Bytes each |
@@ -158,7 +159,6 @@ not done here.
 
 ## 9. Open
 
-- How the frontend shows any of it, and the messages' texts [?].
 - The draw of the next unknown driver (0x32C2B0) [?]; which races stand on which day (0x232690) [?].
 - What the standing +0xD6C is called in the game [?].
 - The other mode's lists (§1) [?].

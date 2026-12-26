@@ -1,5 +1,6 @@
-// What CONNECTION NET's four pages and RIVAL INFO have in common (docs/specs/connection_net.md §6, rival_info.md): states that go and
-// come with their screens' animations, over the same background, which moves in CONNECTION NET.
+// What CONNECTION NET's four pages, RIVAL INFO and RECORD CHALLENGE have in common (docs/specs/connection_net.md §6,
+// rival_info.md, record_challenge.md): states that go and come with their screens' animations, over the same background,
+// which moves in CONNECTION NET.
 #pragma once
 
 #include "audio/menu_sound.hpp"
@@ -41,7 +42,7 @@ public:
         if (screens_.size() != entries.size() || !begin(ctx, &error)) {
             TXRD2R_LOG_ERROR("page %d: %s", fe.page, error.c_str());
             screens_.clear();
-            fe.request_page(kGaragePage, true);
+            fe.request_page(home(), true);
             left_ = true;
             return;
         }
@@ -80,11 +81,14 @@ public:
         Renderer2D& r = ctx.renderer;
         for (const Screen& s : screens_) {
             if (s.shown) s.view.draw(r, fe.text);
-            if (&s == &screens_.front()) draw_behind(ctx);
+            if (static_cast<std::size_t>(&s - screens_.data()) == behind()) draw_behind(ctx);
         }
+        draw_over(ctx);
         const TextBank* bank = fe.text ? fe.text->bank() : nullptr;
-        hud_.set(*save_, bank);
-        hud_.draw(r, fe.text);
+        if (with_header()) {
+            hud_.set(*save_, bank);
+            hud_.draw(r, fe.text);
+        }
         if (message_.shown()) message_.draw(r, fe.text);
         if (question_.shown()) question_.draw(r, fe.text);
         if (!fe.help_bar || !bank) return;
@@ -97,7 +101,7 @@ protected:
     static constexpr int kYes = 0, kNo = 1;
     static constexpr u32 kBackground = 19378, kArrowPulse = 584, kBlank = 814;
     static constexpr u32 kPlainHints = HelpBar::kHintShortcut | HelpBar::kHintOk | HelpBar::kHintCancel, kQuestionHints = HelpBar::kHintOk | HelpBar::kHintCancel;
-    static constexpr std::size_t kPulseSlot = 2;
+    static constexpr std::size_t kPulseSlot = 2, kLastLoop = 4; // what goes on by itself
     static constexpr u32 kUnreadPalette = 3;
     static constexpr i32 kPicture = 23, kOpacity = 15;
 
@@ -110,8 +114,12 @@ protected:
     virtual void left(int) {}             // and is gone: what it leaves in the save
     virtual void open(int from) = 0;      // state_ comes
     virtual void move() {}                // once a frame
-    virtual void draw_behind(GameContext&) {} // between the background and the rest
+    virtual void draw_behind(GameContext&) {} // after the screen `behind`, the background for most
+    virtual std::size_t behind() const { return 0; }
+    virtual void draw_over(GameContext&) {} // over all but the windows
     virtual bool timed(int page) const { return page == kGaragePage || page == kRivalInfoPage; } // with the front end's timer (0x20C5C0)
+    virtual int home() const { return kGaragePage; } // where a page that can't open goes
+    virtual bool with_header() const { return true; } // the bar with the money and the date
     virtual bool sliding() const { return false; } // no input until it is over
     virtual void fill(const TextBank& bank) = 0;
     virtual std::vector<u16> words(const TextBank&) const { return {}; } // of a window
@@ -219,10 +227,8 @@ private:
 
     void advance()
     {
-        Screen& back = screens_[0];
-        back.view.advance(2);
-        back.view.advance(3);
-        for (std::size_t s = 1; s < screens_.size(); ++s) view(s).advance(kPulseSlot);
+        for (Screen& s : screens_)
+            for (std::size_t slot = kPulseSlot; slot <= kLastLoop; ++slot) s.view.advance(slot);
         move();
         std::erase_if(moving_, [&](const Moving& m) {
             if (view(m.screen).advance(m.out ? 1 : 0)) return false;

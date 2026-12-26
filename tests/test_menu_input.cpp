@@ -55,7 +55,21 @@ TXRD2R_TEST(menu_code_repeat_and_stick)
     MenuCodeReader s;
     PadState stick;
     stick.ly = 10;
+    CHECK(s.next(PadState{}) == MenuCode::None);
     CHECK(s.next(stick) == MenuCode::Up);
+}
+
+TXRD2R_TEST(menu_code_held_from_the_page_before)
+{
+    // What is still down when a page comes is no press there, until it repeats.
+    MenuCodeReader r;
+    PadState held;
+    held.held = kPadR1;
+    held.ly = 10;
+    int codes = 0;
+    for (int f = 0; f < MenuCodeReader::kRepeatDelay - 1; ++f) codes += r.next(held) != MenuCode::None;
+    CHECK(codes == 0);
+    CHECK(r.next(held) != MenuCode::None);
 }
 
 TXRD2R_TEST(cursor_step_wraps_and_skips)

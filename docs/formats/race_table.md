@@ -1,6 +1,7 @@
 # Races, trials, sponsors and drivers of the Conquest (entries 3,101–3,104 and 3,126)
 
 Changelog
+- 2026-12-26: §5: the prices and goals of the RECORD CHALLENGE.
 - 2026-12-24: §3: the test's car and driver.
 - 2026-12-23: §4: the race of a driver, its gates and what it asks for; the face; a sponsor's funds.
 - 2026-12-23: §4: when a driver comes, and the team's word.
@@ -110,3 +111,9 @@ sticker, are the row's own number. The first word is 1 in the first 20 rows, els
 Rows by class (0x328F90): 0–356 race for money and things; 357–436 class 1; 447–507 class 2, who race for a part; 527 and 528 the
 unknown drivers; 397–436 are also the invitations' [C]. The kinds of the first 357: 83 of 0, 68 of 1, 38 of 2, 50 of 3, 10 of 4, 31 of 5,
 40 of 8, 8 of 9, one each of 10 to 13, 12 of 14, 13 of 15.
+
+## 5. Entries 3,137 and 3,138: RECORD CHALLENGE [C]
+
+- 3,137: a word for each car id, 264: what it costs in RP. 0 is free, −1 can't be had.
+- 3,138: 30 rows of 24 bytes, for course numbers 0 to 19 and the park's ten levels. Words: the course's price in RP, the points for reaching the goal, the goal
+  in frames down and up, the goal in points down and up. In the park only the first direction's count.

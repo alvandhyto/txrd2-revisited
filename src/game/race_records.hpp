@@ -5,9 +5,13 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace txrd2r {
+
+class CarDatabase;
+class Vfs;
 
 // The ten best runs of a course, in place in the save: by time for the races against the clock, by points for drifting.
 class RecordList {
@@ -65,6 +69,21 @@ struct TimeAttackRun {
     int best_bend = 0, times_bettered = 0; // the bend game
 };
 
+// What the disc says of the challenge: archive entries 3138 and 3137.
+struct RecordTables {
+    struct Course {
+        int price = 0;       // to exchange for it; 0 is free
+        int goal_points = 0; // for reaching the goals
+        std::array<int, 2> goal_frames{}, goal_scores{}; // by direction
+    };
+    std::vector<Course> courses;  // by course number; from RecordBook::kPark on the park's ways, whose goals are the same in both places
+    std::vector<int> car_prices;  // by car id; -1 can't be had
+
+    static std::optional<RecordTables> load(const Vfs& vfs, std::string* error);
+    static std::optional<RecordTables> decode(ByteSpan courses, ByteSpan cars, std::string* error);
+    const Course& course(int number, int way) const; // `way` counts in the park only
+};
+
 class RecordBook {
 public:
     static constexpr u32 kAt = 0xD4C4; // in the save state, behind the Conquest's
@@ -74,6 +93,26 @@ public:
 
     // Every list empty and no points, as a save has it that never saw a time attack.
     void clear();
+    // Once in a save's life: the lists are cleared, and what costs nothing is the player's. (0x316950)
+    void prepare(const RecordTables& tables);
+
+    // What the challenge may use: cars of the game and courses, free ones and those exchanged for points.
+    static constexpr int kCars = 264;
+    bool owns_car(int car) const;
+    bool owns_course(int course) const;
+    void add_points(int points);
+    // The rest costs points. (0x328180, 0x3284B0)
+    bool offers_car(const RecordTables& tables, int car) const;
+    void exchange_car(int car, int price);       // 0x3168D0
+    void exchange_course(int course, int price); // 0x316910
+
+    // The cars of CUSTOM FACTORY, by the slot each is kept in: the first bytes of a garage record. (0x316480-0x316A60)
+    static constexpr int kCustomCars = 30;
+    std::vector<int> custom_cars() const; // their slots, in the order they were made
+    std::vector<u8> custom_car(const CarDatabase& db, int slot) const;
+    int add_custom_car(const std::vector<u8>& record); // its slot, -1 when all are taken
+    void write_custom_car(int slot, const std::vector<u8>& record);
+    void remove_custom_car(int slot);
 
     // Nothing for a course without lists.
     std::optional<RecordList> times(int course, int direction, int condition);
@@ -88,6 +127,8 @@ public:
 
 private:
     std::optional<RecordList> list(int course, int direction, int condition, bool by_time);
+    void take(u32 bits, int n);
+    void clear_custom_cars();
     SaveState& s_;
 };
 

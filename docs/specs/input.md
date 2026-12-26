@@ -1,6 +1,7 @@
 # Spec: controller input as the game logic sees it
 
 Changelog
+- 2026-12-26: §4: a button still held when a page comes is no new press there.
 - 2026-12-22: how the buttons are read while driving is in driving_controls.md; §1: which stick is which, and its threshold (the 0.4 was taken for seconds).
 - 2026-12-05: first version. Logical buttons, the per-frame menu code, its priority order, auto-repeat (§1–4).
 
@@ -85,3 +86,5 @@ code above plus "none" and "not connected") at +0x14/+0x18, and a player count o
 A menu takes pad 1's code if its enable mask allows it, otherwise "none". When the player count isn't 1, only "not
 connected" is passed through (main menu update 0x23EE30, the same pattern in other menus). The code then goes to
 the menu's navigator (frontend.md §4.4).
+
+The masks belong to the device, not to the menu: a button that is still down from the page before is not pressed anew on the next, but goes on repeating.

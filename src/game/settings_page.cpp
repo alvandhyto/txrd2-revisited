@@ -294,7 +294,7 @@ private:
     ScreenView& view() { return sheet_views_[static_cast<std::size_t>(sheet_)]; }
     std::vector<u8> record() const
     {
-        return save_ ? save_->driven_record() : std::vector<u8>{};
+        return fe_->tuned_record(save_);
     }
     int record_byte(u32 offset) const
     {
@@ -455,7 +455,7 @@ private:
             else open_sheet(category_ == 1 ? kSuspension : category_ == 2 ? kAlignment : kOthers);
         } else if (code == MenuCode::Back) {
             play_menu_sound(kMenuSoundBack);
-            fe_->request_page(kTuneUpPage, true);
+            fe_->request_page(fe_->tuning_page(), true);
             leaving_ = true;
         }
     }
@@ -608,7 +608,7 @@ private:
     {
         if (record().empty()) return;
         const auto write = [this](u32 offset, int v) {
-            save_->set_driven_record_byte(offset, static_cast<u8>(v & 0xFF));
+            fe_->set_tuned_byte(*save_, offset, static_cast<u8>(v & 0xFF));
         };
         for (int i = 0; i < rows(); ++i) {
             if (!has_row(i)) continue;

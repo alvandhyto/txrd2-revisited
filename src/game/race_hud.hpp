@@ -4,6 +4,7 @@
 #include "base/bytes.hpp"
 #include "formats/anim.hpp"
 #include "game/corner_arrows.hpp"
+#include "game/race_records.hpp"
 #include "game/race_rules.hpp"
 #include "menu/screen_view.hpp"
 
@@ -91,6 +92,8 @@ public:
         bool sample = false;         // for the layout editor: the meters of both views at once
         bool versus = false;         // two players: the kinds of dev/ONLINE.md "Battle modes"
         std::array<std::string, 2> players{}; // and their names, the own first
+        bool attack = false;    // of the RECORD CHALLENGE: kinds 1 and 2 have panels of their own, with
+        RecordList::Parts best; // the best run, without any parts if there is none yet
     };
     // What the meters show.
     struct Values {
@@ -153,6 +156,10 @@ private:
     void fill(Bar& bar, float share);
     void write_time(i32 first, int time);
     void write_points(i32 units, int points);
+    void write_points(i32 units, int points, int zero);
+    bool tells_gates() const { return attack_ && (kind_ == 1 || kind_ == 2); }
+    void show_record(const RaceTally& t);
+    void tell_section(int gate, int own);
     int thousandths(float gap) const;
     void write_measure(i32 last, int thousandths, int zero = 0, int point = kPointPlace);
     void show_duel(const Values& now);
@@ -192,6 +199,10 @@ private:
     bool versus_ = false, sample_ = false;
     std::array<std::string, 2> players_;
     int dark_ = 0;         // of 128
+    bool attack_ = false;
+    RecordList::Parts best_;
+    int gates_ = 0;        // passed so far, and
+    int told_for_ = 0;     // for how many frames the last of them was told of; 0 for not at all
 };
 
 } // namespace txrd2r

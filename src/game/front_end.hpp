@@ -6,13 +6,17 @@
 
 #include "formats/anim.hpp"
 #include "game/modes.hpp"
+#include "game/record_challenge.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace txrd2r {
 
 class HelpBar;
+class SaveState;
 class TextRenderer;
 struct SystemConfig;
 
@@ -43,9 +47,16 @@ struct FrontEnd {
 
     TestRun test_run; // what page 42 hands to the race
 
+    // The car of CUSTOM FACTORY that the pages of TUNE UP work on, instead of the garage's; they go back to it then.
+    std::optional<CustomCar> custom;
+    int tuning_page() const; // where those pages go back to
+    std::vector<u8> tuned_record(const SaveState* save) const; // empty without a car
+    void set_tuned_byte(SaveState& save, u32 offset, u8 value);
+
     // PLAYER'S CAR (page 25) as a list to pick a garage car from (frontend.md §15.12): the page that asked, −1 for the page's
     // ordinary use, and the car's list position, both ways.
     int pick_for_page = -1, picked_car = 0;
+    bool pick_custom = false; // from the cars of CUSTOM FACTORY
     // The TUNED CAR DEALER's car while TEST RUN or that list is open: its drive layout and dealer colour (§22.6).
     int tuned_layout = 0, tuned_colour = 0;
     // The same for the USED CAR DEALER (§13.7): its used car, and whether the list was opened for SELL CAR.
@@ -68,6 +79,10 @@ struct FrontEnd {
     BoardVisit board_visit;
     // Where TIE-UP SPONSOR was opened from, the hub or the parking areas (0x31DFB0): it goes back there, and page 4 is no such place.
     int sponsors_from = -1;
+
+    RecordChoice record;        // what RECORD CHALLENGE's pages choose between them
+    int record_category = 0; // of the cars its car page is to offer
+    int record_line = 0;     // of its two lines RP EXCHANGE and CUSTOM FACTORY were opened from
 
     // A page change asked for by the current page (0x20C5C0); carried out by HOMEMENU after the frame.
     int requested_page = -1;
@@ -122,6 +137,12 @@ inline constexpr int kSettingsPage = 38;
 std::unique_ptr<FrontEndPage> make_settings_page();
 inline constexpr int kRomSettingsPage = 37;
 std::unique_ptr<FrontEndPage> make_rom_settings_page();
+inline constexpr int kRecordPage = 30, kRecordCarPage = 28, kRecordCoursePage = 29, kRecordExchangePage = 32, kRecordFactoryPage = 31; // RECORD CHALLENGE and its car and course
+std::unique_ptr<FrontEndPage> make_record_challenge_page();
+std::unique_ptr<FrontEndPage> make_record_car_page();
+std::unique_ptr<FrontEndPage> make_record_course_page();
+std::unique_ptr<FrontEndPage> make_record_exchange_page();
+std::unique_ptr<FrontEndPage> make_record_factory_page();
 inline constexpr int kTunedCarDealerPage = 45;
 std::unique_ptr<FrontEndPage> make_tuned_car_dealer_page();
 inline constexpr int kTestRunPage = 42;

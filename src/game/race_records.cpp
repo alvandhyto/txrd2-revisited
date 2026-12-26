@@ -1,6 +1,8 @@
 #include "game/race_records.hpp"
 
+#include "game/car_record.hpp"
 #include "game/race_rules.hpp"
+#include "vfs/vfs.hpp"
 
 #include <algorithm>
 #include <numeric>
@@ -12,6 +14,12 @@ namespace {
 // A list: ten nodes {next, entry}, the first free node, the first node, how many; ten entries; the best run's parts.
 constexpr u32 kFree = 0x28, kFirst = 0x2C, kCount = 0x30, kEntries = 0x34, kEntrySize = 16, kParts = 0xD4;
 constexpr u32 kPoints = RecordBook::kAt + 0x17A4, kBend = RecordBook::kAt + 0x17A8;
+constexpr u32 kPrepared = RecordBook::kAt + 0x17A2, kOwnCourses = RecordBook::kAt + 0x24; // the cars before the courses
+// The custom cars: nodes {next, slot}, the first free node, the first node, how many; the cars.
+constexpr u32 kCustoms = RecordBook::kAt + 40, kCustomFree = RecordBook::kAt + 160, kCustomFirst = kCustomFree + 4, kCustomCount = kCustomFree + 8,
+              kCustomRecords = kCustomFree + 10, kCustomSize = 196, kCustomKept = 0xC3;
+constexpr u32 kCourseGoals = 3138, kCarPrices = 3137, kCourseSize = 24; // archive entries
+u32 custom_node(int n) { return kCustoms + 4 * static_cast<u32>(n); }
 constexpr int kMostPoints = 999, kBestInList = 5;
 
 // A time in one word: a sign, 15 bits of minutes, 6 of seconds, 10 of thousandths.
@@ -169,6 +177,134 @@ std::optional<RecordList> RecordBook::list(int course, int direction, int condit
 std::optional<RecordList> RecordBook::times(int course, int direction, int condition) { return list(course, direction, condition, true); }
 std::optional<RecordList> RecordBook::scores(int course, int direction, int condition) { return list(course, direction, condition, false); }
 
+void RecordBook::take(u32 bits, int n)
+{
+    const u32 at = bits + 4 * static_cast<u32>(n >> 5);
+    s_.set_word(at, s_.word(at) | 1u << (n & 31));
+}
+
+void RecordBook::prepare(const RecordTables& tables)
+{
+    // A state that began as zeros has no chain of free slots yet.
+    if (s_.half(kCustomCount) == 0 && s_.half(kCustoms) == 0 && s_.half(kCustoms + 4) == 0) clear_custom_cars();
+    if (s_.half(kPrepared) != 0) return;
+    clear();
+    clear_custom_cars();
+    for (u32 at = kAt; at < kOwnCourses + 4; at += 4) s_.set_word(at, 0);
+    for (int car = 0; car < kCars; ++car)
+        if (tables.car_prices[static_cast<std::size_t>(car)] == 0) take(kAt, car);
+    for (int n = 0; n < kCourses; ++n)
+        if (tables.course(n, 0).price == 0) take(kOwnCourses, n);
+    s_.set_half(kPrepared, 1);
+}
+
+void RecordBook::clear_custom_cars()
+{
+    for (int n = 0; n < kCustomCars; ++n) {
+        s_.set_half(custom_node(n), static_cast<i16>(n + 1 < kCustomCars ? n + 1 : -1));
+        s_.set_half(custom_node(n) + 2, static_cast<i16>(n));
+    }
+    s_.set_half(kCustomFree, 0);
+    s_.set_half(kCustomFirst, -1);
+    s_.set_half(kCustomCount, 0);
+}
+
+std::vector<int> RecordBook::custom_cars() const
+{
+    std::vector<int> slots;
+    const int n = std::clamp<int>(s_.half(kCustomCount), 0, kCustomCars);
+    for (int at = s_.half(kCustomFirst); at >= 0 && at < kCustomCars && static_cast<int>(slots.size()) < n; at = s_.half(custom_node(at)))
+        slots.push_back(std::clamp<int>(s_.half(custom_node(at) + 2), 0, kCustomCars - 1));
+    return slots;
+}
+
+std::vector<u8> RecordBook::custom_car(const CarDatabase& db, int slot) const
+{
+    if (slot < 0 || slot >= kCustomCars) return {};
+    const auto kept = s_.bytes_.begin() + kCustomRecords + kCustomSize * static_cast<u32>(slot);
+    std::vector<u8> record = new_car_record(db, static_cast<i16>(kept[8] | kept[9] << 8)); // for what isn't kept, its state among it
+    std::copy(kept, kept + kCustomKept, record.begin());
+    return record;
+}
+
+void RecordBook::write_custom_car(int slot, const std::vector<u8>& record)
+{
+    if (slot < 0 || slot >= kCustomCars || record.size() < kCustomKept) return;
+    std::copy_n(record.begin(), kCustomKept, s_.bytes_.begin() + kCustomRecords + kCustomSize * static_cast<u32>(slot));
+}
+
+int RecordBook::add_custom_car(const std::vector<u8>& record)
+{
+    const int node = s_.half(kCustomFree);
+    if (node < 0 || node >= kCustomCars || s_.half(kCustomCount) >= kCustomCars) return -1;
+    s_.set_half(kCustomFree, s_.half(custom_node(node)));
+    u32 end = kCustomFirst; // the link that ends the list
+    while (s_.half(end) >= 0 && s_.half(end) < kCustomCars) end = custom_node(s_.half(end));
+    s_.set_half(end, static_cast<i16>(node));
+    s_.set_half(custom_node(node), -1);
+    s_.set_half(kCustomCount, static_cast<i16>(s_.half(kCustomCount) + 1));
+    const int slot = s_.half(custom_node(node) + 2);
+    write_custom_car(slot, record);
+    return slot;
+}
+
+void RecordBook::remove_custom_car(int slot)
+{
+    u32 link = kCustomFirst;
+    for (int n = 0; n < kCustomCars; ++n) {
+        const int node = s_.half(link);
+        if (node < 0 || node >= kCustomCars) return;
+        if (s_.half(custom_node(node) + 2) != slot) {
+            link = custom_node(node);
+            continue;
+        }
+        s_.set_half(link, s_.half(custom_node(node)));
+        s_.set_half(custom_node(node), s_.half(kCustomFree));
+        s_.set_half(kCustomFree, static_cast<i16>(node));
+        s_.set_half(kCustomCount, static_cast<i16>(s_.half(kCustomCount) - 1));
+        return;
+    }
+}
+
+bool RecordBook::owns_car(int car) const { return car >= 0 && car < kCars && (s_.word(kAt + 4 * static_cast<u32>(car >> 5)) >> (car & 31) & 1u) != 0; }
+bool RecordBook::owns_course(int course) const { return course >= 0 && course < kCourses && (s_.word(kOwnCourses) >> course & 1u) != 0; }
+void RecordBook::add_points(int points) { s_.set_half(kPoints, static_cast<i16>(std::clamp(s_.half(kPoints) + points, 0, kMostPoints))); }
+
+bool RecordBook::offers_car(const RecordTables& tables, int car) const
+{
+    return car >= 0 && car < kCars && !owns_car(car) && tables.car_prices[static_cast<std::size_t>(car)] >= 0;
+}
+void RecordBook::exchange_car(int car, int price) { take(kAt, car), add_points(-price); }
+void RecordBook::exchange_course(int course, int price) { take(kOwnCourses, course), add_points(-price); }
+
+std::optional<RecordTables> RecordTables::load(const Vfs& vfs, std::string* error)
+{
+    const auto courses = vfs.load(kCourseGoals, error), cars = vfs.load(kCarPrices, error);
+    if (!courses || !cars) return std::nullopt;
+    return decode(*courses, *cars, error);
+}
+
+std::optional<RecordTables> RecordTables::decode(ByteSpan courses, ByteSpan cars, std::string* error)
+{
+    if (courses.size() < kCourseSize * (RecordBook::kPark + RecordBook::kParkTests) || cars.size() < 4u * RecordBook::kCars) {
+        if (error) *error = "the record challenge's tables are too short";
+        return std::nullopt;
+    }
+    RecordTables t;
+    for (std::size_t at = 0; at + kCourseSize <= courses.size(); at += kCourseSize) {
+        const auto n = [&](std::size_t i) { return static_cast<int>(read_le32(courses.data() + at + 4 * i)); };
+        t.courses.push_back({n(0), n(1), {n(2), n(3)}, {n(4), n(5)}});
+    }
+    for (std::size_t i = 0; i < static_cast<std::size_t>(RecordBook::kCars); ++i) t.car_prices.push_back(static_cast<int>(read_le32(cars.data() + 4 * i)));
+    return t;
+}
+
+const RecordTables::Course& RecordTables::course(int number, int way) const
+{
+    const int row = number == RecordBook::kPark ? number + std::clamp(way, 0, RecordBook::kParkTests - 1) : std::clamp(number, 0, RecordBook::kPark - 1);
+    return courses[static_cast<std::size_t>(row)];
+}
+
 int RecordBook::points() const { return s_.half(kPoints); }
 int RecordBook::best_bend() const { return static_cast<i32>(s_.word(kBend)); }
 
@@ -201,7 +337,7 @@ int RecordBook::finish(const TimeAttackRun& r)
         if (auto l = scores(r.course, r.direction, r.condition))
             l->insert({r.car, r.weather, r.night, r.wall_hits, sum(r.scores), r.time}, r.scores);
     }
-    s_.set_half(kPoints, static_cast<i16>(std::min(kMostPoints, points() + won)));
+    add_points(won);
     return won;
 }
 

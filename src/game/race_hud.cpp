@@ -11,6 +11,8 @@
 #include "vfs/vfs.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <numeric>
 
 namespace txrd2r {
 
@@ -47,10 +49,15 @@ constexpr std::array<float, 5> kTopRevs{7500, 8000, 9000, 10000, 11000}; // by t
 constexpr int kSpiritKind = 0;            // against a rival, until one's spirit is gone
 constexpr int kWantedKind = 6;            // every bend asks for points of its own
 constexpr int kClockKind = 2;
+constexpr int kDriftKind = 8;             // over a way through the posts, for points
 constexpr int kDamageKind = 5;            // of the races in which walls cost life
 constexpr float kLifeBar = 68.0f / 12000; // how wide a unit of life is
 constexpr float kSpiritBar = 34.0f / 12000;
 constexpr u32 kFirstTitle = 1004, kSecondTitle = 1060, kNickname = 1116; // strings of a race's own bank
+// What the panels of the RECORD CHALLENGE tell at a gate
+constexpr i32 kBonusSign = 69;
+constexpr int kToldFor = 60, kMostHits = 999; // frames
+constexpr i32 told_group(int kind) { return kind == kClockKind ? 58 : 44; }
 constexpr int kMostPoints = 999999, kMostInBend = 99999, kLongest = 99 * 60000 + 59999; // thousandths: 99'59"999
 
 } // namespace
@@ -75,9 +82,13 @@ const RaceHud::Panel& RaceHud::panel_of(const Setup& setup)
     static constexpr Panel kDrift{19090, -1, 0, -1, -1, -1, 6, 16, 13, 36, 5, 0, 14};
     static constexpr Panel kSpirits{19087, -1, 0, -1, -1, -1, -1, 20, 17, -1, -1, 0, -1};
     static constexpr Panel kDuel{19086, -1, 0, -1, -1, -1, -1, 7, 15, -1, -1, 0, -1};
+    static constexpr Panel kRecordBends{19092, -1, 0, -1, -1, -1, -1, 26, 12, 43, 23, 0, 36};
+    static constexpr Panel kRecordClock{19093, 67, 36, 61, 59, 60, 25, 32, 0, -1, -1, 0, -1};
     static constexpr Panel kPracticeBends{19095, -1, 0, -1, -1, -1, -1, 1, 11, 18, -1, 0, 11};
     static constexpr Panel kPracticeClock{19096, 15, 12, 10, 11, 12, -1, 0, 0, -1, -1, 0, -1};
     if (setup.practice) return setup.kind == 1 ? kPracticeBends : kPracticeClock;
+    if (setup.attack && setup.kind == 1) return kRecordBends;
+    if (setup.attack && setup.kind == kClockKind) return kRecordClock;
     switch (setup.kind) {
     case kSpiritKind: return kSpirits;
     case 1: return kBends;
@@ -245,6 +256,12 @@ std::optional<RaceHud> RaceHud::load(const Vfs& vfs, const Setup& setup, std::st
     hud.versus_ = setup.versus;
     hud.sample_ = setup.sample;
     hud.players_ = setup.players;
+    hud.attack_ = setup.attack;
+    hud.best_ = setup.best;
+    if (hud.tells_gates()) {
+        hud.panel_.set_visible(hud.panel_.item_by_id(told_group(setup.kind)), false);
+        if (setup.kind == kClockKind) hud.panel_.set_visible(hud.panel_.item_by_id(kBonusSign), false); // of a loss below nothing
+    }
     if (setup.kind == 1 || (setup.versus && setup.kind == kWantedKind)) {
         auto drift = ScreenView::load(vfs, kDriftEntry, error);
         if (!drift) return std::nullopt;
@@ -289,7 +306,9 @@ std::optional<RaceHud> RaceHud::load(const Vfs& vfs, const Setup& setup, std::st
     // RUN FOR TRIAL, CATEGORY RACE READY or PREPARE FOR STRUGGLE (0x1FA470), and the car's name with its driven wheels
     // (0x1F4950, 0x1F9D30)
     const bool category = setup.kind == 1 || setup.kind == 2 || setup.kind == 7 || setup.kind == 8;
-    const std::array<int, 3> words = setup.kind < 0 ? std::array{30, 18, 31} : setup.practice ? std::array{20, 21, 22} : category ? std::array{23, 24, 22} : std::array{17, 18, 19};
+    const std::array<int, 3> words = setup.kind < 0 ? std::array{30, 18, 31} : setup.practice ? std::array{20, 21, 22}
+                                       : setup.attack ? std::array{27, 18, setup.kind == 1 ? 28 : setup.kind == kClockKind ? 29 : 32}
+                                       : category ? std::array{23, 24, 22} : std::array{17, 18, 19};
     for (std::size_t i = 0; i < words.size(); ++i) hud.picture(hud.start_, static_cast<i32>(9 + i), words[i]);
     constexpr int kGaraiyaElectric = 182, kFourWheels = 4;
     const int wheels = setup.car->drive != kFourWheels ? 2 + setup.car->drive : setup.car_id == kGaraiyaElectric ? 1 : 0;
@@ -331,6 +350,8 @@ void RaceHud::lean_out()
     case 19089: return lean({}, {26, 27, 28, 29});
     case 19090: return lean({37, 41, 43, 44}, {38, 39, 40, 42, 45});
     case 19091: return lean({23, 24, 25, 30}, {26, 27, 28, 29, 31});
+    case 19092: return lean({45, 46, 50, 51}, {47, 48, 49, 52});
+    case 19093: return lean({59, 60, 61, 67}, {62, 63, 64, 65, 66, 68, 69});
     case 19095: return lean({19, 23, 24}, {20, 21, 22, 25});
     case 19096: return lean({10, 11, 12, 15}, {13, 14, 16});
     case 19097: return lean({0, 1, 2, 3}, {});
@@ -385,11 +406,12 @@ void RaceHud::write_time(i32 first, int time)
     const std::array<int, 7> digits{minutes / 10, minutes % 10, seconds / 10, seconds % 10, rest / 100, rest / 10 % 10, rest % 10};
     for (std::size_t i = 0; i < digits.size(); ++i) picture(panel_, first + static_cast<i32>(i), layout_->digits + digits[i]);
 }
+void RaceHud::write_points(i32 units, int points) { write_points(units, points, layout_->big); }
 // Six digits, those before the first one unseen. (0x1F3E20)
-void RaceHud::write_points(i32 units, int points)
+void RaceHud::write_points(i32 units, int points, int zero)
 {
     for (i32 place = 0; place < 6; ++place, points /= 10) {
-        picture(panel_, units - place, layout_->big + points % 10);
+        picture(panel_, units - place, zero + points % 10);
         panel_.set_property(panel_.item_by_id(units - place), kOpacity, points > 0 || place == 0 ? 1.0f : 0.0f);
     }
 }
@@ -458,6 +480,71 @@ void RaceHud::show_spirits(float gap)
     picture(panel_, kSign, gap < 0 ? 14 : 15);
     set(kSign, kOpacity, gap == 0 ? 0.0f : 1.0f);
     write_measure(kLast, thousandths(gap), 4, 16);
+}
+
+// The gate that was just passed: what its section came to, and how far that is from the best run's. (0x1F0FC0, 0x1F1C90)
+void RaceHud::tell_section(int gate, int own)
+{
+    struct Told {
+        i32 word, own, sign;                    // the picture "CHECK POINT n", the first digit's or the units' item, the sign
+        int first_word, less, equal, more;      // pictures
+        int palette_less, palette_more;         // the better one is 2
+        i32 difference;                         // as `own`
+        std::array<i32, 3> marks;               // of the difference: they have its colour; -1 for none
+        i32 own_group, other;                   // what moves to the middle without a best run, and the group of the difference
+        std::array<float, 2> own_x;             // with a best run, and without
+        i32 second;                             // moves too
+        std::array<float, 2> second_x;
+    };
+    static constexpr Told kClock{21, 6, 20, 27, 10, 13, 11, 2, 1, 13, {3, 4, 5}, 23, 24, {-148, -64}, 22, {0, 84}};
+    static constexpr Told kBends{13, 5, 12, 28, 22, 25, 23, 1, 2, 11, {15, -1, -1}, 16, 17, {-128, -48}, 14, {-32, 48}};
+    const bool clock = kind_ == kClockKind, known = gate < best_.count;
+    const Told& t = clock ? kClock : kBends;
+    constexpr int kSmallZero = 12; // of the bends' panel
+    const auto item = [&](i32 id) { return panel_.item_by_id(id); };
+
+    picture(panel_, t.word, t.first_word + gate);
+    if (clock) write_time(t.own, own);
+    else write_points(t.own, own, kSmallZero);
+    for (const i32 id : {t.sign, t.other, t.marks[0], t.marks[1], t.marks[2]})
+        if (id >= 0) panel_.set_visible(item(id), known);
+    panel_.set_property(item(t.own_group), kX, t.own_x[known ? 0 : 1]);
+    panel_.set_property(item(t.second), kX, t.second_x[known ? 0 : 1]);
+    if (!known) return;
+
+    const int apart = own - best_.values[static_cast<std::size_t>(gate)];
+    const int colour = apart < 0 ? t.palette_less : apart > 0 ? t.palette_more : 0;
+    picture(panel_, t.sign, apart < 0 ? t.less : apart > 0 ? t.more : t.equal);
+    if (clock) write_time(t.difference, std::abs(apart));
+    else write_points(t.difference, std::abs(apart), kSmallZero);
+    const auto paint = [&](i32 id) { panel_.set_property(item(id), kPalette, static_cast<float>(colour)); };
+    paint(t.sign);
+    for (const i32 id : t.marks)
+        if (id >= 0) paint(id);
+    for (i32 i = 0; i < (clock ? 7 : 6); ++i) paint(t.difference + (clock ? i : -i));
+}
+
+// The best run beside this one, and at each gate the section's. (also 0x1F2C60, 0x1F2F60)
+void RaceHud::show_record(const RaceTally& t)
+{
+    const bool points = kind_ == 1 || kind_ == kDriftKind;
+    const int best = std::accumulate(best_.values.begin(), best_.values.begin() + best_.count, 0);
+    if (points) write_points(layout_->wanted, best);
+    else write_time(layout_->limit, best_.count > 0 ? best + best_.penalty_time : kLongest);
+    if (!tells_gates()) return;
+    if (!points) {
+        constexpr i32 kLoss = 48, kHits = 57;
+        write_time(kLoss, t.penalty_time);
+        int hits = std::min(t.penalties, kMostHits);
+        for (i32 place = 0; place < 3; ++place, hits /= 10) picture(panel_, kHits - place, layout_->digits + hits % 10);
+    }
+    const std::vector<int>& parts = points ? t.scores : t.times;
+    const int passed = static_cast<int>(parts.size());
+    if (over_ > 0) told_for_ = 0;
+    else if (passed > gates_) tell_section(passed - 1, parts.back()), told_for_ = 1;
+    else if (told_for_ > 0) told_for_ = told_for_ < kToldFor ? told_for_ + 1 : 0;
+    gates_ = passed;
+    panel_.set_visible(panel_.item_by_id(told_group(kind_)), told_for_ > 0);
 }
 
 // 0x1F8720
@@ -548,6 +635,7 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
         if (p.limit >= 0) write_time(p.limit, tally->time_limit);
         if (p.total >= 0) write_points(p.total, total);
         if (p.wanted >= 0) write_points(p.wanted, kind_ == kWantedKind ? tally->section_wanted : versus_ ? now.rival_score : tally->score_wanted);
+        if (attack_) show_record(*tally);
     }
     if (frames_ < 1000) ++frames_;
     dark_ = part_dark(coming_); // 0x1F99A0
@@ -623,6 +711,7 @@ void RaceHud::draw(Renderer2D& r, TextRenderer& text, bool paused)
         }
         texts_set_ = true;
     }
+    if (tells_gates()) panel_.set_visible(panel_.item_by_id(told_group(kind_)), told_for_ > 0 && !paused);
     panel_.draw(r, &text);
     if (drift_) drift_->draw(r);
     if (turned_) reverse_.draw(r);

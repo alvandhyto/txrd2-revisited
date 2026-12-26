@@ -1,6 +1,7 @@
 # Spec: the results and the menu after a race
 
 Changelog
+- 2026-12-26: §5c: the RECORD CHALLENGE.
 - 2026-12-24: §5b: after a sponsor's test.
 - 2026-12-23: §5b: against a rival of the parking areas.
 - 2026-12-23: §5a: practice.
@@ -100,6 +101,15 @@ The picture comes out of the dark over 21 frames, then the sheet answers.
 - Without a win kinds 2, 5 and 7 show 1699 instead of a time, kind 5 without spirit left 884. Beaten before the end (reason 2) kinds 1 and 8 show 1699 and no points (883), kind 6 no points.
 - All races of a row (parking.md §5) are paid after the last sheet.
 - An invitation, the sponsors' tests (sort 4), has all of this but the menu: that is the one of sorts 0 and 1, 19,123 (0x1FE640 chooses the row of the table 0x3D72E0).
+
+## 5c. RECORD CHALLENGE (sort 7) [C]
+
+- The header is 19,120: category (text 7), the RP earned (8), and the car (9 to 11). The course's picture, the date and 19,129 aren't drawn; the sheet has their words.
+- The sheets: 19,137 (time, 0x1E3D20), 19,136 (points, 0x1E3960), 19,141 and 19,140 for the short courses (0x1E30C0, 0x1E2E20), 19,138 and 19,139 for gymkhana (0x1E3710, 0x1E33E0).
+  Each has this run's sections and sum, and beside each how far it is from the best run before it: palette 6 for better, 3 for worse, 0 for equal or without one.
+- Given up: RETIRE (1691) for the sum, the empty figures 882, 883, 884 elsewhere. Gymkhana for points that ran out of time has 1699.
+- The menu is 19,126: RETRY, REPLAY, REPLAY SAVE, GHOST SAVE (choice 5) and EXIT, and the password of record_challenge.md §6, empty in ours. REPLAY, its saving and
+  the ghost's can't be chosen in ours.
 
 ## 6. Open
 

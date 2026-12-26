@@ -23,6 +23,7 @@ sound bank header), **data** (no recognised header).
 | 3,102–3,104 | 3 | data | the organised races and the trials (formats/race_table.md) [C] |
 | 3,126 | 1 | data | the sponsors (formats/race_table.md §3) [C] |
 | 3,127 | 1 | data | the used dealer's named cars and the days they stay (specs/frontend.md §13.3) [C] |
+| 3,137–3,138 | 2 | data | what cars cost in RECORD CHALLENGE, and its courses' prices and goals (formats/race_table.md §5) [C] |
 | 3,134 | 1 | data | the parts' prices (formats/car_db.md §5) [C] |
 | 3,099–3,193 | ~95 | tim2 / data | loading screens [I]; 3,099 and 3,100: course pictures 288×400, 19 by day and 11 by night [C]; 3,135: the Conquest event list (specs/frontend.md §13.3, §21.3), 3,136: the used dealer's calendar (§13.3) [C] |
 | 3,194–3,198 | 5 | pack / data | the first files of course row 4 (formats/course.md): common files, road, driving line, fixed scenery [C] |

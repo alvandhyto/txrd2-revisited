@@ -21,12 +21,12 @@ class RaceResults {
 public:
     static constexpr int kUnplaced = 5, kRetired = 6; // places; 0 the first
 
-    // `race` has its report. `course`: the row of its table. `day` and `money` as at the start of the race.
+    // `race` has its report, and of the RECORD CHALLENGE its outcome. `course`: the row of its table. `day` and `money` as at the start of the race.
     static std::optional<RaceResults> load(const Vfs& vfs, const RaceSession& race, int course, int day, u32 money, std::string* error);
 
     // Once a frame. True once something is chosen that leaves the menu, and the picture is dark.
     bool frame(MenuCode code);
-    enum class Choice : u8 { Continue, Retry, Replay, SaveReplay, Exit }; // by the game's numbers
+    enum class Choice : u8 { Continue, Retry, Replay, SaveReplay, Exit, SaveGhost }; // by the game's numbers
     Choice choice() const;
     void draw(Renderer2D& r, TextRenderer& text);
 
@@ -51,6 +51,8 @@ private:
     void set_sheet_texts(const TextBank& bank);
     void set_practice_texts(const TextBank& bank);
     void set_rival_texts(const TextBank& bank);
+    void set_record_texts(const TextBank& bank);
+    void set_record_header(const TextBank& bank);
     void set_texts(const TextBank& bank);
 
     ScreenView backdrop_, plate_, sheet_, header_, title_, sheet_bar_, menu_, menu_bar_;
@@ -62,6 +64,10 @@ private:
     int course_ = 0, place_ = kUnplaced;
     bool won_ = false, practice_ = false, rival_ = false, sponsor_ = false; // rival_: against a driver, sponsor_: for a contract
     int time_limit_ = 0;
+    std::optional<RecordChoice> record_; // of the RECORD CHALLENGE
+    RaceSession::RecordOutcome outcome_;
+    int car_ = 0;
+    u32 maker_ = 0; // a string
     RaceReport report_;
     int item_ = 0; // the menu's cursor
     State state_ = State::Sheet;

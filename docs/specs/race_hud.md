@@ -1,6 +1,7 @@
 # Spec: the meters and the countdown of a race
 
 Changelog
+- 2026-12-26: §4.3: the panels of the RECORD CHALLENGE.
 - 2026-12-26: §5: ours has RETRY in every race but VS BATTLE; the original in practice alone.
 - 2026-12-24: §1: ours can show metric units, off to begin with (dev/APP.md "Metric units"). The original has none.
 - 2026-12-23: §4.1: the panel of a spirit battle.
@@ -134,6 +135,18 @@ which the car touches one, is added to the lost part, which then shrinks by 44 a
 
 Strings are those of a race's own bank (formats/text.md §1). What was lost shrinks as below, by 48 with two players. Falling behind takes spirit
 without such a trail: only walls leave one.
+
+### 4.3 The RECORD CHALLENGE (sort 7) [C]
+
+| Kind | Screen | Best run | This run | Else |
+|---|---|---|---|---|
+| 1 | 19,092 (0x1F1C90) | points 18–23, picture 0; 0 without one | points 38–43; the time 26–32, picture 12 | the bends left 36, 37; group 44 at a gate |
+| 2 | 19,093 (0x1F0FC0) | 25–31, picture 0; 99'59"999 without one | 32–38 | LOSS TIME 48–54, HIT 55–57; group 58 at a gate |
+| 7, 8 | as in §4.1 | in the place of the time or the points to beat | | |
+
+At a gate the group shows CHECK POINT n, what the section came to, and how far that is from the same section of the best run, with a sign; for 60 frames (the last
+of them the race's end hides). The difference has palette 2 when it is better, 1 when worse, 0 when equal. Without a best run only the section's own figure shows,
+in the middle. The best run is that of the course, way and car category.
 
 ### 4.2 The drift board (19,083; 0x1DB400 counts, 0x1EFCB0 shows) [C]
 

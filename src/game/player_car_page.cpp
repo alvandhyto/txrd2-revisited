@@ -15,6 +15,7 @@
 #include "game/front_end.hpp"
 #include "game/parts.hpp"
 #include "game/parts_list.hpp"
+#include "game/race_records.hpp"
 #include "game/tuned_spec.hpp"
 #include "input/menu_code.hpp"
 #include "menu/cursor.hpp"
@@ -130,6 +131,12 @@ public:
         // §15.12: another page wants a car picked; the page is only its list then
         picking_for_ = fe.pick_for_page;
         fe.pick_for_page = -1;
+        if (fe.pick_custom && save_ && db_) {
+            customs_.emplace();
+            const RecordBook book(*save_);
+            for (const int slot : book.custom_cars()) customs_->push_back(book.custom_car(*db_, slot));
+        }
+        fe.pick_custom = false;
         if (picking_for_ >= 0 && count() > 0) {
             cursor_ = std::clamp(fe.picked_car, 0, count() - 1);
             open(State::List);
@@ -172,10 +179,10 @@ public:
         fe.help_hints = HelpBar::kHintOk | HelpBar::kHintCancel;
         // the viewer shows the car at the cursor (+0xC8) in its colour
         if (db_) {
-            const SaveState::GarageCar g = save_ && n > 0 ? save_->garage_car(cursor_) : SaveState::GarageCar{};
+            const SaveState::GarageCar g = n > 0 ? SaveState::record_car(record_at(cursor_)) : SaveState::GarageCar{};
             car_ = g.car >= 0 && db_->car(g.car) ? g.car : -1;
             view_.show(ctx, *db_, car_, g.colour >= 0 ? g.colour : -1,
-                       save_ && n > 0 ? car_tuning(save_->garage_record(cursor_)) : CarTuning{});
+                       n > 0 ? car_tuning(record_at(cursor_)) : CarTuning{});
         }
         view_.turn();
     }
@@ -213,7 +220,7 @@ public:
             if (spec_ && bank && car_ >= 0)
                 if (const CarSpec* c = db_->car(car_)) 
                     draw_car_spec_row(*spec_, *c, car_, *bank, r, fe.text,
-                                      save_ && count() > 0 ? save_->garage_record(cursor_) : std::vector<u8>{});
+                                      viewed_record());
         }
         if (yes_no_.shown()) yes_no_.draw(r, fe.text);
         int help = -1;
@@ -235,8 +242,9 @@ private:
     ScreenView& equip() { return screens_[9]; }
     ScreenView& parts_title() { return screens_[10]; }
     const Anim* anim(u32 n) const { return fe_ ? fe_->anim(n) : nullptr; }
-    std::vector<u8> viewed_record() const { return save_ && count() > 0 ? save_->garage_record(cursor_) : std::vector<u8>{}; }
-    int count() const { return save_ ? static_cast<int>(save_->garage().size()) : 0; }
+    std::vector<u8> record_at(int position) const { return customs_ ? (*customs_)[static_cast<std::size_t>(position)] : save_->garage_record(position); }
+    std::vector<u8> viewed_record() const { return count() > 0 ? record_at(cursor_) : std::vector<u8>{}; }
+    int count() const { return customs_ ? static_cast<int>(customs_->size()) : save_ ? static_cast<int>(save_->garage().size()) : 0; }
 
     // §15.1 open (0x2BF9B0) by state
     void open(State s)
@@ -406,6 +414,8 @@ private:
         } else if (code == MenuCode::Back) {
             play_menu_sound(kMenuSoundBack);
             open(State::Browse);
+        } else if (code == MenuCode::R1 && customs_) {
+            play_menu_sound(kMenuSoundRefused); // the order is the garage's only [I]
         } else if (code == MenuCode::R1) {
             play_menu_sound(kMenuSoundConfirm);
             open(State::Sort);
@@ -511,7 +521,7 @@ private:
             if (const auto bars = v.children(v.item_by_id(kListRowBars)); static_cast<std::size_t>(r) < bars.size())
                 v.set_visible(bars[static_cast<std::size_t>(r)], on);
             if (!on || !db_) continue;
-            const SaveState::GarageCar g = save_->garage_car(index);
+            const SaveState::GarageCar g = SaveState::record_car(record_at(index));
             const CarSpec* c = db_->car(g.car);
             if (!c) continue;
             const i32 t = 7 + 5 * r, i = 55 + 5 * r;
@@ -564,6 +574,7 @@ private:
     int sheet_ = 0, equip_page_ = 0;       // STATE CAR: 0 SPEC, 1 EQUIPMENT, 2 PARTS; EQUIPMENT's page (states 4-7)
     std::optional<PaintTable> paints_;
     int picking_for_ = -1; // the page this list picks a car for
+    std::optional<std::vector<std::vector<u8>>> customs_; // the cars of CUSTOM FACTORY, when it picks one of those
     CarLogo logo_;
 };
 

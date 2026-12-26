@@ -10,6 +10,7 @@
 namespace txrd2r {
 
 class CarDatabase;
+struct CarSpec;
 class PaintTable;
 class Renderer2D;
 class ScreenView;
@@ -39,6 +40,10 @@ std::vector<TextArg> car_name_args(const TextBank& bank, const CarDatabase& db, 
 // Fills screen 19,590 for car `cursor` of `count`. `first`: the car on the first dot, kept by the page.
 inline constexpr int kCarSelectorDots = 20;
 void fill_car_selector(ScreenView& v, int cursor, int count, int& first);
+
+// Screen 19,591: a swatch for each dealer colour of the car, its halves the colour's two paints. (0x21E340)
+inline constexpr u32 kColourSelectorEntry = 19591;
+void fill_colour_swatches(ScreenView& v, const CarSpec* car);
 
 // Screen 19,724's pictures, one per car id (§12.1).
 class CarLogo {

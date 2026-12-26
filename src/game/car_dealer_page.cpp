@@ -19,6 +19,7 @@
 #include "menu/text_draw.hpp"
 #include "game/car_record.hpp"
 #include "game/car_view.hpp"
+#include "game/maker_strip.hpp"
 #include "save/system_data.hpp"
 #include "vfs/vfs.hpp"
 
@@ -60,12 +61,6 @@ constexpr u32 kLogoEntry = 19724, kLogoCount = 220;              // FF FR MR RR 
 // The spec row (frontend.md §12.5): screens 19,585-19,587 are the same block at three heights. Sprite 0 = drive
 // layout picture (pictures 0/1 4WD, 2 FF, 3 FR, 4 MR, 5 RR), sprite 1 = NA / TURBO pill (6 / 7), text 2 maker, 4 model code (same box, other alignment),
 // 3 name, 6/7 kg and cc, 8/9 PS and torque, 10/11 the two rpm, 12-17 the units (filled by draw_car_spec_row).
-// frontend.md §12.6 [C by eye]: the maker step's strip (19,593: arrows, 8 tiles, frames, the name pill) and the big
-// logo in the circle (19,592). Both draw maker pictures 0-19 (alphabetical by brand name); the maker string → picture
-// table below is read off the pictures [I] (the game's own table is not traced). -1 = no picture.
-constexpr u32 kMakerStrip = 19593, kMakerLogo = 19592;
-constexpr int kMakerPicture[22] = {1, 5, 8, 9, 10, 11, 16, 17, 18, 0, 2, 6, 7, 12, 13, 14, 19, 15, -1, -1, -1, -1};
-constexpr int kStripTiles = 7; // the 8th tile slot sits under the right arrow; 7 show in the screenshots
 constexpr u32 kSpecScreen = 19586; // screen object 4: rows at y 352 / 368, as in the screenshots
 
 
@@ -91,8 +86,7 @@ public:
         yes_no_.load(ctx.vfs, Dialog::Kind::YesNo);
         hud_.load(ctx.vfs);
         if (auto v = ScreenView::load(ctx.vfs, kSpecScreen, &error)) spec_ = std::move(*v);
-        if (auto v = ScreenView::load(ctx.vfs, kMakerStrip, &error)) strip_ = std::move(*v);
-        if (auto v = ScreenView::load(ctx.vfs, kMakerLogo, &error)) big_logo_ = std::move(*v);
+        strip_.load(ctx.vfs);
         if (const auto logos = ctx.vfs.load(kLogoEntry, &error)) {
             for (std::size_t o = 0; o + 4 <= logos->size(); o += 16)
                 if (std::memcmp(logos->data() + o, "TIM2", 4) == 0) {
@@ -193,7 +187,7 @@ public:
             for (std::size_t i = 0; i < 3; ++i) screens_[i].draw(r, fe.text);
             if (save_) hud_.set(*save_, fe.text ? fe.text->bank() : nullptr);
             hud_.draw(r, fe.text);
-            draw_makers(r, fe);
+            strip_.draw(r, fe.text, makers_, maker_cursor_);
         } else {
             // The car step is the showroom: backdrop, the car, arrows and the price panel; the circle and the
             // title belong to the maker step (real-game screenshots).
@@ -225,53 +219,6 @@ public:
     }
 
 private:
-    static int maker_picture(int maker) { return maker >= 0 && maker < 22 ? kMakerPicture[maker] : -1; }
-
-    // The maker step (frontend.md §12.6): the big logo in the circle, the strip of up to 8 tiles with the current one
-    // framed in gold, the name pill and the strip's arrows when there are more makers than tiles.
-    void draw_makers(Renderer2D& r, FrontEnd& fe)
-    {
-        if (makers_.empty()) return;
-        const int n = static_cast<int>(makers_.size());
-        if (maker_cursor_ < strip_first_) strip_first_ = maker_cursor_;
-        if (maker_cursor_ >= strip_first_ + kStripTiles) strip_first_ = maker_cursor_ - kStripTiles + 1;
-        strip_first_ = std::clamp(strip_first_, 0, std::max(0, n - kStripTiles));
-        const int current = makers_[static_cast<std::size_t>(maker_cursor_)];
-        if (big_logo_) {
-            const int pic = maker_picture(current);
-            big_logo_->set_visible(big_logo_->item_by_id(1), false);
-            big_logo_->set_visible(big_logo_->item_by_id(0), pic >= 0);
-            if (pic >= 0) big_logo_->set_property(big_logo_->item_by_id(0), 0, static_cast<float>(pic));
-            big_logo_->draw(r, fe.text);
-        }
-        if (strip_) {
-            ScreenView& s = *strip_;
-            for (int i = 0; i < kStripTiles; ++i) {
-                const int m = strip_first_ + i;
-                const int pic = m < n ? maker_picture(makers_[static_cast<std::size_t>(m)]) : -1;
-                const std::size_t tile = s.item_by_id(11 + i), frame = s.item_by_id(19 + i);
-                s.set_visible(tile, pic >= 0);
-                s.set_visible(frame, m < n);
-                if (pic >= 0) s.set_property(tile, 0, static_cast<float>(pic));
-                // the frame picture's 8 palettes are its fade-in; 7 = fully in (light box, dark edge) [C by eye]
-                s.set_property(frame, 23, 7.0f);
-            }
-            for (int i = kStripTiles; i < 8; ++i) {
-                s.set_visible(s.item_by_id(11 + i), false);
-                s.set_visible(s.item_by_id(19 + i), false);
-            }
-            // gold frame: item 4 moved onto the current tile (72 px apart); the other copies stay hidden [I]
-            for (int i = 0; i < 7; ++i) s.set_visible(s.item_by_id(4 + i), i == 0);
-            s.set_property(s.item_by_id(4), 2, -8.0f + 72.0f * static_cast<float>(maker_cursor_ - strip_first_));
-            // both strip arrows show in the screenshots, also at the first maker
-            s.set_visible(s.item_by_id(0), n > 1);
-            s.set_visible(s.item_by_id(1), n > 1);
-            if (const TextBank* bank = fe.text ? fe.text->bank() : nullptr)
-                s.set_text(s.item_by_id(27), bank->string(static_cast<u32>(current)));
-            s.draw(r, fe.text);
-        }
-    }
-
     void draw_car(GameContext& ctx)
     {
         const int id = car();
@@ -500,8 +447,7 @@ private:
     MenuCodeReader reader_;
     Step step_ = Step::Maker;
     std::vector<int> makers_;
-    std::optional<ScreenView> strip_, big_logo_;
-    int strip_first_ = 0;
+    MakerStrip strip_;
     int maker_cursor_ = 0, car_cursor_ = 0, pay_cursor_ = 0, answer_ = 0, notice_ = -1;
     CarView view_{"dealer-car"}; // the turning car (car_view.hpp)
     int colour_ = 0;

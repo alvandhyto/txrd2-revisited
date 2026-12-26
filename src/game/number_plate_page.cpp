@@ -128,8 +128,14 @@ public:
     }
 
 private:
+    void set_byte(u32 offset, u8 value)
+    {
+        if (fe_->custom) fe_->set_tuned_byte(*save_, offset, value);
+        else save_->set_garage_record_byte(save_->current_car(), offset, value);
+    }
     std::vector<u8> record() const
     {
+        if (fe_->custom) return fe_->custom->record;
         return save_ && save_->current_car() >= 0 ? save_->garage_record(save_->current_car()) : std::vector<u8>{};
     }
     int type() const
@@ -165,7 +171,7 @@ private:
                 }
             } else if (code == MenuCode::Back) {
                 play_menu_sound(kMenuSoundBack);
-                fe_->request_page(kTuneUpPage, true);
+                fe_->request_page(fe_->tuning_page(), true);
                 leaving_ = true;
             }
             break;
@@ -251,11 +257,11 @@ private:
     // §18.2 YES: the type and the six characters into the record, back to TUNE UP
     void save_plate()
     {
-        if (!save_ || save_->current_car() < 0) return;
-        save_->set_garage_record_byte(save_->current_car(), kPlateType, static_cast<u8>(type()));
+        if (!save_ || record().empty()) return;
+        set_byte(kPlateType, static_cast<u8>(type()));
         for (int i = 0; i < kChars; ++i)
-            save_->set_garage_record_byte(save_->current_car(), kPlateChars + static_cast<u32>(i), chars_[static_cast<std::size_t>(i)]);
-        fe_->request_page(kTuneUpPage, true);
+            set_byte(kPlateChars + static_cast<u32>(i), chars_[static_cast<std::size_t>(i)]);
+        fe_->request_page(fe_->tuning_page(), true);
         leaving_ = true;
     }
 

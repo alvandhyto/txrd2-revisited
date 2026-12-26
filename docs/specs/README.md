@@ -28,4 +28,5 @@ tables and NTSC-U addresses, and every claim is tagged [C], [I] or [?].
 - [connection_net.md](connection_net.md): the news, the BBS and MAIL (pages 3, 17, 18, 19)
 - [team.md](team.md): the driver who comes with the second stage: letters, cars, challenges, lines
 - [sponsors.md](sponsors.md): the sponsors' contracts and the test drives for them (page 43)
+- [record_challenge.md](record_challenge.md): RECORD CHALLENGE's pages, runs and custom cars (pages 28 to 32)
 - [vs_battle.md](vs_battle.md): VS BATTLE's pages for two players (page 47)

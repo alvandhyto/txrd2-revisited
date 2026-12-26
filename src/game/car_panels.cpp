@@ -288,6 +288,27 @@ void fill_car_selector(ScreenView& v, int cursor, int count, int& first)
     for (const i32 id : {49, 2, 3}) v.set_visible(v.item_by_id(id), false);
 }
 
+void fill_colour_swatches(ScreenView& v, const CarSpec* car)
+{
+    constexpr i32 kColour = 25;
+    const auto swatches = v.children(v.item_by_id(64));
+    for (std::size_t i = 0; i < swatches.size(); ++i) {
+        const bool there = car && i < car->dealer_colours.size();
+        v.set_visible(swatches[i], there);
+        if (!there) continue;
+        const auto halves = v.children(swatches[i]);
+        for (std::size_t k = 0; k < 2 && k < halves.size(); ++k) {
+            const PaintColour& p = car->dealer_colours[i][k];
+            float rgb[3];
+            paint_to_rgb(p.hue, p.saturation, p.value, rgb);
+            u32 packed = 0;
+            for (const float channel : rgb) packed = packed << 8 | static_cast<u32>(std::clamp(channel, 0.0f, 1.0f) * 255.0f + 0.001f);
+            v.set_property(halves[k], kColour, static_cast<float>(packed));
+        }
+    }
+    v.set_visible(v.item_by_id(62), false);
+}
+
 void CarLogo::load(const Vfs& vfs)
 {
     std::string error;

@@ -288,7 +288,7 @@ private:
     void leave()
     {
         // §17: back to TUNE UP, which opens on PARTS LIBRARY's menu
-        fe_->request_page(kTuneUpPage, true);
+        fe_->request_page(fe_->tuning_page(), true);
         leaving_ = true;
     }
     void slide(u32 entry, int step)
@@ -333,7 +333,7 @@ private:
     // §17.3: the category's sheet filled from the current car's record, as EQUIPMENT's sections (§15.9)
     void fill_equipment(const TextBank& bank)
     {
-        if (save_->current_car() < 0) return;
+        if (record().empty()) return;
         const bool rows = eq_ == EquipState::Rows;
         put(header(), mode_ == kRemove ? kRemoveName : kHeaderName, bank.string(kCategoryName + static_cast<u32>(category_)));
         light(header(), mode_ == kRemove ? kRemoveIcons : kHeaderIcons, rows ? category_ : -1);
@@ -384,8 +384,14 @@ private:
         visible(sh.entry, sh.badge, status > 0 && !v.playing(kIn)); // [C: 0x29DF20]
         if (status > 0) property(sh.entry, sh.badge, 0, status == 2 ? kCriticalSlot : kModerateSlot);
     }
+    void set_byte(u32 offset, u8 value)
+    {
+        if (fe_->custom) fe_->set_tuned_byte(*save_, offset, value);
+        else save_->set_garage_record_byte(save_->current_car(), offset, value);
+    }
     std::vector<u8> record() const
     {
+        if (fe_->custom) return fe_->custom->record;
         return save_ && save_->current_car() >= 0 ? save_->garage_record(save_->current_car()) : std::vector<u8>{};
     }
     // a list, or a part's picture without one, is up
@@ -739,7 +745,7 @@ private:
     void store(const std::vector<u8>& before, const std::vector<u8>& after)
     {
         for (std::size_t o = 0; o < after.size() && o < before.size(); ++o)
-            if (after[o] != before[o]) save_->set_garage_record_byte(save_->current_car(), static_cast<u32>(o), after[o]);
+            if (after[o] != before[o]) set_byte(static_cast<u32>(o), after[o]);
         swap_inventory(*save_, before, after);
     }
 
@@ -1073,12 +1079,13 @@ private:
 
     SaveState::GarageCar current() const
     {
-        return save_ && save_->current_car() >= 0 ? save_->garage_car(save_->current_car()) : SaveState::GarageCar{};
+        const std::vector<u8> rec = record();
+        return rec.empty() ? SaveState::GarageCar{} : SaveState::record_car(rec);
     }
     std::vector<int> current_fitted() const
     {
-        return save_ && save_->current_car() >= 0 ? fitted_parts(save_->garage_record(save_->current_car()))
-                                                  : std::vector<int>{};
+        const std::vector<u8> rec = record();
+        return rec.empty() ? std::vector<int>{} : fitted_parts(rec);
     }
     void rebuild(bool keep) { list_.build(*save_, current_fitted(), keep); }
     // "{name} {value}" and one of the window's strings (they start on a new line) [I: the layout]

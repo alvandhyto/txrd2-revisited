@@ -140,7 +140,7 @@ public:
         }
         // §21.3: a car with a continuously variable gearbox can't do without the shift assist
         if (const auto db = CarDatabase::load(ctx.vfs, &error); db && save_) {
-            const CarSpec* car = db->car(SaveState::record_car(save_->driven_record()).car);
+            const CarSpec* car = db->car(SaveState::record_car(fe.tuned_record(save_)).car);
             always_assist_ = car && car->lowest_ratio > 0.0f;
         }
         screens_ = std::move(loaded);
@@ -273,6 +273,7 @@ private:
                                                  : kWeatherOfIcon[static_cast<std::size_t>(icon_)];
         run.night = night_ != 0;
         run.shift_assist = assist_;
+        run.custom = fe_->custom;
         TXRD2R_LOG_INFO("test run: course %d, direction %d, weather %d, %s, shift assist %s", run.course,
                         run.direction, run.weather, run.night ? "night" : "day", run.shift_assist ? "on" : "off");
         fe_->requested_page = kCarRunPage; // hands over to CAR_RUN
@@ -281,7 +282,7 @@ private:
     {
         if (back_.empty()) {
             leaving_ = true;
-            fe_->request_page(entered_from_ >= 0 ? entered_from_ : kTuneUpPage, true);
+            fe_->request_page(entered_from_ >= 0 ? entered_from_ : fe_->tuning_page(), true);
             return;
         }
         const State to = back_.back();

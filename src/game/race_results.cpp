@@ -1,6 +1,7 @@
 #include "game/race_results.hpp"
 
 #include "audio/menu_sound.hpp"
+#include "formats/car_db.hpp"
 #include "formats/text.hpp"
 #include "menu/hud_header.hpp"
 #include "menu/text_draw.hpp"
@@ -15,7 +16,7 @@ namespace txrd2r {
 namespace {
 
 constexpr u32 kBackdropEntry = 19118, kSheetEntry = 19131, kPracticeSheetEntry = 19132, kHeaderEntry = 19115, kTitleEntry = 19129, kSheetBarEntry = 19116,
-              kMenuBarEntry = 19117, kAnimsEntry = 19183;
+              kRecordHeaderEntry = 19120, kMenuBarEntry = 19117, kAnimsEntry = 19183;
 // The course's name, by the row of its table (0x3D7C70)
 constexpr std::array<u32, 21> kPlates{19165, 19163, 19170, 19168, 19166, 19172, 19171, 19170, 19182, 19164, 19167,
                                       19173, 19169, 19175, 19176, 19177, 19178, 19181, 19179, 19180, 19174};
@@ -38,10 +39,12 @@ constexpr i32 kDayNight = 12, kSign = 17, kBadge = 11, kHeaderLid = 18, kMoney =
               kHelp = 0;
 
 // Strings of the race's bank
-constexpr u32 kTwoStrings = 863, kPoints = 954, kLevel = 941, kUphill = 820, kDownhill = 819, kNoWay = 881, kDay = 831, kNight = 832,
-              kChoiceHelp = 1705, kRace = 920, kPrize = 918, kThreeStrings = 864, kTime = 949, kRetire = 1691;
+constexpr u32 kTwoStrings = 863, kPoints = 954, kLevel = 941, kUphill = 820, kDownhill = 819, kNoWay = 881, kNoLetter = 878, kDay = 831, kNight = 832,
+              kChoiceHelp = 1705, kRace = 920, kPrize = 918, kThreeStrings = 864, kTime = 949, kRetire = 1691, kTimeOut = 1699, kNoPoints = 883, kNoTime = 884;
 // A choice's name: one string or two
-constexpr std::array<std::array<u32, 2>, 5> kChoices{{{876, 0}, {923, 0}, {922, 0}, {922, 924}, {893, 0}}};
+constexpr std::array<std::array<u32, 2>, 6> kChoices{{{876, 0}, {923, 0}, {922, 0}, {922, 924}, {893, 0}, {896, 924}}};
+constexpr i32 kPassword = 25; // PLACEHOLDER: ours makes none for a run
+constexpr std::size_t kPasswordLength = 20;
 constexpr u32 kValues = 4, kHeads = 3, kLabels = 1; // palettes
 
 int shade(int frames) { return std::clamp(frames * 128 / kFade, 0, 128); }
@@ -50,6 +53,28 @@ u32 rival_sheet(int kind)
 {
     constexpr u32 kSpirits = 19133, kOneFigure = 19134, kTwoFigures = 19135;
     return kind == 1 || kind == 8 ? kTwoFigures : kind == 0 || kind == 3 || kind == 4 ? kSpirits : kOneFigure;
+}
+
+// Of the RECORD CHALLENGE: over a long course, a short one, or in the park; each against the clock or for points (0x3D7880)
+struct RecordSheet {
+    u32 entry;
+    i32 head;               // four texts: what it is, the way, the weather, the time of day
+    i32 labels;             // of the sections, and the totals after them; in the park LEVEL is the first
+    i32 level;              // -1 for none
+    i32 own, apart;         // the figures of the first section, and of the last line: the sum
+    i32 time, hits, loss;   // of the whole run; -1 where it has none
+    i32 own_sum, apart_sum;
+    int sections;           // with a line each
+};
+constexpr RecordSheet kLongClock{19137, 76, 80, -1, 91, 102, -1, 100, 111, 101, 112, 9}, kLongBends{19136, 74, 78, -1, 89, 98, 107, -1, -1, 108, 109, 9},
+    kShortClock{19141, 26, 30, -1, 0, 0, 35, 33, 36, 34, 37, 0}, kShortBends{19140, 20, 24, -1, 0, 0, 27, -1, -1, 26, 28, 0},
+    kParkClock{19138, 24, 28, 32, 0, 0, -1, 33, -1, 31, 34, 0}, kParkDrift{19139, 24, 28, 32, 0, 0, 33, -1, -1, 31, 34, 0};
+
+const RecordSheet& record_sheet(const RecordChoice& c)
+{
+    if (c.attack == RecordChoice::Gymkhana) return c.for_points ? kParkDrift : kParkClock;
+    const bool is_long = c.course < RecordChoice::kLongCourses;
+    return c.by_time() ? (is_long ? kLongClock : kShortClock) : is_long ? kLongBends : kShortBends;
 }
 
 struct Names { u32 first, second; };
@@ -85,14 +110,15 @@ const RaceResults::Menu& RaceResults::menu() const
     static const Menu kAfterRace{19123, {Choice::Continue, Choice::Replay}, 9, 10, 8, 53, 54};
     static const Menu kAfterPractice{19124, {Choice::Retry, Choice::Replay, Choice::SaveReplay, Choice::Exit}, 16, 17, 14, 55, 56};
     static const Menu kAfterRival{19125, {Choice::Continue, Choice::Replay, Choice::SaveReplay}, 13, 14, 11, 57, 58};
-    return practice_ ? kAfterPractice : rival_ && !sponsor_ ? kAfterRival : kAfterRace;
+    static const Menu kAfterRecord{19126, {Choice::Retry, Choice::Replay, Choice::SaveReplay, Choice::SaveGhost, Choice::Exit}, 26, 27, 24, 59, 60};
+    return record_ ? kAfterRecord : practice_ ? kAfterPractice : rival_ && !sponsor_ ? kAfterRival : kAfterRace;
 }
 
-// PLACEHOLDER: REPLAY and saving it are refused, as the game does after giving up; ours records none yet.
+// PLACEHOLDER: REPLAY and saving it, or a ghost of it, are refused, as the game does after giving up; ours records none yet.
 bool RaceResults::can(int item) const
 {
     const Choice c = menu().items[static_cast<std::size_t>(item)];
-    return c != Choice::Replay && c != Choice::SaveReplay;
+    return c != Choice::Replay && c != Choice::SaveReplay && c != Choice::SaveGhost;
 }
 
 RaceResults::Choice RaceResults::choice() const { return menu().items[static_cast<std::size_t>(item_)]; }
@@ -109,12 +135,15 @@ std::optional<RaceResults> RaceResults::load(const Vfs& vfs, const RaceSession& 
 {
     RaceResults out;
     out.practice_ = race.practice;
+    out.record_ = race.record;
+    out.outcome_ = race.record_outcome;
     out.rival_ = race.driver >= 0;
     out.sponsor_ = race.terms() == RaceReport::Invitation;
     const std::array<std::pair<ScreenView*, u32>, 8> screens{{{&out.backdrop_, kBackdropEntry},
                                                               {&out.plate_, kPlates[static_cast<std::size_t>(std::clamp(course, 0, 20))]},
-                                                              {&out.sheet_, race.practice ? kPracticeSheetEntry : out.rival_ ? rival_sheet(race.kind) : kSheetEntry},
-                                                              {&out.header_, kHeaderEntry},
+                                                              {&out.sheet_, race.record     ? record_sheet(*race.record).entry
+                                                                             : race.practice ? kPracticeSheetEntry : out.rival_ ? rival_sheet(race.kind) : kSheetEntry},
+                                                              {&out.header_, race.record ? kRecordHeaderEntry : kHeaderEntry},
                                                               {&out.title_, kTitleEntry},
                                                               {&out.sheet_bar_, kSheetBarEntry},
                                                               {&out.menu_, out.menu().entry},
@@ -129,6 +158,13 @@ std::optional<RaceResults> RaceResults::load(const Vfs& vfs, const RaceSession& 
     if (!anims) return std::nullopt;
     out.anims_ = std::move(*anims);
     out.money_ = money;
+    if (race.record) {
+        const auto db = CarDatabase::load(vfs, error);
+        if (!db) return std::nullopt;
+        const std::vector<u8>& car = race.record->car;
+        out.car_ = car.size() > 9 ? car[8] | car[9] << 8 : 0;
+        if (const CarSpec* spec = db->car(out.car_)) out.maker_ = spec->maker;
+    }
     out.set_up(race, course, day);
     return out;
 }
@@ -146,24 +182,26 @@ void RaceResults::set_up(const RaceSession& race, int course, int day)
     place_ = place_of(purse_, report);
     time_limit_ = race.time_limit;
 
-    for (i32 id = 0; id < 5; ++id) show(plate_, id, id == 0);
-    const auto weather = static_cast<std::size_t>(std::clamp(run_.weather, 0, 5));
-    strip_ = kSkies[weather] + (run_.night ? 1u : 0u);
-    show_date(header_, day, 20, 999);
-    put(header_, kSign, kWeatherSigns[weather]);
-    put(header_, kDayNight, run_.night ? 19 : 18);
-    put(header_, kHeaderLid, run_.night ? 1 : 0, kPalette);
-    show(header_, kBadge, false); // [?] when the event's badge shows
+    if (!record_) { // whose header and sheet are all there is, and have no such items
+        for (i32 id = 0; id < 5; ++id) show(plate_, id, id == 0);
+        const auto weather = static_cast<std::size_t>(std::clamp(run_.weather, 0, 5));
+        strip_ = kSkies[weather] + (run_.night ? 1u : 0u);
+        show_date(header_, day, 20, 999);
+        put(header_, kSign, kWeatherSigns[weather]);
+        put(header_, kDayNight, run_.night ? 19 : 18);
+        put(header_, kHeaderLid, run_.night ? 1 : 0, kPalette);
+        show(header_, kBadge, false); // [?] when the event's badge shows
 
-    const bool master = rival_ || purse_.rank == kMaster, placed = !master && place_ < kUnplaced;
-    if (!practice_ && !rival_) {
-        if (placed) put(sheet_, kPlaceSign, place_);
-        show(sheet_, kPlaceSign, placed);
-        show(sheet_, kPointsRow, course_ != kPosts);
+        const bool master = rival_ || purse_.rank == kMaster, placed = !master && place_ < kUnplaced;
+        if (!practice_ && !rival_) {
+            if (placed) put(sheet_, kPlaceSign, place_);
+            show(sheet_, kPlaceSign, placed);
+            show(sheet_, kPointsRow, course_ != kPosts);
+        }
+        enum Outcome { Ranking, DroppedOut, GaveUp, Lost, Won };
+        put(title_, kOutcome, place_ == kRetired && !rival_ ? GaveUp : master ? (won_ ? Won : Lost) : placed ? Ranking : DroppedOut);
+        show(title_, kOutcome, !practice_);
     }
-    enum Outcome { Ranking, DroppedOut, GaveUp, Lost, Won };
-    put(title_, kOutcome, place_ == kRetired && !rival_ ? GaveUp : master ? (won_ ? Won : Lost) : placed ? Ranking : DroppedOut);
-    show(title_, kOutcome, !practice_);
 
     // SHORT CUT MENU isn't there, CANCEL only in the menu.
     put(sheet_bar_, 0, 1, kPalette);
@@ -188,7 +226,7 @@ void RaceResults::open(State state)
         menu_.play(kOpenSlot, anims_.get(menu().open), false);
         cursor_.attach(&menu_, menu().frames);
         cursor_.deactivate();
-    } else if (rival_ ? won_ : place_ == 0) {
+    } else if (!record_ && (rival_ ? won_ : place_ == 0)) {
         if (rival_ || purse_.rank == kMaster) title_.play(kFlashSlot, anims_.get(kFlashWin), true);
         else sheet_.play(kFlashSlot, anims_.get(kFlashFirst), true);
     }
@@ -235,7 +273,7 @@ void RaceResults::answer(MenuCode code)
             play_system_sound(kConfirmSound);
             sheet_.stop(kFlashSlot);
             title_.stop(kFlashSlot);
-            if (rival_ ? won_ : place_ == 0) {
+            if (!record_ && (rival_ ? won_ : place_ == 0)) {
                 if (rival_ || purse_.rank == kMaster) title_.finish(anims_.get(kFlashWin));
                 else sheet_.finish(anims_.get(kFlashFirst));
             }
@@ -279,20 +317,26 @@ void RaceResults::set_texts(const TextBank& bank)
     };
     const bool trial = course_ == kPosts;
 
-    put(header_, kMoney, cp_text(bank, money_, 0, kValues));
-    const Names title = title_of(rival_ || purse_.rank == kMaster, purse_.kind);
-    put(title_, 10, pair(title.first, title.second), kValues);
-    put(title_, 11, bank.string(trial ? kNoWay : run_.direction == 1 ? kUphill : kDownhill));
-    put(title_, 12, bank.string(kWeatherNames[static_cast<std::size_t>(std::clamp(run_.weather, 0, 5))]));
-    put(title_, 13, bank.string(run_.night ? kNight : kDay));
+    if (record_) {
+        set_record_header(bank);
+        set_record_texts(bank);
+    } else {
+        put(header_, kMoney, cp_text(bank, money_, 0, kValues));
+        const Names title = title_of(rival_ || purse_.rank == kMaster, purse_.kind);
+        put(title_, 10, pair(title.first, title.second), kValues);
+        put(title_, 11, bank.string(trial ? kNoWay : run_.direction == 1 ? kUphill : kDownhill));
+        put(title_, 12, bank.string(kWeatherNames[static_cast<std::size_t>(std::clamp(run_.weather, 0, 5))]));
+        put(title_, 13, bank.string(run_.night ? kNight : kDay));
 
-    if (practice_) set_practice_texts(bank);
-    else if (rival_) set_rival_texts(bank);
-    else set_sheet_texts(bank);
+        if (practice_) set_practice_texts(bank);
+        else if (rival_) set_rival_texts(bank);
+        else set_sheet_texts(bank);
+    }
 
     const bool named = state_ == State::Menu && (phase_ == Phase::Idle || phase_ == Phase::Leaving);
     const auto [first, second] = kChoices[static_cast<std::size_t>(choice())];
     put(menu_, menu().name, !named ? std::vector<u16>{} : second ? pair(first, second) : bank.string(first));
+    if (record_) put(menu_, kPassword, std::vector<u16>(kPasswordLength, bank.string(kNoLetter).at(0)));
     put(menu_bar_, kHelp, bank.string(kChoiceHelp + static_cast<u32>(choice())));
 }
 
@@ -317,7 +361,6 @@ void RaceResults::set_practice_texts(const TextBank& bank)
 // 0x1E4770, 0x1E43D0, 0x1E40B0
 void RaceResults::set_rival_texts(const TextBank& bank)
 {
-    constexpr u32 kFailed = 1699, kNoTime = 884, kNoPoints = 883;
     constexpr u32 kTotal = 934, kToBeat = 930, kTimeWord = 933, kBends = 873, kPointWord = 917;
     const auto put = [&](i32 id, std::vector<u16> glyphs, u32 palette = 0) { sheet_.set_text(sheet_.item_by_id(id), std::move(glyphs), palette); };
     const auto str = [&](u32 n) { return TextArg::str(bank.string(n)); };
@@ -340,7 +383,7 @@ void RaceResults::set_rival_texts(const TextBank& bank)
         put(20, points(report_.score_wanted));
         put(22, time(time_limit_));
         put(21, given_up || beaten ? no_points() : points(report_.score));
-        put(23, given_up ? bank.string(kRetire) : beaten ? bank.string(kFailed) : time(report_.time));
+        put(23, given_up ? bank.string(kRetire) : beaten ? bank.string(kTimeOut) : time(report_.time));
         break;
     case 6:
         put(8, points_label(kToBeat), kLabels);
@@ -357,13 +400,119 @@ void RaceResults::set_rival_texts(const TextBank& bank)
         put(11, given_up                                              ? bank.string(kRetire)
                 : report_.winner == 1                                 ? time(report_.time)
                 : purse_.kind == kSpiritKind && report_.life <= 0     ? bank.string(kNoTime)
-                                                                      : bank.string(kFailed));
+                                                                      : bank.string(kTimeOut));
         break;
     default:
         put(4, format_text(bank.string(kTwoStrings), {str(867), str(kTimeWord)}), kLabels);
         put(5, given_up ? bank.string(kRetire) : time(report_.time));
         break;
     }
+}
+
+// The car, and the points the run has earned. (0x1E9C50)
+void RaceResults::set_record_header(const TextBank& bank)
+{
+    constexpr u32 kFirstCategory = 858, kEarned = 1704, kCarColour = 4;
+    const auto put = [&](i32 id, std::vector<u16> glyphs, u32 palette = 0) { header_.set_text(header_.item_by_id(id), std::move(glyphs), palette); };
+    put(7, bank.string(kFirstCategory + static_cast<u32>(record_->category)), kLabels);
+    put(8, format_text(bank.string(kEarned), {TextArg::num(std::min(outcome_.points, 999))}));
+    put(9, bank.string(kCarModelFirstString + static_cast<u32>(car_)), kCarColour);
+    put(10, bank.string(maker_));
+    put(11, bank.string(kCarNameFirstString + static_cast<u32>(car_)));
+}
+
+// 0x1E3D20, 0x1E3960, 0x1E30C0, 0x1E2E20, 0x1E3710, 0x1E33E0
+void RaceResults::set_record_texts(const TextBank& bank)
+{
+    constexpr u32 kSection = 948, kHits = 940, kNoHits = 882, kLoss = 950, kLevelWord = 905, kPenalty = 916, kNumber = 939;
+    constexpr u32 kTimeWord = 933, kTotal = 934, kLost = 909, kBends = 873, kPointWord = 917, kGymkhana = 898, kClock = 931, kAttack = 865;
+    constexpr u32 kPlain = 0, kWorse = 3, kBetter = 6; // palettes
+    const RecordSheet& sheet = record_sheet(*record_);
+    const auto put = [&](i32 id, std::vector<u16> glyphs, u32 palette = 0) {
+        if (id >= 0) sheet_.set_text(sheet_.item_by_id(id), std::move(glyphs), palette);
+    };
+    const auto str = [&](u32 n) { return TextArg::str(bank.string(n)); };
+    const auto num = [](auto n) { return TextArg::num(static_cast<int>(n)); };
+    const auto pair = [&](u32 first, u32 second) { return format_text(bank.string(kTwoStrings), {str(first), str(second)}); };
+    const auto time = [&](int t, u32 format) {
+        t = std::clamp(t, 0, 99 * 60000 + 59999);
+        return format_text(bank.string(format), {num(t / 60000), num(t / 1000 % 60), num(t % 1000)});
+    };
+    const auto count = [&](int n, u32 format, u32 palette) { return format_text(bank.string(format), {num(palette), num(n), num(kValues)}); };
+    const auto none = [&](u32 format) { return format_text(bank.string(format), {num(kPlain), num(kValues)}); };
+
+    const bool park = record_->attack == RecordChoice::Gymkhana, clock = record_->by_time();
+    put(sheet.head, park ? pair(kGymkhana, clock ? kClock : kBends) : pair(clock ? kTimeWord : kBends, kAttack), kValues);
+    put(sheet.head + 1, bank.string(park ? kNoWay : run_.direction == 1 ? kUphill : kDownhill));
+    put(sheet.head + 2, bank.string(kWeatherNames[static_cast<std::size_t>(std::clamp(run_.weather, 0, 5))]));
+    put(sheet.head + 3, bank.string(run_.night ? kNight : kDay));
+
+    i32 label = sheet.labels;
+    if (sheet.level >= 0) {
+        put(label++, bank.string(kLevelWord), kLabels);
+        put(sheet.level, format_text(bank.string(kNumber), {num(record_->way + 1)}));
+    }
+    for (int i = 0; i < sheet.sections; ++i) put(label++, format_text(bank.string(kSection), {num(i + 1)}), kLabels);
+    const std::vector<u16> total_points = format_text(bank.string(kThreeStrings), {str(kTotal), str(kBends), str(kPointWord)});
+    if (park && clock) {
+        put(label, bank.string(kPenalty), kLabels);
+        put(label + 1, pair(kTotal, kTimeWord), kLabels);
+    } else if (clock) { // a short course has the run's time first, and the sum last
+        const bool is_short = sheet.sections == 0;
+        if (is_short) put(label++, bank.string(kTimeWord), kLabels);
+        put(is_short ? label : label + 1, pair(kLost, kTimeWord), kLabels);
+        put(is_short ? label + 1 : label, pair(kTotal, kTimeWord), kLabels);
+    } else {
+        put(label, pair(kTotal, kTimeWord), kLabels);
+        put(label + 1, total_points, kLabels);
+    }
+
+    // The figures: this run's, and how far each is from the best run's before it
+    const RecordList::Parts &own = outcome_.own, &best = outcome_.best;
+    const auto compare_times = [&](i32 id, i32 apart_id, int mine, int its, bool known) {
+        const int apart = mine - its;
+        const u32 palette = !known || apart == 0 ? kPlain : apart < 0 ? kBetter : kWorse;
+        put(id, time(mine, kTime), palette);
+        put(apart_id, known ? time(std::abs(apart), apart < 0 ? 951 : apart > 0 ? 950 : 952) : bank.string(kNoTime), palette);
+    };
+    const auto compare_points = [&](i32 id, i32 apart_id, int mine, int its, bool known) {
+        const int apart = mine - its;
+        const u32 palette = !known || apart == 0 ? kPlain : apart > 0 ? kBetter : kWorse;
+        put(id, count(mine, kPoints, palette));
+        put(apart_id, known ? count(std::abs(apart), apart > 0 ? 945 : apart < 0 ? 946 : 947, palette) : none(kNoPoints));
+    };
+    const auto compare = [&](i32 id, i32 apart_id, int mine, int its, bool known) {
+        clock ? compare_times(id, apart_id, mine, its, known) : compare_points(id, apart_id, mine, its, known);
+    };
+    const auto nothing = [&] { return clock ? bank.string(kNoTime) : none(kNoPoints); };
+
+    if (report_.reason == kGivenUp) {
+        for (int i = 0; i < sheet.sections; ++i) put(sheet.own + i, nothing()), put(sheet.apart + i, nothing());
+        put(sheet.hits, none(kNoHits));
+        put(sheet.loss, bank.string(kNoTime));
+        put(sheet.time, bank.string(!clock && !park && sheet.sections == 0 ? kRetire : kNoTime));
+        put(sheet.own_sum, bank.string(kRetire));
+        put(sheet.apart_sum, nothing());
+        return;
+    }
+    const bool out_of_time = park && !clock && report_.reason != RaceResult::Goal;
+    if (out_of_time) {
+        put(sheet.time, bank.string(kTimeOut));
+        put(sheet.own_sum, nothing());
+        put(sheet.apart_sum, nothing());
+        return;
+    }
+    int sum = 0, best_sum = 0;
+    for (std::size_t i = 0; i < own.values.size(); ++i) {
+        const int n = static_cast<int>(i), mine = n < own.count ? own.values[i] : 0, its = n < best.count ? best.values[i] : 0;
+        if (n < sheet.sections) compare(sheet.own + n, sheet.apart + n, mine, its, best.count > 0);
+        sum += mine;
+        best_sum += its;
+    }
+    put(sheet.time, time(clock ? sum : report_.time, kTime));
+    put(sheet.hits, count(std::min(own.wall_hits, 999), kHits, kPlain));
+    put(sheet.loss, time(own.penalty_time, kLoss));
+    compare(sheet.own_sum, sheet.apart_sum, sum + own.penalty_time, best_sum + best.penalty_time, best.count > 0);
 }
 
 // 0x1E4A50
@@ -402,14 +551,20 @@ void RaceResults::draw(Renderer2D& r, TextRenderer& text)
         if (const TextBank* bank = text.bank()) set_texts(*bank);
         texts_set_ = true;
     }
-    backdrop_.draw(r);
-    plate_.draw(r);
-    sheet_.draw(r, &text);
-    title_.draw(r, &text);
-    if (state_ == State::Menu) menu_.draw(r, &text);
-    header_.draw_layers(r, 1, 15);
-    if (const Texture* sky = r.texture(PictureRef{strip_, 0, 0, 0}, false)) r.draw(*sky, 0, 0); // its depth [I]
-    header_.draw_layers(r, 0, 0, &text);
+    if (record_) {
+        header_.draw(r, &text);
+        sheet_.draw(r, &text);
+        if (state_ == State::Menu) menu_.draw(r, &text);
+    } else {
+        backdrop_.draw(r);
+        plate_.draw(r);
+        sheet_.draw(r, &text);
+        title_.draw(r, &text);
+        if (state_ == State::Menu) menu_.draw(r, &text);
+        header_.draw_layers(r, 1, 15);
+        if (const Texture* sky = r.texture(PictureRef{strip_, 0, 0, 0}, false)) r.draw(*sky, 0, 0); // its depth [I]
+        header_.draw_layers(r, 0, 0, &text);
+    }
     if (state_ == State::Menu) menu_bar_.draw(r, &text);
     else sheet_bar_.draw(r, &text);
     if (fade_ > 0) r.fill(0, 0, kScreenWidth, kScreenHeight, {0, 0, 0, static_cast<u8>(255 * shade(fade_) / 128)});

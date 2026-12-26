@@ -1,5 +1,7 @@
 #include "input/menu_code.hpp"
 
+#include <utility>
+
 namespace txrd2r {
 
 namespace {
@@ -52,6 +54,16 @@ MenuCode MenuCodeReader::next(const PadState& pad)
     if (pad.down(kPadL2)) held |= kHeldL2;
     if (pad.down(kPadR1)) held |= kHeldR1;
     if (pad.down(kPadR2)) held |= kHeldR2;
+    if (first_) { // a button that is down from the page before is no new press here
+        first_ = false;
+        constexpr std::pair<u32, u32> kKeys[]{{kPadUp, kHeldUp}, {kPadDown, kHeldDown}, {kPadLeft, kHeldLeft}, {kPadRight, kHeldRight},
+                                              {kPadL1, kHeldL1}, {kPadL2, kHeldL2}, {kPadR1, kHeldR1}, {kPadR2, kHeldR2}};
+        u32 fresh = 0;
+        for (const auto& [button, bit] : kKeys)
+            if (pad.just_pressed(static_cast<u16>(button))) fresh |= bit;
+        for (int b = 0; b < 32; ++b)
+            if ((held & ~fresh) >> b & 1u) held_frames_[b] = 1;
+    }
     const u32 rep = repeat_mask(held);
 
     // input.md §3, in order; the first match wins.

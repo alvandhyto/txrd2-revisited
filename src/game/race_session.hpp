@@ -5,7 +5,9 @@
 #include "formats/race_table.hpp"
 #include "game/career.hpp"
 #include "game/modes.hpp"
+#include "game/race_records.hpp"
 #include "game/race_rules.hpp"
+#include "game/record_challenge.hpp"
 
 #include <optional>
 #include <vector>
@@ -40,11 +42,19 @@ struct RaceSession {
     std::vector<RaceSession> after;     // the races that follow when this one is won
     std::vector<RaceReport> earlier;    // and what came of those before it
 
+    std::optional<RecordChoice> record;  // of the RECORD CHALLENGE: a run for the lists of best ones
+    RecordTables::Course record_goals;
+    struct RecordOutcome {
+        RecordList::Parts best, own; // the best run's before this one, without any if there was none; and this one's
+        int points = 0;              // earned
+    };
+    RecordOutcome record_outcome;
+
     static constexpr int kPracticeTerms = 4; // no limits (race_rules.md §2)
     int terms() const                        // +0xEE4, RaceReport::Terms or the above
     {
         constexpr int kSponsors = 1;
-        if (practice) return kPracticeTerms;
+        if (practice || record) return kPracticeTerms;
         if (driver < 0) return RaceReport::Organised;
         return Career::driver_class(driver) == kSponsors ? RaceReport::Invitation : RaceReport::Rival;
     }
