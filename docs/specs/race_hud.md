@@ -1,6 +1,7 @@
 # Spec: the meters and the countdown of a race
 
 Changelog
+- 2026-12-26: §5: ours has RETRY in every race but VS BATTLE; the original in practice alone.
 - 2026-12-24: §1: ours can show metric units, off to begin with (dev/APP.md "Metric units"). The original has none.
 - 2026-12-23: §4.1: the panel of a spirit battle.
 - 2026-12-23: §4.1, §5: the panels of practice and its pause menu; §6: RETRY.
@@ -170,7 +171,8 @@ drawn over everything else.
 
 Which of 2 and 4 a replay takes is open [?].
 
-Ours has kinds 0 and 1. The items of 0, on 19,111 (animations are of 19,183):
+Ours has kinds 0 and 1, but shares them out differently, by the player's wish: 1, with RETRY, is the menu of every race and run, and 0 is left to
+VS BATTLE (dev/ONLINE.md), where nobody can start over by themselves. The items of 0, on 19,111 (animations are of 19,183):
 
 - Texts 0 to 4 are the rows, 5 and 6 the volumes in digits, 7 ON and 8 OFF; the one that is set has palette 3. Texts show only while the
   menu is open, not while it opens or closes. They are strings 876, 870 + 936, 925 + 936, 935 and 1691 of the race's bank
@@ -228,6 +230,8 @@ The car brakes by itself (driving_controls.md §5), the camera stays the one it 
 has none (0x1DF020).
 
 **RETRY** (0x1D8830). When it is dark there are no results: the race begins again from its loading on. No music of a result.
+Ours does the same in the races that count: the attempt given up leaves nothing in the save, no loss, no money and no distance driven. In a row of
+team races it is the race being driven that begins again, with the SP it began with; the ones won before it stay won.
 
 ## 7. Open
 

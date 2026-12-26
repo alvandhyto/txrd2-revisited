@@ -1,4 +1,4 @@
-// The pause menu of a race (docs/specs/race_hud.md §5): the one of nearly every run, and practice's with RETRY.
+// The pause menu of a race (docs/specs/race_hud.md §5): the one with RETRY, and the one without for VS BATTLE.
 #pragma once
 
 #include "formats/anim.hpp"

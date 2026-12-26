@@ -1079,7 +1079,8 @@ private:
         hud_ = RaceHud::load(ctx.vfs, on_screen, error);
         if (!hud_) return false;
         hud_->start_countdown();
-        pause_ = PauseMenu::load(ctx.vfs, race_ && race_->practice, error);
+        // The original has RETRY in practice alone. Against another player nobody can start over by themselves.
+        pause_ = PauseMenu::load(ctx.vfs, versus_ == nullptr, error);
         if (!pause_) return false;
         text_ = std::make_unique<TextRenderer>(ctx.vfs, ctx.renderer, kRaceTextEntry);
 

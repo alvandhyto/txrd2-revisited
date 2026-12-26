@@ -83,7 +83,8 @@ This is how screens are checked in the dev VM and how future screen tests will r
 `src/game/car_run.cpp` is the game's `CAR_RUN`. TEST RUN and the race entry hand over to it (`GameContext::test_run`, and `race` for a race), with the garage's current car. Each
 tick: the controls (specs/driving_controls.md), the car and the ground (specs/physics.md, course_ground.md, course_walls.md), the camera
 (specs/race_camera.md). VIEW CHANGE changes the view, PAUSE opens the game's pause menu (specs/race_hud.md §5), and its RETIRE
-ends the run. So does the goal, or whatever else ends the race (specs/race_rules.md): the car brakes by itself and the picture goes dark. After a
+ends the run. So does the goal, or whatever else ends the race (specs/race_rules.md): the car brakes by itself and the picture goes dark. RETRY in the
+pause menu starts the same race over as if the attempt had never been; only VS BATTLE has none. After a
 race the results show and a menu to leave them (specs/race_results.md); then the page it came from is back.
 The course and the car are drawn on the GPU (dev/RENDER3D.md); without one a line of text says so.
 The meters and the countdown are the game's (specs/race_hud.md); the car is held until GO.
