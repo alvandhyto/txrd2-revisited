@@ -117,10 +117,12 @@ public:
     static Section section(const SaveState& save, int part, const std::array<int, kArguments>& kinds);
 
     // The port kept no letters before round 93. A save it began gets all those that were due, any other the challenges, once.
+    // Boxes whose lists are broken are laid out anew whenever they are met; the letters of this game in them stay.
     static bool mended(const SaveState& save);
     static void mend(SaveState& save, const std::vector<Info>& infos);
 
 private:
+    static bool whole(const SaveState& save, int box); // every node once, used or free, and the count right
     static u32 record(const SaveState& save, int box, int index); // where in the save
     static std::vector<int> nodes(const SaveState& save, int box);
     static u32 value(const SaveState& save, int kind);

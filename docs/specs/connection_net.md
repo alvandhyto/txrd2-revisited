@@ -1,6 +1,7 @@
 # CONNECTION NET: the news, the BBS and MAIL (pages 3, 17, 18, 19)
 
 **Changelog**
+- 2026-12-26: §4, boxes whose lists are broken.
 - 2026-12-26: the team's letters (team.md) and all kinds of values. A weekly letter's three parts are all in the writer's strings; we had taken one of three strings by part.
 - 2026-12-26: START on a post opens RIVAL INFO.
 - 2026-12-26: first version; everything built (`src/game/connection_net.hpp`, `connection_text.hpp`, `net_page.hpp`, `connection_page.cpp`, `news_page.cpp`, `boards_page.cpp`, `mail_page.cpp`).
@@ -66,6 +67,11 @@ Entry 3125 describes the 127 letters in 12 bytes each: flags (8 a challenge, 0x4
 
 Before round 93 the port set the boxes up with 120 nodes and only noted which letters had come. Such a save, known by the missing −1s, gets new boxes with all the
 letters it should have had. A save of the original that was played on in the port gets the challenges it missed, and no others, as the player may have deleted them. This happens once; the unused short at +518 of the first box remembers it.
+
+**Broken boxes.** NEW GAME before round 93 over an imported save rewrote the first 120 nodes but not the original's ends at +508 to +517, and those have the −1s. The count
+was the imported game's and the box full of empty letters; the first new letter led to the imported game's last one and that one back to it, so MAIL showed the two in turn. So a box
+is checked whenever the hub opens: the used and the free nodes must be all 127, each once, and the count right. If not, both are laid out anew with the letters of this
+game they still lead to (at least one part, no later day than today, noted unless weekly), over those that were noted but are missing, which get today's day.
 
 ## 5. Words
 

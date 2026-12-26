@@ -9,6 +9,7 @@
 #include "save/save_state.hpp"
 #include "vfs/vfs.hpp"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,53 @@ namespace {
 const std::vector<Mailbox::Info> kPlain{{0, -1, {-1, -1, -1}}, {Mailbox::Info::kChallenge | Mailbox::Info::kToImportant, 12, {0, 47, -1}}};
 
 } // namespace
+
+// NEW GAME before round 93 over an imported save: 120 nodes laid out anew, but the ends of the original's 127 left as they were.
+// The first letter that came then led back to the imported game's last one, and the two filled the box in turn.
+TXRD2R_TEST(a_box_that_goes_round_is_mended)
+{
+    SaveState s;
+    s.start_conquest("TEST");
+    constexpr u32 kBox = 0x8EA8, kDay = SaveState::kDayOffset;
+    const std::vector<Mailbox::Info> infos(Mailbox::kLetters, kPlain[1]);
+    std::vector<u8> bytes = s.bytes();
+    bytes[kDay] = 113;
+    s.assign(bytes);
+    for (int i = 0; i < 59; ++i) Mailbox::deliver(s, infos[0], i == 58 ? 110 : i, {{}}, Mailbox::kImportant);
+    bytes = s.bytes();
+    bytes[kDay] = 2;
+    const auto half = [&](u32 at, int v) {
+        bytes[at] = static_cast<u8>(v);
+        bytes[at + 1] = static_cast<u8>(v >> 8);
+    };
+    for (int k = 0; k < 120; ++k) half(kBox + 4 * static_cast<u32>(k), k < 119 ? k + 1 : -1);
+    s.assign(bytes);
+    CHECK(!Mailbox::mended(s));
+    Mailbox::note(s, 14); // came before round 93 and was only noted
+    Mailbox::note(s, 82);
+    Mailbox::deliver(s, infos[82], 82);
+    Mailbox::note(s, 83);
+    Mailbox::deliver(s, infos[83], 83);
+    Mailbox::mark_read(s, Mailbox::kImportant, 0);
+    std::vector<Mailbox::Letter> box = Mailbox::letters(s, Mailbox::kImportant);
+    REQUIRE(box.size() == 61);
+    CHECK(box[1].id == 82 && box[2].id == 110 && box[3].id == 82 && box[4].id == 110); // as it was reported
+
+    Mailbox::mend(s, infos);
+    CHECK(Mailbox::mended(s));
+    box = Mailbox::letters(s, Mailbox::kImportant);
+    REQUIRE(box.size() == 3);
+    CHECK(box[0].id == 83 && box[0].state == Mailbox::kRead && box[0].day == 2 && box[0].sections.size() == 1);
+    CHECK(box[1].id == 82 && box[1].state == Mailbox::kNew && box[2].id == 14);
+    CHECK(Mailbox::letters(s, Mailbox::kNormal).empty());
+
+    const std::vector<u8> before(s.bytes().begin(), s.bytes().end());
+    Mailbox::mend(s, infos);
+    CHECK(std::equal(before.begin(), before.end(), s.bytes().begin()));
+    Mailbox::deliver(s, infos[84], 84);
+    Mailbox::remove(s, Mailbox::kImportant, 1);
+    CHECK(Mailbox::mended(s) && Mailbox::letters(s, Mailbox::kImportant).size() == 3);
+}
 
 TXRD2R_TEST(letters_in_their_boxes)
 {

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <bit>
 #include <ctime>
+#include <utility>
 
 namespace txrd2r {
 
@@ -359,23 +360,73 @@ void Mailbox::lapse(SaveState& s, int id)
     }
 }
 
-bool Mailbox::mended(const SaveState& s) { return s.half(kMail + kMended) == 1; }
+bool Mailbox::whole(const SaveState& s, int box)
+{
+    const u32 b = kMail + kMailBytes * static_cast<u32>(box);
+    std::array<bool, kNodes> node_seen{}, place_seen{};
+    // How many nodes a chain has, −1 if it leaves the box or meets a node or a letter's place again
+    const auto length = [&](u32 link) {
+        int n = 0;
+        for (int node = s.half(link); node != -1; node = s.half(b + 4 * static_cast<u32>(node)), ++n) {
+            if (node < 0 || node >= kNodes || node_seen[static_cast<std::size_t>(node)]) return -1;
+            const int at = s.half(b + 4 * static_cast<u32>(node) + 2);
+            if (at < 0 || at >= kNodes || place_seen[static_cast<std::size_t>(at)]) return -1;
+            node_seen[static_cast<std::size_t>(node)] = place_seen[static_cast<std::size_t>(at)] = true;
+        }
+        return n;
+    };
+    if (s.half(b + kFree + 2) != -1 || s.half(b + kFirst + 2) != -1) return false;
+    const int used = length(b + kFirst);
+    return used >= 0 && used == s.half(b + kCount) && length(b + kFree) == kNodes - used;
+}
+
+bool Mailbox::mended(const SaveState& s) { return s.half(kMail + kMended) == 1 && whole(s, kImportant) && whole(s, kNormal); }
 
 void Mailbox::mend(SaveState& s, const std::vector<Info>& infos)
 {
     if (mended(s)) return;
-    // The original's lists have −1 beside both of their ends; the port's own had them somewhere else
-    const bool ours = s.half(kMail + kFree + 2) != -1 || s.half(kMail + kFirst + 2) != -1;
-    if (ours)
-        for (u32 box = 0; box < static_cast<u32>(kBoxes); ++box) s.clear_list(kMail + kMailBytes * box, kNodes);
-    s.set_half(kMail + kMended, 1);
+    const auto had = [&](u32 id) { return (s.word(kMailHad + 4 * (id >> 5)) >> (id & 31) & 1u) != 0; };
+    const bool broken = !whole(s, kImportant) || !whole(s, kNormal);
+    // The letters of this game that a broken box still leads to, the latest first
+    std::array<std::vector<std::vector<u8>>, kBoxes> kept;
+    if (broken)
+        for (int box = 0; box < kBoxes; ++box) {
+            const u32 b = kMail + kMailBytes * static_cast<u32>(box);
+            std::array<bool, kNodes> seen{};
+            for (const int node : nodes(s, box)) {
+                if (std::exchange(seen[static_cast<std::size_t>(node)], true)) break; // the chain goes round
+                const int place = s.half(b + 4 * static_cast<u32>(node) + 2);
+                if (place < 0 || place >= kNodes) continue;
+                const u32 at = b + kLetters0 + kLetterBytes * static_cast<u32>(place), day = s.word(at + 4), id = s.word(at + 8);
+                const int parts = s.bytes_[at + 1];
+                // Others are empty or an earlier game's. The weekly letters aren't noted.
+                if (parts < 1 || parts > kSections || day < 1 || day > s.word(SaveState::kDayOffset)) continue;
+                if (id >= static_cast<u32>(kLetters) || (id < static_cast<u32>(kFirstWeekly) && !had(id))) continue;
+                kept[static_cast<std::size_t>(box)].emplace_back(s.bytes_.begin() + at, s.bytes_.begin() + at + kLetterBytes);
+            }
+        }
     std::vector<bool> there(infos.size(), false);
-    for (int box = 0; box < kBoxes; ++box)
-        for (const Letter& l : letters(s, box))
-            if (static_cast<std::size_t>(l.id) < there.size()) there[static_cast<std::size_t>(l.id)] = true;
-    for (std::size_t i = 0; i < std::min<std::size_t>(infos.size(), kFirstTeamDriver); ++i) {
-        const bool had = (s.word(kMailHad + 4 * static_cast<u32>(i >> 5)) >> (i & 31) & 1u) != 0;
-        if (had && !there[i] && (ours || infos[i].challenge())) deliver(s, infos[i], static_cast<int>(i));
+    const auto note_there = [&](u32 id) {
+        if (id < there.size()) there[id] = true;
+    };
+    if (broken) {
+        for (const auto& box : kept)
+            for (const std::vector<u8>& l : box) note_there(word_at(l, 8));
+        for (u32 box = 0; box < static_cast<u32>(kBoxes); ++box) s.clear_list(kMail + kMailBytes * box, kNodes);
+    } else {
+        for (int box = 0; box < kBoxes; ++box)
+            for (const Letter& l : letters(s, box)) note_there(static_cast<u32>(l.id));
+    }
+    s.set_half(kMail + kMended, 1);
+    for (std::size_t i = 0; i < std::min<std::size_t>(infos.size(), kFirstTeamDriver); ++i)
+        if (had(static_cast<u32>(i)) && !there[i] && (broken || infos[i].challenge())) deliver(s, infos[i], static_cast<int>(i));
+    // What was kept came after those that were missing, so it goes on top as it was.
+    for (int box = 0; box < kBoxes; ++box) {
+        const auto& letters = kept[static_cast<std::size_t>(box)];
+        for (auto l = letters.rbegin(); l != letters.rend(); ++l) {
+            deliver(s, Info{}, 0, {}, box);
+            std::copy(l->begin(), l->end(), s.bytes_.begin() + record(s, box, 0));
+        }
     }
 }
 
