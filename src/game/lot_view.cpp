@@ -133,6 +133,8 @@ bool LotView::draw(GameContext& ctx)
         if (place_road_glows(*c->model, glow_view(camera, c->parts[kBodyPart], air.fog[CourseAtmosphere::MainView].draw_distance)))
             c->gpu->set_glows(*c->model);
 
+    for (Car* c : there) c->gpu->cast_shadow(c->parts, false);
+
     const auto [w, h] = r.picture_size(kScreenWidth * r.times_wide(), kScreenHeight);
     SDL_GPUTexture* made = gpu_->draw(camera, w, h, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
         for (const Car* c : there) c->gpu->draw_on_road(cmd, pass, camera, c->parts, c->light, lamps(), reflection);

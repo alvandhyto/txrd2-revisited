@@ -27,6 +27,7 @@ public:
         int weather = 0;
         bool mudflaps = false; // they keep some of it down
         bool ghost = false;    // it leaves no marks
+        float smoke = 1;       // times the original's (docs/dev/APP.md "Graphics settings"): less is thinner, more is more of it
     };
     struct Puff { // a square that faces the camera
         Vec3 at{};
@@ -52,7 +53,7 @@ public:
 private:
     struct Particle {
         Vec3 at{}, step{}; // of the course; the way of its last frame
-        float mass = 1, half = 0, strength = 1;
+        float mass = 1, half = 0, strength = 1, alpha = 1;
         int turn = 0, turning = 0; // of 256
         int age = 0, life = 0;     // frames; the age counts the frames it has been shown
     };

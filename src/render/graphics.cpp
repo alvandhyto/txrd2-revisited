@@ -18,17 +18,20 @@ constexpr std::array<int, 4> kSamples{1, 2, 4, 8};
 constexpr std::array<int, 4> kFilters{0, 1, 4, 16};
 constexpr std::array<int, 4> kDistances{75, 100, 150, 200};
 constexpr std::array<int, 3> kReflectionSizes{128, 256, 512};
+constexpr std::array<int, 3> kShadowKinds{0, 1, 2};
+constexpr std::array<int, 13> kSmokes{0, 25, 50, 75, 100, 150, 200, 250, 300, 350, 400, 450, 500};
 
 // What QUALITY sets, in the order of the rows from RESOLUTION on.
-constexpr std::array<Graphics::Row, 5> kOfQuality{Graphics::kResolution, Graphics::kSmoothing, Graphics::kFilter, Graphics::kDistance,
-                                                  Graphics::kReflections};
-constexpr std::array<std::array<int, 5>, 4> kMixtures{{{75, 1, 0, 75, 128}, {100, 4, 0, 100, 128}, {100, 4, 4, 150, 256}, {150, 8, 16, 200, 512}}};
+constexpr std::array<Graphics::Row, 6> kOfQuality{Graphics::kResolution, Graphics::kSmoothing, Graphics::kFilter, Graphics::kDistance,
+                                                  Graphics::kReflections, Graphics::kShadows};
+constexpr std::array<std::array<int, 6>, 4> kMixtures{
+    {{75, 1, 0, 75, 128, 0}, {100, 4, 0, 100, 128, 1}, {100, 4, 4, 150, 256, 1}, {150, 8, 16, 200, 512, 2}}};
 
 struct Words {
     const char *key, *name, *help; // in the settings file; on the page
 };
 constexpr std::array<Words, Graphics::kRows> kWords{{
-    {"quality", "QUALITY", "Set the five rows from RESOLUTION on together."},
+    {"quality", "QUALITY", "Set the rows from RESOLUTION to SHADOWS together."},
     {"full_screen", "SCREEN", "Play in a window or on the full screen."},
     {"wide", "ASPECT", "WIDE shows more of the road at the sides."},
     {"frame_rate", "FRAME RATE", "120 is smoother on a 120 Hz screen. Uses more power."},
@@ -37,6 +40,8 @@ constexpr std::array<Words, Graphics::kRows> kWords{{
     {"filter", "TEXTURES", "Keep the road and walls clear in the distance."},
     {"distance", "DRAW DISTANCE", "How far the course is shown before the fog."},
     {"reflection", "REFLECTIONS", "Detail of what the cars' bodies reflect."},
+    {"shadow", "SHADOWS", "Shadows on the road in the shape of the cars."},
+    {"smoke", "TIRE SMOKE", "How much smoke sliding tires make."},
 }};
 
 } // namespace
@@ -53,6 +58,8 @@ std::span<const int> Graphics::choices(Row row)
     case kFilter: return kFilters;
     case kDistance: return kDistances;
     case kReflections: return kReflectionSizes;
+    case kShadows: return kShadowKinds;
+    case kSmoke: return kSmokes;
     case kRows: break;
     }
     return {};
@@ -76,6 +83,8 @@ int Graphics::value(Row row) const
     case kFilter: return filter;
     case kDistance: return distance;
     case kReflections: return reflection;
+    case kShadows: return shadow;
+    case kSmoke: return smoke;
     case kRows: break;
     }
     return 0;
@@ -97,6 +106,8 @@ void Graphics::set(Row row, int value)
     case kFilter: filter = value; break;
     case kDistance: distance = value; break;
     case kReflections: reflection = value; break;
+    case kShadows: shadow = value; break;
+    case kSmoke: smoke = value; break;
     case kRows: break;
     }
 }
@@ -136,6 +147,8 @@ std::string Graphics::text(Row row, int value)
     case kFilter: return value == 0 ? "ORIGINAL" : value == 1 ? "SMOOTH" : "SHARP " + std::to_string(value) + "x";
     case kDistance: return value == 100 ? "ORIGINAL" : std::to_string(value) + "%";
     case kReflections: return value == 128 ? "ORIGINAL" : value == 256 ? "HIGH" : "VERY HIGH";
+    case kShadows: return value == 0 ? "ORIGINAL" : value == 1 ? "HIGH" : "VERY HIGH";
+    case kSmoke: return value == 0 ? "OFF" : std::to_string(value) + "%";
     case kRows: break;
     }
     return {};

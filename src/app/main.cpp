@@ -510,6 +510,7 @@ int main(int argc, char** argv)
         PadInput input;
         KeyBindings keys = opt.extras ? KeyBindings::load(opt.keys) : KeyBindings::defaults();
         Extras extras = opt.extras ? Extras::load(opt.extras_file) : Extras{};
+        if (!opt.extras) extras.graphics.shadow = 0;
         if (std::error_code ec; kPhone && !std::filesystem::exists(opt.extras_file, ec)) { // the first start
             extras.graphics.wide = true;
             extras.graphics.resolution = 75; // of a phone's many pixels

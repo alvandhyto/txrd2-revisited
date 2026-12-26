@@ -44,12 +44,12 @@ enum Screen : std::size_t {
     kDeviceExtra, kDeviceTouch, kKeys, // KEYBOARD (ours): a fourth line for the device list, and the button page with keys in it
     kGameExtra, // UNITS (ours): an eleventh line for GAME CONFIG
     kViewExtra, // FPS COUNTER (ours): a third line for VIEW CONFIG
-    kIconsExtra, kGraphics, // GRAPHICS (ours): an eighth icon, and GAME CONFIG's page with other rows
+    kIconsExtra, kGraphics, kGraphicsExtra, // GRAPHICS (ours): an eighth icon, GAME CONFIG's page with other rows, and an eleventh for it
     kScreenCount
 };
 constexpr std::array<u32, kScreenCount> kScreenEntries{19509, 19510, 19512, 19513, 19514, 19515, 19519,
                                                        19511, 19516, 19518, 19511, 19511, 19518, 19513,
-                                                       19515, 19510, 19513};
+                                                       19515, 19510, 19513, 19513};
 
 // Animation slots and numbers (frontend.md §6.7).
 constexpr std::size_t kSlotIn = 1, kSlotOut = 2, kSlotLoop = 3, kSlotIconsIn2 = 5;
@@ -106,6 +106,7 @@ constexpr float kFpsLine = 208;
 constexpr const char* kGraphicsName = "GRAPHICS";
 constexpr const char* kGraphicsHelp = "Change how the game is drawn.";
 constexpr int kGraphicsPlace = 4;
+constexpr Rgba kSliderColour{232, 176, 32, 255}; // of the page's highlighted words
 constexpr float kIconStep = 72, kIconSize = 64, kIconsLeft = 32, kIconsTop = 184; // [C: 19,510]
 constexpr int kIconPixels = 64; // as the icons beside it: a finer one stands out
 constexpr float kTabLeft = 56, kTabTop = 24; // of the section's name [C: 19,512]
@@ -340,7 +341,7 @@ private:
         case OptionState::Device: screen(kDeviceExtra).advance(kSlotOut); screen(kDeviceTouch).advance(kSlotOut); return screen(kDevice).advance(kSlotOut);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotOut);
         case OptionState::Graphics:
-        case OptionState::Touch: return screen(kGraphics).advance(kSlotOut);
+        case OptionState::Touch: screen(kGraphicsExtra).advance(kSlotOut); return screen(kGraphics).advance(kSlotOut);
         case OptionState::Pad: return screen(kPad).advance(kSlotOut);
         case OptionState::Buttons: return screen(kButtons).advance(kSlotOut);
         case OptionState::DefaultAsk: return yes_no_.close();
@@ -466,7 +467,7 @@ private:
         case OptionState::Device: screen(kDeviceExtra).advance(kSlotIn); screen(kDeviceTouch).advance(kSlotIn); return screen(kDevice).advance(kSlotIn);
         case OptionState::Keyboard: return screen(kKeys).advance(kSlotIn);
         case OptionState::Graphics:
-        case OptionState::Touch: return screen(kGraphics).advance(kSlotIn);
+        case OptionState::Touch: screen(kGraphicsExtra).advance(kSlotIn); return screen(kGraphics).advance(kSlotIn);
         case OptionState::Pad: return screen(kPad).advance(kSlotIn);
         case OptionState::Buttons: return screen(kButtons).advance(kSlotIn);
         default: return false;
@@ -556,8 +557,8 @@ private:
             return;
         case OptionState::Graphics:
         case OptionState::Touch: {
-            constexpr float kFirst = 68, kLine = 32, kHigh = 26; // as draw_rows() has them
-            lines({32, kFirst, 560, kFirst + kHigh}, kLine, row_count(), row_here(), opens(row_here()) ? kPadCross : kPadRight);
+            constexpr float kFirst = 68, kHigh = 26; // as draw_rows() has them
+            lines({32, kFirst, 560, kFirst + kHigh}, row_step(), row_count(), row_here(), opens(row_here()) ? kPadCross : kPadRight);
             return;
         }
         default: return; // their own cursors tell it
@@ -825,6 +826,7 @@ private:
     bool on_touch_page() const { return menu_->state() == OptionState::Touch; }
     int row_count() const { return on_touch_page() ? static_cast<int>(TouchSettings::kRows) : static_cast<int>(Graphics::kRows); }
     int row_here() const { return on_touch_page() ? menu_->touch_row() : menu_->graphics_row(); }
+    float row_step() const { return row_count() > OptionMenu::kGameRows ? kCloseLines : 32.0f; } // [C: 19,513] for ten
     bool opens(int n) const { return on_touch_page() && n == TouchSettings::kLayout; }
     const char* row_name(int n) const
     {
@@ -842,8 +844,17 @@ private:
         ScreenView& s = screen(kGraphics);
         s.play(kSlotIn, anim(kGameIn), false);
         s.play(kSlotOut, anim(kGameOut), false);
-        for (const i32 id : {162, 163}) s.set_visible(item(kGraphics, id), false);
-        for (int r = 0; r < OptionMenu::kGameRows; ++r) s.set_visible(item(kGraphics, 151 + r), r < row_count());
+        ScreenView& e = screen(kGraphicsExtra); // its first line stands under the others
+        e.play(kSlotIn, anim(kGameIn), false);
+        e.play(kSlotOut, anim(kGameOut), false);
+        for (const Screen of : {kGraphics, kGraphicsExtra})
+            for (const i32 id : {kGameFrames, kGameCircles}) screen(of).set_visible(item(of, id), false);
+        for (int r = 0; r < OptionMenu::kGameRows; ++r) {
+            s.set_visible(item(kGraphics, 151 + r), r < row_count());
+            for (const i32 first : kLineGroups) s.set_property(item(kGraphics, first + r), kYProperty, row_step() * static_cast<float>(r));
+            e.set_visible(item(kGraphicsExtra, 151 + r), r == 0 && row_count() > OptionMenu::kGameRows);
+        }
+        for (const i32 first : kLineGroups) e.set_property(item(kGraphicsExtra, first), kYProperty, row_step() * OptionMenu::kGameRows);
         if (!on_touch_page()) screen(kTab).set_visible(item(kTab, kTabName), tab_ == nullptr); // ours has the name
         screen(kDefault).play(kSlotLoop, anim(kDefaultLoop), true);
     }
@@ -855,8 +866,11 @@ private:
         advance_default();
         for (int r = 0; r < OptionMenu::kGameRows; ++r) {
             s.set_visible(item(kGraphics, 111 + r), active && r == row_here());
-            set_text(s, 3 * r + 2, active && r < row_count() ? ascii_to_glyphs(row_name(r)) : std::vector<u16>{}, false);
+            set_text(s, r < 9 ? 3 * r + 2 : 30, active && r < row_count() ? ascii_to_glyphs(row_name(r)) : std::vector<u16>{}, false); // the tenth has three settings
         }
+        ScreenView& e = screen(kGraphicsExtra);
+        for (int r = 0; r < OptionMenu::kGameRows; ++r) e.set_visible(item(kGraphicsExtra, 111 + r), active && r == 0 && row_here() == OptionMenu::kGameRows);
+        set_text(e, 2, active && row_count() > OptionMenu::kGameRows ? ascii_to_glyphs(row_name(OptionMenu::kGameRows)) : std::vector<u16>{}, false);
         own_help_ = on_touch_page() ? TouchSettings::help(static_cast<TouchSettings::Row>(menu_->touch_row()))
                                     : Graphics::help(static_cast<Graphics::Row>(menu_->graphics_row()));
     }
@@ -879,12 +893,22 @@ private:
     void draw_rows(Renderer2D& r)
     {
         draw_with_default(r, kGraphics);
+        screens_[kGraphicsExtra].draw(r, fe_->text);
         if (!idle() || !fe_->text || (on_touch_page() ? !touch_ : !graphics_)) return;
-        constexpr int kLeft = 336, kRight = 560, kFirst = 73, kLine = 32, kArrow = 16; // px, of GAME CONFIG's page
+        constexpr int kLeft = 336, kRight = 560, kFirst = 73, kArrow = 16, kSliderRight = 480; // px, of GAME CONFIG's page
         constexpr u32 kCentred = 0x12, kAtLeft = 0x11, kAtRight = 0x14;
         for (int n = 0; n < row_count(); ++n) {
-            const int y = kFirst + kLine * n;
-            fe_->text->draw({kLeft, y, kRight, y + 16, 0, kCentred, 1, kHighlightPalette}, ascii_to_glyphs(row_text(n)));
+            const int y = kFirst + static_cast<int>(row_step()) * n;
+            const bool slider = !on_touch_page() && n == Graphics::kSmoke;
+            fe_->text->draw({slider ? kSliderRight : kLeft, y, slider ? kRight - kArrow : kRight, y + 16, 0, kCentred, 1, kHighlightPalette}, ascii_to_glyphs(row_text(n)));
+            if (slider) {
+                constexpr float kX = kLeft + 24, kWide = kSliderRight - kX, kHigh = 6;
+                const auto choices = Graphics::choices(Graphics::kSmoke);
+                const float share = static_cast<float>(std::ranges::find(choices, graphics_->smoke) - choices.begin()) / static_cast<float>(choices.size() - 1);
+                const float top = static_cast<float>(y) + 5;
+                r.fill(kX, top, kWide, kHigh, {0, 0, 0, 160});
+                r.fill(kX + 1, top + 1, (kWide - 2) * share, kHigh - 2, kSliderColour);
+            }
             if (n != row_here() || opens(n)) continue;
             fe_->text->draw({kLeft, y, kLeft + kArrow, y + 16, 0, kAtLeft, 1, 0}, ascii_to_glyphs("<"));
             fe_->text->draw({kRight - kArrow, y, kRight, y + 16, 0, kAtRight, 1, 0}, ascii_to_glyphs(">"));

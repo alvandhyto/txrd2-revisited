@@ -16,7 +16,7 @@ namespace {
 
 #include "render/shaders/shaders.inc"
 
-constexpr u32 kMostEffects = (800 + 2 * 4 * 250) * 6; // corners: all squares the game has for them (0x32F6C0), and two cars' marks
+constexpr u32 kMostEffects = (5 * 800 + 2 * 4 * 250) * 6; // corners: all squares the game has for them (0x32F6C0), five times for GRAPHICS' TIRE SMOKE, and two cars' marks
 constexpr float kSpritesBeyond = 70.0f; // sprites are drawn up to this much past the draw distance
 
 struct ViewBlock { // course.vert

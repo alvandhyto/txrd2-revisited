@@ -43,6 +43,8 @@ struct CarReflection {
     float shine = 0, power = 1;        // the highlights of CarLight's lights
 };
 
+constexpr u32 kCarVertexSize = 72; // bytes
+
 class GpuCarRenderer {
 public:
     // nullptr if the device can't run it (no shader format we ship, a pipeline fails to build).
@@ -63,6 +65,9 @@ public:
     // image and shadow (raster_car_showroom), or the model alone (raster_car_scene).
     SDL_GPUTexture* draw(const Camera3D& cam, float yaw, u32 width, u32 height, bool floor = true);
 
+    // The shadow of a driven or parked car, by GRAPHICS' SHADOWS from its own shape: before the pictures that draw_on_road()
+    // draws it in, each time the car has moved. Else those have the original's shadows. `dull`: no clear sun.
+    void cast_shadow(const std::array<PartPlace, kCarParts>& parts, bool dull);
     // A driven car (CarUse::Driven or Parked) into a picture that is being drawn, by the same device and with
     // the depth of a course. `parts` by CarPart.
     void draw_on_road(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const CourseCamera& camera,

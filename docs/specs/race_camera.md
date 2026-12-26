@@ -74,7 +74,7 @@ leaving none:
   night dump has 70 of 128 for the byte 200, which is 0.7 [C].
 
 Ours leaves a hundredth of the model's height standing, so that no two layers lie in one plane [I]. Code: `shadow_places()`,
-`shadow_strength()` in `src/game/car_lamps.*`.
+`shadow_strength()` in `src/game/car_lamps.*`. By GRAPHICS' SHADOWS the car's own shape is drawn instead (dev/RENDER3D.md).
 
 ## 5. The light [C]
 

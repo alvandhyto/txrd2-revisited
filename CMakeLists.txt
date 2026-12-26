@@ -292,6 +292,7 @@ if(TXRD2R_BUILD_APP)
         src/menu/touch_view.cpp
         src/render/renderer2d.cpp
         src/render/gpu_car.cpp
+        src/render/gpu_shadow.cpp
         src/render/gpu_course.cpp
         src/render/gpu_prize.cpp
         src/render/gpu_tools.cpp

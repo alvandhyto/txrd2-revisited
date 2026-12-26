@@ -308,7 +308,8 @@ public:
         for (Driven* d : run_->cars()) {
             d->lamps->frame(d->racer.lit);
             d->flames.frame(d->car.gauge_paid, d->car.gauge_gain.v);
-            d->thrown.frame(tyres_of(d->car, d->on->footing), {table_row(ctx.test_run.course), ctx.test_run.weather, d->record[kMudflaps] != 0});
+            d->thrown.frame(tyres_of(d->car, d->on->footing), {table_row(ctx.test_run.course), ctx.test_run.weather, d->record[kMudflaps] != 0, false,
+                                                                          static_cast<float>(ctx.renderer.graphics().smoke) / 100});
         }
         if (started && over_ == 0) {
             const auto& under = run_->me.on->footing.tracker;
@@ -384,6 +385,7 @@ public:
         CarReflection reflection{nullptr, air_.reflected, air_.shine, air_.shine_power()};
         gpu_course_->point_at(run_->referee->tally(own_).shown_gate);
         if (!drawn.empty()) reflection.picture = gpu_course_->draw_reflection(reflection_at(seen.centre, seen.camera));
+        for (const Drawn& d : drawn) d.car->gpu->cast_shadow(d.parts, ctx.test_run.weather != 0);
         // The glows of the lamps turn to the camera; what they were made for is drawn before they turn again.
         const auto turn_glows = [&](const CourseCamera& to) {
             for (const Drawn& d : drawn) {

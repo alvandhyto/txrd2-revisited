@@ -72,6 +72,23 @@ TXRD2R_TEST(tyre_effects_smoke_comes_and_goes)
     CHECK(e.puffs().empty());
 }
 
+TXRD2R_TEST(tyre_effects_as_much_smoke_as_wished)
+{
+    const auto left_after = [](float smoke) {
+        TyreEffects e;
+        TyreEffects::Setting setting;
+        setting.smoke = smoke;
+        for (int i = 0; i < 31; ++i) e.frame(sliding(30), setting);
+        return of(e, Kind::Smoke);
+    };
+    const auto original = left_after(1), thin = left_after(0.5F);
+    const std::size_t thick = left_after(3).size();
+    CHECK(left_after(0).empty() && thick >= 3 * original.size() && thick <= 3 * original.size() + 3); // the parts of a puff add up
+    CHECK(thin.size() == original.size());
+    for (std::size_t i = 0; i < thin.size() && i < original.size(); ++i)
+        CHECK(thin[i].at == original[i].at && std::fabs(thin[i].alpha - original[i].alpha / 2) < 1e-5F);
+}
+
 TXRD2R_TEST(tyre_effects_puff_grows_and_rises)
 {
     TyreEffects e;

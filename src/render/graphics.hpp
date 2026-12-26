@@ -9,7 +9,7 @@
 namespace txrd2r {
 
 struct Graphics {
-    enum Row { kQuality, kScreen, kAspect, kFrameRate, kResolution, kSmoothing, kFilter, kDistance, kReflections, kRows };
+    enum Row { kQuality, kScreen, kAspect, kFrameRate, kResolution, kSmoothing, kFilter, kDistance, kReflections, kShadows, kSmoke, kRows };
     enum Quality { kLow, kStandard, kHigh, kUltra, kCustom }; // the last can't be chosen: it stands for any other mixture
 
     bool full_screen = false;
@@ -20,6 +20,8 @@ struct Graphics {
     int filter = 0;        // of pictures on surfaces: 0 as the game, 1 with smaller copies, more: that many samples along a slope
     int distance = 100;    // how far a course is drawn and its fog reaches, percent of the game's
     int reflection = 128;  // the size of what a car reflects, pixels; the game's is 128
+    int shadow = 1;        // of cars on the road: 0 the game's own models, 1 of the car's shape, 2 finer
+    int smoke = 100;       // of sliding tyres, percent of the game's
 
     bool operator==(const Graphics&) const = default;
 

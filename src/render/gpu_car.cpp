@@ -3,6 +3,7 @@
 #include "base/log.hpp"
 #include "render/car_scene.hpp"
 #include "render/gpu_course.hpp"
+#include "render/gpu_shadow.hpp"
 #include "render/gpu_tools.hpp"
 
 #include <SDL3/SDL_gpu.h>
@@ -28,7 +29,7 @@ struct Vertex {
     float params[4]; // gloss, environment share, tint, flags
     float face[3];   // the triangle's normal by its winding (back-face test, SceneTri::face)
 };
-static_assert(sizeof(Vertex) == 18 * sizeof(float));
+static_assert(sizeof(Vertex) == kCarVertexSize && offsetof(Vertex, pos) == 0);
 
 constexpr float kUnlit = 1, kAdditive = 2, kClear = 4, kGlass = 8, kCull = 16, kOver = 32; // car.frag
 
@@ -110,6 +111,13 @@ struct GpuCarRenderer::Impl : GpuTools {
     float floor_y = 0, bbox_min[3]{}, bbox_max[3]{};
     float light_ambient = 0, light_colour = 0; // CarScene
 
+    // on the road
+    std::unique_ptr<GpuShadow> shape_shadow; // none: the original's
+    bool shadow_cast = false;                // its picture is there
+    std::vector<GpuShadow::Run> casters;
+    std::array<float, 3> casters_low{}, casters_high{}; // the body's
+    std::array<float, 2> shadow_alpha{};     // of the original's two inside, the one from above and the sun's
+
     // per size
     SDL_GPUTexture* msaa = nullptr;
     SDL_GPUTexture* depth = nullptr;
@@ -140,6 +148,8 @@ struct GpuCarRenderer::Impl : GpuTools {
         images.clear();
         alpha_test.clear();
         ranges.clear();
+        casters.clear();
+        shadow_cast = false;
     }
     void release_targets()
     {
@@ -148,6 +158,31 @@ struct GpuCarRenderer::Impl : GpuTools {
         if (resolved) SDL_ReleaseGPUTexture(dev, resolved);
         msaa = depth = resolved = nullptr;
         width = height = 0;
+    }
+
+    // What throws the shadow: all that is solid or glass, not what only shines or lies on the paint.
+    void find_casters(const CarScene& scene, const std::vector<u32>& order)
+    {
+        casters_low.fill(1e9f);
+        casters_high.fill(-1e9f);
+        shadow_alpha = {};
+        for (u32 n = 0; n < order.size(); ++n) {
+            const SceneTri& t = scene.tris[order[n]];
+            if (t.part >= kShadowPart) {
+                float& most = shadow_alpha[t.part - kShadowPart];
+                for (const float a : t.valpha) most = std::max(most, a);
+                continue;
+            }
+            if ((t.additive && !t.clear) || t.over || t.lamp != kNoLamp) continue;
+            if (casters.empty() || casters.back().part != t.part || casters.back().first + casters.back().count != 3 * n) casters.push_back({t.part, 3 * n, 0});
+            casters.back().count += 3;
+            if (t.part != kBodyPart) continue;
+            for (const auto& p : t.pos)
+                for (std::size_t k = 0; k < 3; ++k) {
+                    casters_low[k] = std::min(casters_low[k], p[k]);
+                    casters_high[k] = std::max(casters_high[k], p[k]);
+                }
+        }
     }
 
     // The scene's triangles, with the camera already pushed (`wanted` may push another before a run). `sb.mode` is filled in.
@@ -268,6 +303,11 @@ std::unique_ptr<GpuCarRenderer> GpuCarRenderer::create(SDL_GPUDevice* device, bo
     for (SDL_GPUShader* s : {car_vs, car_fs, sh_vs, sh_fs, veil_vs, veil_fs}) if (s) SDL_ReleaseGPUShader(device, s);
     if (!impl->solid || !impl->blended || !impl->shadow || !impl->veil) return nullptr;
 
+    if (on_road && graphics.shadow > 0) {
+        impl->shape_shadow = GpuShadow::create(*impl, graphics.shadow > 1);
+        if (!impl->shape_shadow) TXRD2R_LOG_ERROR("GPU car: no shadow of its own shape");
+    }
+
     SDL_GPUSamplerCreateInfo si{};
     si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
     si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
@@ -345,6 +385,7 @@ bool GpuCarRenderer::set_scene(const CarScene& scene)
         add_vertices(t, verts);
         m.ranges.back().count += 3;
     }
+    if (m.shape_shadow) m.find_casters(scene, order);
     if (!verts.empty()) {
         SDL_GPUBufferCreateInfo bi{};
         bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
@@ -403,12 +444,20 @@ static void eye_in(const PartPlace& p, const std::array<float, 3>& eye, float ou
     }
 }
 
+void GpuCarRenderer::cast_shadow(const std::array<PartPlace, kCarParts>& parts, bool dull)
+{
+    Impl& m = *impl_;
+    m.shadow_cast = m.shape_shadow && m.vertices && !m.casters.empty() && m.shadow_alpha[0] > 0 &&
+                    m.shape_shadow->cast({m.vertices, m.casters, m.casters_low, m.casters_high, m.shadow_alpha[1], m.shadow_alpha[0]}, parts, dull);
+}
+
 void GpuCarRenderer::draw_on_road(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const CourseCamera& camera,
                                   const std::array<PartPlace, kCarParts>& parts, const CarLight& light,
                                   const LampLevels& lamps, const CarReflection& reflection)
 {
     const Impl& m = *impl_;
     if (!m.vertices) return;
+    if (m.shadow_cast) m.shape_shadow->lay(cmd, pass, camera);
     ShadeBlock sb{};
     if (reflection.picture) {
         sb.reflection[0] = reflection.level;
@@ -419,7 +468,7 @@ void GpuCarRenderer::draw_on_road(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     // Every part is drawn in its own axes, with the camera and the lights brought there.
     m.draw_ranges(cmd, pass, sb, [&](const Range& r) {
         const PartPlace& p = parts[r.part];
-        if (!p.shown) return false;
+        if (!p.shown || (m.shadow_cast && r.part >= kShadowPart)) return false;
         sb.mode[3] = p.strength;
         if (pushed == r.part) return true;
         pushed = r.part;

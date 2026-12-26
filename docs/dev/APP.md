@@ -339,18 +339,18 @@ how many pictures reached the window in the last half second, as a rate (`src/me
 everything. With the touch controls it can be moved (TOUCH.md).
 
 ### Graphics settings
-An addition of the port (2026-12-24); to begin with everything is drawn as before, and `--no-extras` leaves the page out.
+An addition of the port (2026-12-24); to begin with everything but the cars' shadows (since 2026-12-26) is drawn as the game does, and `--no-extras` leaves the page out.
 - **The icon.** GRAPHICS is an eighth one in GAME OPTION, after VIEW CONFIG (2026-12-25; before that a row of VIEW CONFIG). There is just room for it:
   the three that follow move on by one, and a second copy of screen 19,510 has the square and its frame. The picture is ours
   (`src/menu/option_pictures.*`), 64x64 pixels like the original icons: at 256x256 it looked too sharp beside them. So are the letters of the page's tab, GRAPHICS; the band under them is that of 19,512's own tabs.
-- **The page.** GAME CONFIG's screen 19,513 without its ON and OFF, nine rows with our
-  words. Left and right change a row, which counts at once; R1 DEFAULT and ALL DEFAULT go back to the start. `src/render/graphics.*` has the rows, what they
+- **The page.** GAME CONFIG's screen 19,513 without its ON and OFF, eleven rows with our
+  words, as close together as with UNITS; the last is the first line of a second copy of the screen. Left and right change a row, which counts at once; R1 DEFAULT and ALL DEFAULT go back to the start. `src/render/graphics.*` has the rows, what they
   can be, their words and their lines in `extras.txt`; `OptionMenu` the input. `--graphics name=value` sets one for a run.
 - **When it shows.** SCREEN, ASPECT and FRAME RATE at once, the others in the next race, lot or car that is loaded.
 
 | Row | Choices | What it does |
 |---|---|---|
-| QUALITY | LOW, STANDARD, HIGH, ULTRA | sets the five rows from RESOLUTION on; CUSTOM when they are another mixture |
+| QUALITY | LOW, STANDARD, HIGH, ULTRA | sets the six rows from RESOLUTION to SHADOWS; CUSTOM when they are another mixture |
 | SCREEN | WINDOW, FULL | the system's own way to full screen changes it too |
 | ASPECT | 4:3, WIDE | see below; the window changes its shape with it |
 | FRAME RATE | 60, 120 FPS | see "More pictures than ticks"; QUALITY leaves it alone |
@@ -359,6 +359,8 @@ An addition of the port (2026-12-24); to begin with everything is drawn as befor
 | TEXTURES | ORIGINAL, SMOOTH, SHARP 4x, 16x | smaller copies of a picture for the distance (`GpuTools::surface`), and samples along a slope. The game has neither. Pictures with holes keep how much of them is filled, and only get two smaller copies, or wire fences would vanish |
 | DRAW DISTANCE | 75 to 200 % | how far a course is drawn, with the fog's start and end (`CourseAtmosphere::reach`), also in the mirror |
 | REFLECTIONS | 128, 256, 512 px | the picture of the surroundings on the cars; the game's is 128 |
+| SHADOWS | ORIGINAL, HIGH, VERY HIGH | in races and lots: the game's two models, whose edges show (`--no-extras` has these), or the car's own shape, softened (RENDER3D.md "The shadow of the car's own shape"). HIGH to begin with |
+| TIRE SMOKE | OFF, 25 to 500 % | of sliding tyres only, not dust or spray. Under 100 % the puffs are thinner, above there are more of them (`TyreEffects::Setting::smoke`). A slider; QUALITY leaves it alone |
 
 - **WIDE.** Races and the parking lots fill the window, whatever its shape; the height shows what it did, and there is more at the sides
   (`CourseCamera::widened`). A window narrower than 4:3 stays as it was. `Renderer2D::put` says where the 640x448 space lies: in the 4:3 area alone (all menus, movies and results), or in the

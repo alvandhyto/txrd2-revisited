@@ -1,6 +1,7 @@
 # 3D rendering (our implementation)
 
 Changelog
+- 2026-12-26: "The shadow of the car's own shape", for GRAPHICS' SHADOWS.
 - 2026-12-26: all that tyres throw up and leave behind (specs/race_effects.md §3 to §5): `effects_seen` makes the triangles, in batches by picture and
   blend, `GpuCourseRenderer::set_effects` uploads them. Marks are drawn under the cars, the rest over them. (It replaces `smoke_triangles` and `set_smoke`.)
 - 2026-12-24: the smoke of sliding tyres (specs/race_effects.md §3): `smoke_triangles` turns the squares to a camera, `GpuCourseRenderer::set_smoke`
@@ -183,6 +184,18 @@ Changelog
   own (`PartPlace`), and the light is the course's (`CarLight`, specs/race_camera.md §4 and §5).
 
 The settings that change how all this is drawn (resolution, samples, filter, distance, reflections, widescreen) are in dev/APP.md "Graphics settings".
+
+## The shadow of the car's own shape
+An addition of the port (2026-12-26), `src/render/gpu_shadow.*`: the original's shadow of the sun is a coarse shell with hard edges. SHADOWS at
+ORIGINAL still draws the game's two models (specs/race_camera.md §4). Otherwise, for each car and picture:
+1. `shadow_cast`: the car's solid and glass triangles, wheels too, are thrown onto the plane of the road, into a picture of that piece of it
+   (512 x 320, VERY HIGH 1024 x 640, 4 samples). The places of the original's two shadows (`shadow_places`) say how, so the plane, the way of the light and
+   the strengths are the game's. Red and green hold the sun's shadow, blue and alpha the one from straight above: whether something is there, and how low.
+2. `shadow_soften`: both are softened, the more the higher the thing is that throws them, and put together. Smaller copies of the picture keep that
+   smooth with few samples. The sun's is softer in dull weather. How soft is by eye.
+3. `shadow_lay`: one rectangle on the road, tested against the depth like the original's.
+Only the third step depends on the window's size. The shadow falls on the plane of the road alone, not on walls or other cars. The dealers and the garage keep the
+game's soft sheet. If the device can't, the original's are drawn.
 
 ## Placeholders and known gaps (each also marked in code)
 - Lamp parts are off, as in the game's garage (car_model.md §10 "Lamps"); part 16 is not drawn.

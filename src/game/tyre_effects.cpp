@@ -155,7 +155,11 @@ void TyreEffects::throw_dry(const std::array<Tyre, 4>& tyres, const Setting& set
         sum += m;
         const Vec3 at{t.place[0], t.place[1] + t.gap, t.place[2]};
         const bool road = is_road(t.surface);
-        if (t.on_ground && road && slide > 0) emit(from(i, Smoke), Smoke, 0.5f + slide / 6, 1.3f, at);
+        if (t.on_ground && road && slide > 0 && setting.smoke > 0) {
+            Emitter& e = from(i, Smoke);
+            const int count = emit(e, Smoke, (0.5f + slide / 6) * std::max(setting.smoke, 1.0f), 1.3f, at);
+            for (std::size_t n = e.left.size() - static_cast<std::size_t>(count); n < e.left.size(); ++n) e.left[n].alpha = std::min(setting.smoke, 1.0f);
+        }
         if (t.on_ground && t.surface == kLoose) {
             emit(from(i, loose), loose, 0.41667f * m * kept, strength(0.8f, m), at);
             dirt_[i] = std::min(dirt_[i] + 1, kMostDirt);
@@ -264,7 +268,7 @@ std::vector<std::vector<TyreEffects::Puff>> TyreEffects::puffs(float ago) const
             const Vec3 at{p.at[0] - ago * p.step[0], p.at[1] - ago * p.step[1], p.at[2] - ago * p.step[2]};
             const float half = look.half[0].age == kNoTrack ? p.half : p.strength * at_age(look.half, age);
             const float turn = (static_cast<float>(p.turn) - ago * static_cast<float>(p.turning)) * 360 / 256 * kDegree;
-            cloud.push_back({at, half, turn, at_age(look.alpha, age) / 128 * (1 - gone * gone * gone), kind});
+            cloud.push_back({at, half, turn, p.alpha * at_age(look.alpha, age) / 128 * (1 - gone * gone * gone), kind});
         }
         if (!cloud.empty()) out.push_back(std::move(cloud));
     }

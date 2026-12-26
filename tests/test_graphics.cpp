@@ -36,7 +36,8 @@ void press(OptionMenu& m, MenuCode code)
 TXRD2R_TEST(graphics_begin_as_the_game)
 {
     const Graphics g;
-    CHECK(!g.full_screen && !g.wide && g.frame_rate == 60 && g.resolution == 100 && g.filter == 0 && g.distance == 100 && g.reflection == 128);
+    CHECK(!g.full_screen && !g.wide && g.frame_rate == 60 && g.resolution == 100 && g.filter == 0 && g.distance == 100 && g.reflection == 128 && g.smoke == 100);
+    CHECK(g.shadow == 1); // but for the cars' shadows
     CHECK(g.value(Graphics::kQuality) == Graphics::kStandard);
 }
 
@@ -46,8 +47,9 @@ TXRD2R_TEST(graphics_quality_sets_the_rows_under_it)
         Graphics g;
         g.wide = true;
         g.frame_rate = 120;
+        g.smoke = 250;
         g.set(Graphics::kQuality, q);
-        CHECK(g.frame_rate == 120 && g.value(Graphics::kQuality) == q && g.wide && !g.full_screen);
+        CHECK(g.frame_rate == 120 && g.smoke == 250 && g.value(Graphics::kQuality) == q && g.wide && !g.full_screen);
     }
     Graphics g;
     g.set(Graphics::kDistance, 200);
@@ -85,6 +87,8 @@ TXRD2R_TEST(graphics_are_kept_as_text)
     g.set(Graphics::kQuality, Graphics::kUltra);
     g.wide = g.full_screen = true;
     g.set(Graphics::kFrameRate, 120);
+    g.set(Graphics::kShadows, 0);
+    g.set(Graphics::kSmoke, 450);
     CHECK(from_text(g.to_text()) == g);
     CHECK(from_text(Graphics{}.to_text()) == Graphics{});
     CHECK(from_text("resolution = 9999 distance = far samples = 3 wide = 1x") == Graphics{});

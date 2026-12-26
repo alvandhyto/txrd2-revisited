@@ -13,7 +13,8 @@ import argparse, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'render', 'shaders')
-SHADERS = ['car.vert', 'car.frag', 'shadow.vert', 'shadow.frag', 'veil.vert', 'veil.frag',
+SHADERS = ['car.vert', 'car.frag', 'shadow.vert', 'shadow.frag', 'shadow_cast.vert', 'shadow_cast.frag',
+           'shadow_soften.vert', 'shadow_soften.frag', 'shadow_lay.vert', 'shadow_lay.frag', 'veil.vert', 'veil.frag',
            'course.vert', 'course.frag', 'sun.vert', 'sun.frag', 'prize.vert', 'prize.frag']
 
 
