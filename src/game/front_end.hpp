@@ -88,6 +88,8 @@ public:
     virtual void draw(GameContext& ctx, FrontEnd& fe) = 0;
     // False while the save is between two steps of one thing, such as a car that is in the garage and not paid for yet.
     virtual bool settled() const { return true; }
+    // The state it is in, by the game's numbers, for the pages whose music goes by it (menu_music.hpp).
+    virtual int state_number() const { return 0; }
 };
 
 inline constexpr int kMainMenuPage = 15;

@@ -72,4 +72,5 @@ What lives where in BUILD.DAT: [CONTENT_MAP.md](CONTENT_MAP.md).
 | Screen files (menus, HUD) | [formats/screen.md](formats/screen.md) | container, layout, picture slots (table A) decoded (622 entries) |
 | Music stream (entries 3,026, 3,027) | [formats/music.md](formats/music.md) | index and stream decoded, checked against movie PCM; track choice per page open |
 | Sound banks (`IECS` HD + BD) | [formats/sound_bank.md](formats/sound_bank.md) | all 71 banks decode; ADPCM sounds play; envelopes and volume rules open |
+| Sequences (`IECS` SQ) | [formats/sequence.md](formats/sequence.md) | the front end's four songs decode and play |
 | `.PSS` movies | [formats/pss.md](formats/pss.md) | video decodes (own MPEG-2 decoder); audio is 48 kHz stereo PCM |

@@ -20,14 +20,17 @@ struct BankSample {
     i32 vag = -1;
     u8 base_note = 60;
     u8 pan = 0x40;
+    i8 detune = 0;      // in 1/128 of a semitone
     u8 volume = 0x7F;
     u16 fade = 0;       // the sound chip's own word for what follows the sustained level
+    bool echoes = false; // it goes into the sound chip's effect as well
 };
 
 struct BankSplit {
     i32 sample_set = -1;
     u8 note_low = 0, note_high = 127;
     u8 volume = 0x7F, pan = 0x40;
+    i8 transpose = 0, detune = 0;   // semitones, 1/128 of one
     u16 bend_down = 0, bend_up = 0; // how far the pitch bend goes, in 1/128 of a semitone
 };
 
@@ -65,6 +68,8 @@ VoiceLevels voice_levels(const BankProgram& program, const BankSplit& split, con
 double voice_pitch(const BankSplit& split, const BankSample& sample, int note, int bend = kBendCentre);
 // How long a voice takes from full to silence once its note ends, s; nothing when it falls in the other, curved way.
 std::optional<float> release_time(const BankSample& sample);
+// How long a held note takes to get to 1/e of its level as it goes on; nothing when it keeps it.
+std::optional<float> sustain_time(const BankSample& sample);
 
 // sound_bank.md §3: decodes ADPCM frames from `data` until a frame with the end flag or the end of the data.
 std::vector<i16> decode_vag(const u8* data, std::size_t size);

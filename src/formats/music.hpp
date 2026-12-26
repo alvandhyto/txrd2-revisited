@@ -11,6 +11,10 @@
 namespace txrd2r {
 
 inline constexpr std::size_t kMusicIndexEntry = 3026, kMusicStreamEntry = 3027;
+// The tracks from this number on aren't in the index: they are the front end's songs (sequence.md §1), whose banks, headers first, and
+// then their notes start at this entry.
+inline constexpr int kFirstSong = 71;
+inline constexpr std::size_t kSongs = 4, kSongEntries = 3014;
 // music.md §2: blocks of 0x2000 bytes per channel, left then right.
 inline constexpr std::size_t kMusicInterleave = 0x2000;
 

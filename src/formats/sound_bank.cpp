@@ -62,9 +62,11 @@ std::optional<SoundBank> SoundBank::decode(const std::vector<u8>& d, std::size_t
         if (in(o, 42)) {
             s.vag = read_le16(&d[o]);
             s.base_note = d[o + 0x0B];
+            s.detune = static_cast<i8>(d[o + 0x0C]);
             s.pan = d[o + 0x0D];
             s.volume = d[o + 0x10];
             s.fade = read_le16(&d[o + 0x14]);
+            s.echoes = (d[o + 0x29] & 0x0C) != 0;
         }
         b.samples.push_back(s);
     }
@@ -97,6 +99,8 @@ std::optional<SoundBank> SoundBank::decode(const std::vector<u8>& d, std::size_t
                 sp.bend_up = read_le16(&d[s + 8]);
                 sp.volume = d[s + 0x10];
                 sp.pan = d[s + 0x11];
+                sp.transpose = static_cast<i8>(d[s + 0x12]);
+                sp.detune = static_cast<i8>(d[s + 0x13]);
                 p.splits.push_back(sp);
             }
         }
@@ -122,7 +126,7 @@ double voice_pitch(const BankSplit& split, const BankSample& sample, int note, i
 {
     const int off = std::clamp(bend, 0, 2 * kBendCentre - 1) - kBendCentre;
     const int fine = off * (off < 0 ? split.bend_down : split.bend_up) / kBendCentre;
-    return std::exp2(((note - sample.base_note) * 128 + fine) / (12.0 * 128));
+    return std::exp2(((note + split.transpose - sample.base_note) * 128 + split.detune + sample.detune + fine) / (12.0 * 128));
 }
 
 std::optional<float> release_time(const BankSample& sample)
@@ -130,6 +134,14 @@ std::optional<float> release_time(const BankSample& sample)
     if (sample.fade & 0x20) return std::nullopt;
     const int rate = sample.fade & 0x1F; // each step twice as slow as the one before; 11 takes 8 of 32,768 a sample
     return std::ldexp(32768.0f / 8, rate - 11) / 48000.0f;
+}
+
+std::optional<float> sustain_time(const BankSample& sample)
+{
+    // Bit 15 the curved way, bit 14 downwards, bits 8 to 12 a rate as above, bits 6 and 7 the step, 8 less this many.
+    if ((sample.fade & 0xC000) != 0xC000) return std::nullopt;
+    const int rate = sample.fade >> 8 & 0x1F, step = 8 - (sample.fade >> 6 & 3);
+    return std::ldexp(32768.0f / static_cast<float>(step), rate - 11) / 48000.0f;
 }
 
 namespace {

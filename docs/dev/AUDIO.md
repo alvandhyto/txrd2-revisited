@@ -31,9 +31,11 @@ Menu sound effects, movie sound and music.
 - Music (`src/audio/music_player.cpp`): the track index is loaded once; each game tick tops the mixer's music
   queue up to half a second by reading whole blocks (2 × 0x2000 bytes) straight from the 1.1 GB stream entry
   (`Vfs::load_range`, `BuildArchive::read_range`) and decoding them. A track loops from its start. There are two
-  players, each with a queue and a gain of its own (`AudioOutput::Stream`): the music, and a race's sounds of the place under it. The main menu
-  starts HOME_DAY, a race what `RaceMusic` chooses (specs/race_sound.md §7). `txrd2rtool music <iso>` lists the tracks; with a track and a file name it writes the start as
+  players, each with a queue and a gain of its own (`AudioOutput::Stream`): the music, and a race's sounds of the place under it. The front end's
+  pages start what `MenuMusic` chooses (formats/music.md §3), a race what `RaceMusic` chooses (specs/race_sound.md §7). `txrd2rtool music <iso>` lists the tracks; with a track and a file name it writes the start as
   WAV.
+- Tracks 71 to 74 are songs of notes (formats/sequence.md). `MusicPlayer` loads the song and its bank when it is asked for and lets a `Sequencer` work it out into the
+  music's queue, a tenth of a second at a time. It has an echo of its own.
 - The echo (`src/audio/echo.cpp`; race_sound.md §8 says when): the sound chip's effect unit. Cars' sounds (the live voices) go into it as well as to the
   output, all others don't. It works on 16-bit whole numbers at 24,000 steps a second: two reflections a side (one crosses over), four taps, two
   all-pass stages, in a memory that turns by one place a step. The way it works and the 39-tap filter between the two rates are the
@@ -43,9 +45,7 @@ Menu sound effects, movie sound and music.
 - `txrd2rtool wav <iso> <bank> <dir>` writes each program of a bank as a WAV, for listening checks.
 
 Known gaps (placeholders, sound_bank.md §4):
-- of the envelope only the end of a note; no voice limit or priority,
+- of the envelope in a race only the end of a note; no voice limit or priority,
 - no save data: the settings start at their defaults every run,
-- in the front end only the main menu picks music, always HOME_DAY; fades between tracks are not traced
-  (music.md §3),
 - the banks 2,873 to 2,882 (tyres, walls and so on) aren't played yet,
 - the whole movie is decoded to PCM up front (about 40 MB for the opening movie).

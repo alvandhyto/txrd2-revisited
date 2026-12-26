@@ -100,7 +100,7 @@ Done:
   menu sounds play from the system bank. `txrd2rtool wav` exports a bank.
 - Movie sound (pss.md §3): 48 kHz stereo PCM, played with the picture; the picture follows the sound.
 - Music (music.md): the 71-track index and the ADPCM stream, read block by block; checked against the title
-  movie's PCM (correlation 0.9997). The main menu plays HOME_DAY.
+  movie's PCM (correlation 0.9997). Every page of the front end has its own (music.md §3), four of them songs of notes (sequence.md).
 - Screen animations (anim.md): the bank of 873 animations, keys, properties, linear/curve/hold, played per
   screen slot like the original. The main menu runs its entrance, the pulsing cursor frame and the per-mode art
   change (frontend.md §4.2). Checked with headless screenshot sequences and unit tests of the evaluator.
@@ -145,7 +145,7 @@ save data, repeat timing, GAME OPTION's button config and system data.
    - text placeholders ({fb}, {fa}…: string and number arguments, text.md §3) for screens that need them
    - table A, probably the background animation (screen.md §2.1)
 2. Audio: output, menu sound effects, movie sound and music are in (dev/AUDIO.md). A race's
-   music is in (specs/race_sound.md §7, 2026-12-23). Open: which track each page plays and how tracks fade (music.md §3), the envelopes and volume rules of the sound banks
+   music is in (specs/race_sound.md §7, 2026-12-23). Every page has its music (music.md §3). Open: the envelopes and volume rules of the sound banks
    (sound_bank.md §4).
 3. Boot: done (specs/boot.md §4). Left: 0x31E230 at the title skip.
 4. Stream movies instead of loading whole files.

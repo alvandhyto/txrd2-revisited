@@ -18,8 +18,11 @@
 #include "audio/music_player.hpp"
 #include "base/log.hpp"
 #include "formats/anim.hpp"
+#include "formats/race_table.hpp"
 #include "formats/text.hpp"
 #include "game/front_end.hpp"
+#include "game/menu_music.hpp"
+#include "game/race_music.hpp"
 #include "game/race_session.hpp"
 #include "game/system_config.hpp"
 #include "input/menu_code.hpp"
@@ -55,7 +58,6 @@ constexpr i32 kIconMaskGroup = 22;  // on 19,643
 constexpr i32 kListMaskGroup = 27;  // on 19,644
 constexpr i32 kNewGamePlusGroup = 26; // on 19,644
 constexpr float kDisabledOpacity = 0.3f;
-constexpr int kHomeDayTrack = 1; // music.md §3
 
 // frontend.md §4.4 step 7, §5: the help bar's hints. Bit 0 SELECT SHORT CUT MENU, bit 1 OK, bit 2 CANCEL.
 constexpr u32 kHintsIcons = HelpBar::kHintOk, kHintsList = HelpBar::kHintOk | HelpBar::kHintCancel;
@@ -101,9 +103,6 @@ public:
         online_ = ctx.extras != nullptr;
         // frontend.md §4.3 (0x23EB40): Conquest's CONTINUE needs a game started in the save state (word +0 = 1).
         has_save_to_continue_ = ctx.system_data && ctx.system_data->state().conquest_started();
-        // PLACEHOLDER (music.md §3 [I]): the front end picks HOME_DAY (1) or HOME_NIGHT (2) from the save state;
-        // without save data that is HOME_DAY.
-        if (ctx.music) ctx.music->play(kHomeDayTrack);
         for (const u32 entry : kMainMenuScreens) {
             std::string error;
             auto view = ScreenView::load(ctx.vfs, entry, &error);
@@ -485,7 +484,6 @@ public:
             if (ctx.race && tell_of_boss(ctx, *ctx.race)) return;
             const int back = ctx.home_menu_return_page;
             ctx.home_menu_return_page = -1;
-            if (ctx.music && ctx.music->track() < 0) ctx.music->play(kHomeDayTrack); // it starts again after a movie (music.md §3)
             if (back < 0 || !switch_to(ctx, back)) switch_to(ctx, kMainMenuPage);
         }
     }
@@ -495,6 +493,7 @@ public:
         if (ctx.system_data) ctx.system_data->state().count_frame(); // 0x20B2E8
         if (!page_) return;
         page_->tick(ctx, fe_);
+        if (page_->state_number() != state_) music_of_state(ctx);
         if (fe_.requested_page >= 0) {
             const int to = fe_.requested_page;
             fe_.requested_page = -1;
@@ -524,6 +523,28 @@ public:
     }
 
 private:
+    // music.md §3
+    MenuMusic menu_music(GameContext& ctx)
+    {
+        if (!ctx.system_data) return {};
+        if (!race_tables_) {
+            std::string error;
+            race_tables_ = RaceTables::load(ctx.vfs, &error);
+            if (!race_tables_) TXRD2R_LOG_ERROR("menu music: %s", error.c_str());
+        }
+        return MenuMusic::of(ctx.system_data->state(), race_tables_ ? &*race_tables_ : nullptr);
+    }
+    void ask_for(GameContext& ctx, std::optional<int> track)
+    {
+        if (ctx.music && track) ctx.music->play(*track, *track == MenuMusic::kPrizeGet ? MenuMusic::kPrizeGetTimes : 0);
+    }
+    void music_of_state(GameContext& ctx)
+    {
+        state_ = page_->state_number();
+        const int place = fe_.page == kTestRunPage ? fe_.previous_page : fe_.sponsors_from;
+        ask_for(ctx, menu_music(ctx).in_state(fe_.page, fe_.previous_page, place, state_));
+    }
+
     bool switch_to(GameContext& ctx, int page)
     {
         std::unique_ptr<FrontEndPage> next;
@@ -565,16 +586,21 @@ private:
         else if (page == kVersusPage && ctx.extras) next = make_versus_page();
         else if (!placeholder_screens(page).empty()) next = std::make_unique<PlaceholderPage>(page);
         if (!next) return false;
+        const bool result_plays = page == kVersusPage && ctx.music && (ctx.music->track() == RaceMusic::kWon || ctx.music->track() == RaceMusic::kLost);
+        if (!result_plays) ask_for(ctx, menu_music(ctx).on_the_way(fe_.page, page, fe_.sponsors_from)); // that page ends it
         // 0x20E710: the requested page becomes the current one, the old one is where it was entered from.
         fe_.previous_page = fe_.page;
         fe_.page = page;
         page_ = std::move(next);
         page_->enter(ctx, fe_);
+        music_of_state(ctx);
         return true;
     }
 
     FrontEnd fe_;
     std::unique_ptr<FrontEndPage> page_;
+    int state_ = 0; // of the page, when the music was last asked for
+    std::optional<RaceTables> race_tables_; // once they are needed
     std::unique_ptr<TextRenderer> text_;
     std::optional<AnimBank> anims_;
     HelpBar help_bar_;

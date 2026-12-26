@@ -31,6 +31,7 @@
 #include "disc/build_archive.hpp"
 #include "disc/disc_id.hpp"
 #include "disc/iso9660.hpp"
+#include "game/course_echo.hpp"
 #include "game/modes.hpp"
 #include "game/race_session.hpp"
 #include "game/system_config.hpp"
@@ -525,6 +526,7 @@ int main(int argc, char** argv)
         set_mode_manager(&manager);
         MusicPlayer music(vfs, sound ? &audio : nullptr);
         MusicPlayer place_sounds(vfs, sound ? &audio : nullptr, AudioOutput::Stream::Place);
+        if (sound_library) music.set_room(Echo::Room::load(*sound_library, CarEcho::kRoom, &error));
         const bool streams = sound && music.ok() && place_sounds.ok();
         GameContext ctx{vfs, renderer, {}, 0, 0, 1, sound ? &audio : nullptr, streams ? &music : nullptr, streams ? &place_sounds : nullptr, &config,
                         &system_data};

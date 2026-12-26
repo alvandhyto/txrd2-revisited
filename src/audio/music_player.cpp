@@ -14,14 +14,39 @@ MusicPlayer::MusicPlayer(const Vfs& vfs, AudioOutput* audio, AudioOutput::Stream
     if (!index_) TXRD2R_LOG_ERROR("music index: %s", error.c_str());
 }
 
-void MusicPlayer::play(int track)
+bool MusicPlayer::load_song(int song)
+{
+    if (song == song_number_) {
+        song_->restart();
+        return true;
+    }
+    song_.reset();
+    song_number_ = -1;
+    const auto entry = static_cast<std::size_t>(song);
+    std::string error;
+    const auto data = vfs_.load(kSongEntries + 2 * kSongs + entry, &error);
+    auto notes = data ? Sequence::decode(*data, &error) : std::nullopt;
+    auto bank = notes ? LoadedBank::load(vfs_, kSongEntries + entry, kSongEntries + kSongs + entry, &error) : std::nullopt;
+    if (!bank) {
+        TXRD2R_LOG_ERROR("song %d: %s", song, error.c_str());
+        return false;
+    }
+    song_ = std::make_unique<Sequencer>(std::move(*notes), std::move(*bank), room_ ? &*room_ : nullptr);
+    song_number_ = song;
+    return true;
+}
+
+void MusicPlayer::play(int track, int times)
 {
     if (track == track_) return;
-    track_ = (index_ && track >= 0 && static_cast<std::size_t>(track) < index_->tracks.size()) ? track : -1;
+    const bool song = track >= kFirstSong && track < kFirstSong + static_cast<int>(kSongs);
+    const bool streamed = index_ && track >= 0 && static_cast<std::size_t>(track) < index_->tracks.size();
+    track_ = streamed || (song && load_song(track - kFirstSong)) ? track : -1;
+    times_ = times;
     block_ = 0;
     left_ = right_ = AdpcmState{};
     if (audio_) audio_->music_clear(stream_);
-    if (track_ >= 0) TXRD2R_LOG_INFO("music: %s", index_->tracks[static_cast<std::size_t>(track_)].name.c_str());
+    if (track_ >= 0) TXRD2R_LOG_INFO("music: %s", song ? ("song " + std::to_string(track - kFirstSong)).c_str() : index_->tracks[static_cast<std::size_t>(track_)].name.c_str());
 }
 
 void MusicPlayer::pause(bool paused)
@@ -37,11 +62,21 @@ void MusicPlayer::set_gain(float gain)
 void MusicPlayer::tick()
 {
     if (!audio_ || track_ < 0) return;
+    if (track_ >= kFirstSong) {
+        while (audio_->music_buffered_seconds(stream_) < 0.5) {
+            frames_.clear();
+            song_->render(AudioOutput::kRate / 10, frames_);
+            audio_->music_queue(stream_, frames_, AudioOutput::kRate);
+        }
+        return;
+    }
     const MusicTrack& t = index_->tracks[static_cast<std::size_t>(track_)];
     const std::size_t blocks = MusicIndex::block_count(t);
     // A block is 0x2000 bytes per channel: 14,336 samples, about a third of a second.
     for (int guard = 0; guard < 4 && audio_->music_buffered_seconds(stream_) < 0.5; ++guard) {
         if (block_ >= blocks) {
+            if (times_ == 1) return;
+            if (times_ > 1) --times_;
             // The whole track again, from its start (music.md §3).
             block_ = 0;
             left_ = right_ = AdpcmState{};

@@ -153,6 +153,8 @@ public:
         open(next_news().value_or(State::Lots));
     }
 
+    int state_number() const override { return static_cast<int>(state_); }
+
     void tick(GameContext& ctx, FrontEnd& fe) override
     {
         if (screens_.empty() || leaving_) return;

@@ -96,6 +96,8 @@ public:
     static int stage_of(int course);     // 0x329220
     static int stage_of(const SaveState& save); // 1 to 5, by the last of the long courses that are open
     int stage() const { return stage_of(s_); }
+    static bool may_be_met(const SaveState& save, int driver) { return (save.word(status(driver) + 4) & 0xFF) != 0; }
+    static int times_beaten(const SaveState& save, int driver) { return save.half(status(driver) + 2); }
 
 private:
     void add_figures(const RaceReport& r);

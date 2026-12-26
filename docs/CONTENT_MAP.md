@@ -15,6 +15,7 @@ sound bank header), **data** (no recognised header).
 | 42–2,866 | 2,825 | pack (`Xb` mostly) | car models and parts [I]; 2,856–2,866 the studios cars reflect [C] (formats/car_model.md §9f) |
 | 2,872–2,942 | 71 | iecs | sound bank headers (formats/sound_bank.md) [C] |
 | 2,943–3,013 | 71 | data | sound bank bodies, header + 71 (formats/sound_bank.md) [C] |
+| 3,014–3,025 | 12 | iecs | the front end's four songs: 4 bank headers, 4 bodies, 4 sequences (formats/sequence.md) [C] |
 | 3,026 | 1 | data | music track index (formats/music.md) [C] |
 | 3,027 | 1 | data, 1.1 GB | music stream, stereo ADPCM (formats/music.md) [C] |
 | 3,028–3,098 | 71 | external | the `.PSS` movies [C] (build_archive.md §2.4) |

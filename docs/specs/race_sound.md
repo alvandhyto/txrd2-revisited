@@ -258,5 +258,5 @@ With two cars the last to change it counts. When a car's sounds are stopped (a p
 **Which sounds.** Those that the banks send to the effect: bits 2 and 3 of a sample's byte +0x29 (formats/sound_bank.md §2). In all the banks of the cars every sample
 has them; the system's sounds don't, but for one. The music doesn't echo: its voices, 0 and 1 of each core, are left out (0x1ACC34).
 
-**The room.** At start-up (0x1ACC10) both cores get mode 4 of the sound library's `sceSdSetEffectAttr`, a big studio, with their effect volume at 0. Port 10's
-player also sets it to 0xFFF while it plays (0x1D6B94); what it plays is open [?].
+**The room.** At start-up (0x1ACC10) both cores get mode 4 of the sound library's `sceSdSetEffectAttr`, a big studio, with their effect volume at 0. Channel 10,
+which plays the front end's songs (formats/sequence.md), sets it to 0xFFF while it does (0x1D6B94).

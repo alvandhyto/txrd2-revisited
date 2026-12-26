@@ -151,6 +151,8 @@ public:
         open(State::Bar);
     }
 
+    int state_number() const override { return static_cast<int>(state_); }
+
     void tick(GameContext& ctx, FrontEnd& fe) override
     {
         if (screens_.empty()) return;

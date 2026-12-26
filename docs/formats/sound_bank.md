@@ -1,6 +1,7 @@
 # Format: sound banks (HD header + BD body)
 
 Changelog
+- 2026-12-26: §1, four more banks; §4, how a held note falls.
 - 2026-12-23: §2, a sample's byte +0x29: where its voice goes.
 - 2026-12-23: §4 read in the synthesizer itself: level, pan, pitch, how a note ends; the loops of §3; the bend ranges of a split.
 - 2026-12-06: §4: the SE volume byte is the option of GAME OPTION's SOUND CONFIG (specs/frontend.md §6.2, §6.6).
@@ -14,6 +15,8 @@ Tags: **[C]** confirmed, **[I]** inferred, **[?]** open. Addresses are NTSC-U (`
 71 header entries (2,872–2,942, starting with `IECSsreV`) pair with 71 body entries (2,943–3,013): header
 2,872 + *k* goes with body 2,943 + *k*. The sound start-up code (0x1D4160 region, 0x1AC1F0) loads them into bank
 slots by archive entry: slot 0 = 2,872 / 2,943, slot 6 = 2,873 / 2,944, slot 5 = 2,882 / 2,953, and so on.
+
+Four more belong to the songs of the front end: 3,014 to 3,017 and 3,018 to 3,021 (sequence.md).
 
 ## 2. Header (HD) [C for the layout, I for field meanings as tagged]
 
@@ -83,9 +86,13 @@ four times 48,000 Hz.
 **When a note ends** the voice falls as the sound chip does by the sample's second envelope word: bits 0 to 4 are the rate *r*, bit 5 the curved
 way. The straight way from full takes 4,096 × 2^(*r* − 11) samples of 48,000 a second: 85 ms for the engines (*r* = 11).
 
+**While a note is held** the same word says how it goes on: bit 15 the curved way, bit 14 downwards, bits 8 to 12 a rate *r*, bits 6 and 7 *s*. Curved and downwards the voice
+loses (8 − *s*) / 32,768 of itself every 2^(*r* − 11) samples, which is how the sound chip works by public documentation of it [I]: 3.1 s to 1/e in three samples of the
+songs' banks, 2.2 s in two. In all other banks looked at it is so slow that the voice keeps its level.
+
 A **menu sound** (0x1D80E0, specs/frontend.md §4.6) is program *id* of the bank in slot 0 at note 0x3C, with a velocity of 0x60 ×
 SFX VOLUME / 15, rounded down; the port's level goes by SFX VOLUME as well, so the option works twice. Bank 2,872 has programs
 0 to 22 (19, 20 empty), so the menu sounds 4–8, 15, 18, 21 all exist.
 
-Not used by ours: the envelope before a note ends (instant and level in the engines), vibrato, crossfades between splits, priorities
+Not used by ours: how a note begins (at once in all banks looked at) and, in a race, how it goes on, vibrato, crossfades between splits, priorities
 and the limit of 48 voices.

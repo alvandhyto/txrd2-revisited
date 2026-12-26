@@ -11,6 +11,7 @@
 #include "game/car_view.hpp"
 #include "game/course_picture.hpp"
 #include "game/front_end.hpp"
+#include "game/menu_music.hpp"
 #include "game/race_session.hpp"
 #include "game/system_config.hpp"
 #include "game/versus_lobby.hpp"
@@ -66,7 +67,6 @@ constexpr std::array<u32, 2> kWayPicture{21, 23}, kTimePicture{20, 24};
 constexpr std::array<u32, 6> kWeatherPicture{22, 25, 26, 19, 28, 27}; // by weather, as weather_of() and the page's icons have them
 constexpr u32 kTilePicture = 30;
 
-constexpr int kHomeTrack = 1; // HOME_DAY, once the music of the result is over with (music.md §3)
 
 bool snows(int course) { return course == 8 || course == 9; }
 int weather_of(int course, int icon) // 0x22AFC0
@@ -671,7 +671,7 @@ private:
         case State::Result:
             if (yes || back) {
                 room().forget_outcome();
-                if (ctx.music) ctx.music->play(kHomeTrack);
+                if (ctx.music) ctx.music->play(MenuMusic::kEntryDay);
                 go(State::Room);
             }
             return;
