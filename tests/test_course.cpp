@@ -65,6 +65,40 @@ TXRD2R_TEST(course_chunks_in_sight)
     CHECK(chunks_in_sight(t, {}, {-371, 0, 0}, 300).empty());
 }
 
+// Drawn farther than the game does: nothing may hang in the sky.
+TXRD2R_TEST(course_farther_scenery)
+{
+    const auto box = [](float x0, float y, float x1) {
+        return VisibilityBox{{(x0 + x1) / 2, y, 50}, {Vec3{x0, 0, 0}, Vec3{x1, 0, 0}, Vec3{x1, 0, 100}, Vec3{x0, 0, 100}}, {x0, y, 0}, {x1, y, 100}};
+    };
+    const ChunkGround flat{{0, 10000, 0}, 0};
+    // By distance alone the game draws slot 0, and 500 m let all through.
+    const VisibilityTable road{box(0, 0, 400), {{0, 1, box(0, 0, 100)}, {1, 1, box(200, 0, 300)}, {2, 1, box(300, 0, 400)}}};
+    const std::vector<ChunkGround> level(3, flat);
+    const Vec3 eye{0, 40, 50};
+    const auto seen = [&](const VisibilityTable& t, std::span<const HidingWalls> hiding, float far) {
+        const SceneryInSight one{t, level};
+        return scenery_in_sight({&one, 1}, hiding, eye, 20, far)[0];
+    };
+    CHECK((seen(road, {}, 20) == std::vector<bool>{true, false, false}));
+    CHECK((seen(road, {}, 500) == std::vector<bool>{true, false, false})); // a gap of 100 m
+    VisibilityTable whole = road;
+    whole.slots[1].box = box(101, 0, 300);
+    CHECK((seen(whole, {}, 500) == std::vector<bool>{true, true, true}));
+    CHECK((seen(whole, {}, 15) == std::vector<bool>{true, false, false}));
+    VisibilityTable hill = whole;
+    hill.slots[2].box = box(300, 60, 400); // seen from below
+    CHECK((seen(hill, {}, 500) == std::vector<bool>{true, true, false}));
+    hill = whole;
+    hill.slots[1].box.centre[1] = 60; // and what lies behind such a piece
+    CHECK((seen(hill, {}, 500) == std::vector<bool>{true, false, false}));
+    CourseAtmosphere air;
+    for (CourseFog& f : air.fog) f.draw_distance = 300;
+    air.reach(2);
+    CHECK(air.fog[CourseAtmosphere::MainView].draw_distance == 600 && air.own_distance(CourseAtmosphere::MainView) == 300);
+    CHECK(air.own_distance(CourseAtmosphere::Mirror) == 300 && air.own_distance(CourseAtmosphere::Reflection) == 300);
+}
+
 TXRD2R_TEST(course_shine_power)
 {
     CourseAtmosphere air;

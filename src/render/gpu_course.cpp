@@ -17,7 +17,7 @@ namespace {
 #include "render/shaders/shaders.inc"
 
 constexpr u32 kMostEffects = (5 * 800 + 2 * 4 * 250) * 6; // corners: all squares the game has for them (0x32F6C0), five times for GRAPHICS' TIRE SMOKE, and two cars' marks
-constexpr float kSpritesBeyond = 70.0f; // sprites are drawn up to this much past the draw distance
+constexpr float kSpritesBeyond = 70.0f; // sprites are drawn up to this much past the game's own draw distance: farther lamps would hang in the sky
 
 struct ViewBlock { // course.vert
     float eye[4], axis_x[4], axis_y[4], axis_z[4], range[4], sprites[4], beam_s[4], beam_t[4];
@@ -329,7 +329,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
         for (const CourseDraw& d : draws) {
             if (seen && d.slot >= 0 && (static_cast<std::size_t>(d.slot) >= seen->size() || !(*seen)[static_cast<std::size_t>(d.slot)])) continue;
             if (sun && (!d.writes_depth || !in_view(d, *sun))) continue;
-            if (near && (sprites ? distance_to(d, cam.eye) > fog.draw_distance + kSpritesBeyond : !in_view(d, cam))) continue;
+            if (near && (sprites ? distance_to(d, cam.eye) > course.atmosphere.own_distance(set) + kSpritesBeyond : !in_view(d, cam))) continue;
             const bool light = d.blend == CourseBlend::Add || d.blend == CourseBlend::Subtract;
             int p = d.blend == CourseBlend::Opaque ? kSolid : d.blend == CourseBlend::Subtract ? kSubtract : kMix;
             if (!d.writes_depth) ++p;
@@ -354,11 +354,11 @@ struct GpuCourseRenderer::Impl : GpuTools {
     }
 
     // By group, which of its chunks to draw.
-    std::vector<std::vector<bool>> in_sight(const Vec3& eye, float far) const
+    std::vector<std::vector<bool>> in_sight(const Vec3& eye, CourseAtmosphere::Set set) const
     {
-        std::vector<std::vector<bool>> seen;
-        for (const auto& g : course.groups) seen.push_back(chunks_in_sight(g.visibility, course.hiding, eye, far));
-        return seen;
+        std::vector<SceneryInSight> groups;
+        for (const auto& g : course.groups) groups.push_back({g.visibility, g.ground});
+        return scenery_in_sight(groups, course.hiding, eye, course.atmosphere.own_distance(set), course.atmosphere.fog[set].draw_distance);
     }
 
     // Signs, gates and posts, after all scenery.
@@ -467,7 +467,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
             CourseCamera narrow = CourseCamera::looking(cam.eye, std::atan2(way[0], way[2]), std::asin(way[1]));
             narrow.focal_x = narrow.focal_y = 40; // a little more than the pixels cover anywhere on the picture
             draw(cmd, pass, course.far, cam, CourseAtmosphere::FarScenery, false, nullptr, &narrow);
-            const auto seen = in_sight(cam.eye, course.atmosphere.fog[CourseAtmosphere::MainView].draw_distance);
+            const auto seen = in_sight(cam.eye, CourseAtmosphere::MainView);
             for (std::size_t i = 0; i < seen.size(); ++i) {
                 if (seen[i].empty()) continue;
                 draw(cmd, pass, course.groups[i].early, cam, CourseAtmosphere::MainView, false, &seen[i], &narrow);
@@ -530,7 +530,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
         return picture(to, fog.clear, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
             draw(cmd, pass, sky, cam, CourseAtmosphere::Sky, false);
         }, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-            const auto seen = in_sight(cam.eye, fog.draw_distance);
+            const auto seen = in_sight(cam.eye, set);
             for (std::size_t i = 0; i < seen.size(); ++i) {
                 if (seen[i].empty()) continue;
                 const auto& e = course.groups[i].*part;
@@ -650,7 +650,7 @@ SDL_GPUTexture* GpuCourseRenderer::draw(const CourseCamera& cam, u32 width, u32 
         m.draw(cmd, pass, m.course.sky, cam, CourseAtmosphere::Sky, false);
         m.draw(cmd, pass, m.course.far, cam, CourseAtmosphere::FarScenery, false);
     }, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-        const auto seen = m.in_sight(cam.eye, fog.draw_distance);
+        const auto seen = m.in_sight(cam.eye, CourseAtmosphere::MainView);
         for (std::size_t i = 0; i < seen.size(); ++i)
             if (!seen[i].empty()) m.draw(cmd, pass, m.course.groups[i].early, cam, CourseAtmosphere::MainView, false, &seen[i]);
         for (std::size_t i = 0; i < seen.size(); ++i) {

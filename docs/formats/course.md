@@ -1,6 +1,7 @@
 # Courses: tables, road, driving line, scenery
 
 Changelog
+- 2026-12-27: §9.5: what the port leaves out when it draws farther than the game.
 - 2026-12-23: §9.7: ours has the corner signs now; the posts of row 8 are in post_course.md.
 - 2026-12-23: §9.7: the corner signs, and when a race has them. §9.8: the sun. §6.2: when the spectators are there. §9.1, §2.1 and the light
   record's sizes corrected for them; §5.1: the depth is cleared after the far scenery.
@@ -430,6 +431,20 @@ distance alone lets through, shows above it: on row 4 the plateau with the lake 
 
 Checked against the dump of §9.2: the 9 chunks that show in it, recognised by their texture coordinates and by where they
 lie in the picture, are all in our list, and what the list has beyond them lies outside the picture or past the fog. No wall comes into play there.
+
+**Drawn farther than the game does** (the port's DRAW DISTANCE above ORIGINAL; `scenery_in_sight` in `src/render/course_sight.cpp`). The walls
+were placed for the game's own draw distance, and there is no land between the bends of a road. So at 200 % pieces of the course hung in the sky:
+on row 0 the trees of a bend 500 m away, whose ground can't be seen from below. What the game draws is always drawn. A chunk that only the longer distance
+lets through must also
+
+- show the upper side of its ground: the areas of its one-sided solid triangles, seen from the camera, add up to more than 0.03 of their size,
+- have all four corners of its box in sight of the hiding walls, not only the middle,
+- have no nearer chunk beside it that is left out by these rules, or a hill would stand on nothing, and
+- go on from a chunk that is drawn, their boxes at most 3 m apart (for both).
+
+Sprites keep the game's own distance, or lamps would hang there at night. The rules are ours, chosen by driving along all 21 courses both ways and
+counting pixels far away with nothing under them: with the rules no more than a few % above the game's own distance on any course, on most as many or fewer. In a few places the end of a hillside
+still stands free, as it does in the game.
 
 ### 9.6 The gates [C: 0x18E498]
 

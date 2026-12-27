@@ -224,7 +224,11 @@ struct CourseAtmosphere {
     {
         for (const Set s : {MainView, Mirror})
             for (float* distance : {&fog[s].draw_distance, &fog[s].start, &fog[s].end}) *distance *= times;
+        farther *= times;
     }
+    float farther = 1; // what `reach` made of the two
+    // How far the game itself draws, where `reach` made it farther.
+    float own_distance(Set s) const { return farther > 1 && (s == MainView || s == Mirror) ? fog[s].draw_distance / farther : fog[s].draw_distance; }
     std::array<float, 2> sun{}; // degrees
     std::array<float, 2> sun_size{}; // of its picture, wide and high: 1 = as many pixels of 640 x 448 as it has
     float glow_size = 0;             // the same, of a quarter of its glow

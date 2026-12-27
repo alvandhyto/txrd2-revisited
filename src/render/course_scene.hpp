@@ -5,6 +5,7 @@
 #include "base/bytes.hpp"
 #include "formats/course.hpp"
 #include "formats/post_course.hpp"
+#include "render/course_sight.hpp"
 
 #include <array>
 #include <optional>
@@ -75,6 +76,7 @@ struct CourseScene {
         };
         Extra reflected, mirrored;
         VisibilityTable visibility;
+        std::vector<ChunkGround> ground; // of each slot of the table; none in a lot
     };
     std::vector<Group> groups;
     // Models that stand on the course by themselves: corner signs, gates and posts (docs/formats/course.md §9.6, §9.7).

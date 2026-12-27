@@ -479,6 +479,29 @@ bool load_effects(const Vfs& vfs, CourseScene& scene, std::string* error)
     return true;
 }
 
+std::vector<ChunkGround> ground_of(const CourseScene& scene, const CourseScene::Group& group)
+{
+    std::vector<ChunkGround> out;
+    for (const VisibilitySlot& s : group.visibility.slots) {
+        std::array<double, 4> sum{}; // many small areas
+        for (const auto* draws : {&group.early, &group.late})
+            for (const CourseDraw& d : *draws) {
+                if (d.slot != s.slot || !d.one_sided || d.cut_out || d.blend != CourseBlend::Opaque) continue;
+                for (u32 i = 0; i + 2 < d.count; i += 3) {
+                    const CourseVertex& v = scene.vertices[d.first + i];
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        const std::size_t e = (c + 1) % 3, f = (c + 2) % 3;
+                        const float area = (v.a[e] * v.b[f] - v.a[f] * v.b[e]) / 2;
+                        sum[c] += double{area};
+                        sum[3] += double{area * (v.pos[c] - s.box.centre[c])};
+                    }
+                }
+            }
+        out.push_back({{static_cast<float>(sum[0]), static_cast<float>(sum[1]), static_cast<float>(sum[2])}, static_cast<float>(sum[3])});
+    }
+    return out;
+}
+
 } // namespace
 
 std::optional<CourseScene> build_course_scene(const Vfs& vfs, const ExeImage& exe, int course, int variant, const CourseThings& things,
@@ -490,6 +513,7 @@ std::optional<CourseScene> build_course_scene(const Vfs& vfs, const ExeImage& ex
     CourseScene scene;
     scene.atmosphere = *air;
     if (!Builder(vfs, scene).load(*v, things, error) || !load_beam(vfs, scene, error) || !load_effects(vfs, scene, error)) return std::nullopt;
+    for (auto& group : scene.groups) group.ground = ground_of(scene, group);
     return scene;
 }
 

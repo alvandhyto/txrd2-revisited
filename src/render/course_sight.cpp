@@ -11,6 +11,8 @@ namespace {
 constexpr float kGroupsBeyond = 70.0F; // metres past the draw distance
 constexpr float kChunksBeyond = 50.0F;
 constexpr float kNearWall = 6.0F;
+constexpr float kFacing = 0.03F;   // of farther scenery: how much of its ground must show, as the sine of the angle
+constexpr float kBeside = 3.0F;    // metres between the boxes of chunks that go on from each other
 
 float nearest_corner(const VisibilityBox& box, const Vec3& eye)
 {
@@ -40,6 +42,21 @@ bool hides(const std::array<Vec3, 2>& wall, const Vec3& eye, const Vec3& point)
     if (along < 0 || along > length) return true;
     const float away = std::hypot(ex - along * wx / length, ez - along * wz / length);
     return away <= 0 || away >= kNearWall;
+}
+
+// Whether the ground of a chunk shows its upper side rather than, unseen, its lower one.
+bool faces(const ChunkGround& ground, const VisibilityBox& box, const Vec3& eye)
+{
+    const Vec3 to{eye[0] - box.centre[0], eye[1] - box.centre[1], eye[2] - box.centre[2]};
+    const Vec3& a = ground.area;
+    return a[0] * to[0] + a[1] * to[1] + a[2] * to[2] - ground.lift > kFacing * std::hypot(a[0], a[1], a[2]) * std::hypot(to[0], to[1], to[2]);
+}
+
+bool beside(const VisibilityBox& a, const VisibilityBox& b)
+{
+    for (const std::size_t axis : {0, 2})
+        if (a.corners[0][axis] > b.corners[2][axis] + kBeside || b.corners[0][axis] > a.corners[2][axis] + kBeside) return false;
+    return true;
 }
 
 } // namespace
@@ -74,6 +91,55 @@ std::vector<bool> chunks_in_sight(const VisibilityTable& group, std::span<const 
     std::vector<bool> seen(static_cast<std::size_t>(last) + 1);
     for (const VisibilitySlot& s : group.slots)
         seen[static_cast<std::size_t>(s.slot)] = nearest_corner(s.box, eye) <= draw_distance + kChunksBeyond && in_sight(hiding, eye, s.box.centre);
+    return seen;
+}
+
+std::vector<std::vector<bool>> scenery_in_sight(std::span<const SceneryInSight> groups, std::span<const HidingWalls> hiding, const Vec3& eye,
+                                                float own_distance, float draw_distance)
+{
+    std::vector<std::vector<bool>> seen;
+    for (const SceneryInSight& g : groups) seen.push_back(chunks_in_sight(g.table, hiding, eye, std::min(own_distance, draw_distance)));
+    if (draw_distance <= own_distance) return seen;
+
+    struct Farther {
+        std::size_t group = 0, slot = 0;
+        const VisibilityBox* box = nullptr;
+        float away = 0;
+    };
+    std::vector<Farther> farther, left_out;
+    std::vector<const VisibilityBox*> drawn; // what farther scenery can go on from
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const VisibilityTable& table = groups[g].table;
+        const auto all = chunks_in_sight(table, hiding, eye, draw_distance);
+        for (std::size_t i = 0; i < table.slots.size(); ++i) {
+            const VisibilityBox& box = table.slots[i].box;
+            const auto slot = static_cast<std::size_t>(table.slots[i].slot);
+            if (slot < seen[g].size() && seen[g][slot])
+                drawn.push_back(&box);
+            else if (!all.empty() && all[slot]) {
+                const bool whole = i < groups[g].ground.size() && faces(groups[g].ground[i], box, eye) &&
+                                   std::all_of(box.corners.begin(), box.corners.end(), [&](const Vec3& c) { return in_sight(hiding, eye, c); });
+                (whole ? farther : left_out).push_back({g, slot, &box, nearest_corner(box, eye)});
+            }
+        }
+    }
+    // Without the piece in front of it a hill would stand on nothing.
+    for (std::size_t from = 0; from < left_out.size(); ++from)
+        std::erase_if(farther, [&](const Farther& f) {
+            const Farther front = left_out[from];
+            if (front.away >= f.away || !beside(*front.box, *f.box)) return false;
+            left_out.push_back(f);
+            return true;
+        });
+    for (std::size_t from = 0; from < drawn.size(); ++from)
+        std::erase_if(farther, [&](const Farther& f) {
+            if (!beside(*drawn[from], *f.box)) return false;
+            auto& group = seen[f.group];
+            if (group.size() <= f.slot) group.resize(f.slot + 1);
+            group[f.slot] = true;
+            drawn.push_back(f.box);
+            return true;
+        });
     return seen;
 }
 
