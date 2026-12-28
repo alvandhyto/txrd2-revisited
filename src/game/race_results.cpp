@@ -4,6 +4,7 @@
 #include "formats/car_db.hpp"
 #include "formats/text.hpp"
 #include "menu/hud_header.hpp"
+#include "menu/option_pictures.hpp"
 #include "menu/text_draw.hpp"
 #include "render/renderer2d.hpp"
 #include "vfs/vfs.hpp"
@@ -102,7 +103,8 @@ struct RaceResults::Menu {
     std::vector<Choice> items;
     i32 icons, frames, name;  // two groups with a child for each, and the text
     std::size_t open, close;  // animations
-    // Icons that this screen has elsewhere or not at all: which, and the screen's and the item's number to take each from
+    // Icons that this screen has elsewhere or not at all: which, and the screen's and the item's number to take each from;
+    // screen 0 for RETRY's, which is our own
     struct Icon { std::size_t at; u32 entry; i32 item; };
     std::vector<Icon> taken = {};
 };
@@ -111,10 +113,10 @@ struct RaceResults::Menu {
 // CONTINUE, REPLAY and REPLAY SAVE. Ours has it there too, so it takes the screen with one icon more and changes the icons.
 const RaceResults::Menu& RaceResults::menu() const
 {
-    static const Menu kAfterRace{19125, {Choice::Continue, Choice::Retry, Choice::Replay}, 13, 14, 11, 57, 58, {{1, 19126, 0}, {2, 19124, 3}}};
+    static const Menu kAfterRace{19125, {Choice::Continue, Choice::Retry, Choice::Replay}, 13, 14, 11, 57, 58, {{1, 0, 0}, {2, 19124, 3}}};
     static const Menu kAfterPractice{19124, {Choice::Retry, Choice::Replay, Choice::SaveReplay, Choice::Exit}, 16, 17, 14, 55, 56};
     static const Menu kAfterRival{19124, {Choice::Continue, Choice::Retry, Choice::Replay, Choice::SaveReplay}, 16, 17, 14, 55, 56,
-                                 {{0, 19125, 2}, {1, 19126, 0}, {2, 19124, 3}, {3, 19124, 4}}};
+                                 {{0, 19125, 2}, {1, 0, 0}, {2, 19124, 3}, {3, 19124, 4}}};
     static const Menu kAfterRecord{19126, {Choice::Retry, Choice::Replay, Choice::SaveReplay, Choice::SaveGhost, Choice::Exit}, 26, 27, 24, 59, 60};
     return record_ ? kAfterRecord : practice_ ? kAfterPractice : rival_ && !sponsor_ ? kAfterRival : kAfterRace;
 }
@@ -160,9 +162,15 @@ std::optional<RaceResults> RaceResults::load(const Vfs& vfs, const RaceSession& 
     }
     const auto icons = out.menu_.children(out.menu_.item_by_id(out.menu().icons));
     for (const Menu::Icon& icon : out.menu().taken) {
+        if (icon.at >= icons.size()) continue;
+        if (icon.entry == 0) {
+            constexpr int kSize = 64; // the others' size
+            out.menu_.show_own_picture(icons[icon.at], "retry-icon", kSize, kSize, draw_retry_icon(kSize));
+            continue;
+        }
         const auto from = ScreenView::load(vfs, icon.entry, error);
         if (!from) return std::nullopt;
-        if (icon.at < icons.size()) out.menu_.show_picture_of(icons[icon.at], *from, from->item_by_id(icon.item));
+        out.menu_.show_picture_of(icons[icon.at], *from, from->item_by_id(icon.item));
     }
     const auto bytes = vfs.load(kAnimsEntry, error);
     auto anims = bytes ? AnimBank::decode(*bytes, error) : std::nullopt;

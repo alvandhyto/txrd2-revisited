@@ -116,8 +116,8 @@ The picture comes out of the dark over 21 frames, then the sheet answers.
 
 Not in the original, by the player's wish: the menus of sorts 0 to 4 have RETRY too, second after CONTINUE, on which the cursor still begins.
 - Sorts 0, 1, 2 and 4 are drawn on 19,125 (three icons) instead of 19,123, and sort 3 on 19,124 (four) instead of 19,125, with those screens' own animations. The icons
-  are put in our order: CONTINUE is item 2 of 19,125, REPLAY and REPLAY SAVE are items 3 and 4 of 19,124 (`ScreenView::show_picture_of`). RETRY has the flag of
-  the RECORD CHALLENGE's menu, item 0 of 19,126, because practice's icon for it is the same two arrows as CONTINUE's.
+  are put in our order: CONTINUE is item 2 of 19,125, REPLAY and REPLAY SAVE are items 3 and 4 of 19,124 (`ScreenView::show_picture_of`). RETRY's is our
+  own, two arrows going round in CONTINUE's colours (`draw_retry_icon`), by the player's wish: practice's icon for it is the same as CONTINUE's, the RECORD CHALLENGE's a flag.
 - It does what RETRY in the pause menu does (race_hud.md §5): the same race from its loading on. The race just driven, won or lost, isn't paid or told, and
   nothing is saved. In a row of races only the last one is driven again.
 

@@ -45,6 +45,8 @@ public:
     TapPlace place_of(std::size_t item) const;
     // Sprite `item` shows from now on what sprite `other_item` of another screen shows. Not in the original.
     void show_picture_of(std::size_t item, const ScreenView& other, std::size_t other_item);
+    // The same with a picture the port draws itself, RGBA8. `key`: its name among the textures.
+    void show_own_picture(std::size_t item, std::string key, u32 width, u32 height, std::vector<u8> rgba);
     // One corner of a polygon in another colour (screen.md §2.4; alpha 255 is opaque).
     void set_vertex_colour(std::size_t item, int vertex, Rgba colour);
 
@@ -90,10 +92,13 @@ private:
         Renderer2D::Place side = Renderer2D::Place::Middle;
         HudPiece piece = HudPiece::None;
     };
-    struct Borrowed { // a picture of another screen
+    struct Borrowed { // a picture of another screen, or one of our own
         std::size_t item = 0;
         u32 entry = 0, tim2_offset = 0;
         PictureSlot slot;
+        std::string key = {}; // of our own
+        u32 width = 0, height = 0;
+        std::vector<u8> rgba = {};
     };
     struct TextToDraw { // a text box met while drawing
         std::size_t item = 0;
