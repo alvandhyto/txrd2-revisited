@@ -366,7 +366,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
                 std::vector<CourseDraw> CourseScene::Model::*part, const CourseCamera* sun = nullptr) const
     {
         for (const auto& model : course.models)
-            if (txrd2r::in_sight(course.hiding, cam.eye, model.centre)) draw(cmd, pass, model.*part, cam, set, false, nullptr, sun);
+            if (txrd2r::in_sight(course.hiding, cam.eye, model.centre, model.marks)) draw(cmd, pass, model.*part, cam, set, false, nullptr, sun);
         if (arrow >= 0 && arrow < static_cast<int>(course.arrows.size()))
             draw(cmd, pass, course.arrows[static_cast<std::size_t>(arrow)].*part, cam, set, false, nullptr, sun);
         if (!sun) draw(cmd, pass, course.numbers, cam, set, true, nullptr, nullptr, false);

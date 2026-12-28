@@ -1,6 +1,7 @@
 # Courses: tables, road, driving line, scenery
 
 Changelog
+- 2026-12-28: §9.7: a corner sign is two marks on the road; the port shows it when either is in sight.
 - 2026-12-27: §9.5: what the port leaves out when it draws farther than the game.
 - 2026-12-23: §9.7: ours has the corner signs now; the posts of row 8 are in post_course.md.
 - 2026-12-23: §9.7: the corner signs, and when a race has them. §9.8: the sun. §6.2: when the spectators are there. §9.1, §2.1 and the light
@@ -466,6 +467,14 @@ kept. The signs are drawn like the gates, before them.
 
 Only races whose kind (field 0xED0) is 1 or 6 draw them: the ones that give drift points in corners. TEST RUN sets kind 2, or 9 on the
 test course and the gymkhana, so it has none.
+
+A sign is two chequered marks that lie flat across the road, one where the bend starts and one where it ends, up to some 170 m apart, both in one
+model. [C: the disc] The game tests its hiding walls (§9.5) against the middle of that model only, a point between the two that is often inside the hill.
+So a mark straight ahead on an open road can be missing until the camera is 10 or 20 m from it.
+
+**The port's own** (2026-12-28; not with `--no-extras`): a sign is also drawn if the middle or a corner of either mark is in sight
+(`CourseThings::each_mark`). Everything the game draws is still drawn. Checked with a software renderer along every tenth metre of the courses, both
+ways: a mark in open sight was left out in 181 of the 18,394 views, on 13 of the 19 courses with signs; with the rule in 1, on row 2.
 
 ### 9.8 The sun [C: 0x18C100, 0x18BDA0, 0x18BAC0]
 

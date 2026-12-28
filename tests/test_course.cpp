@@ -49,6 +49,10 @@ TXRD2R_TEST(course_hiding_walls)
     CHECK(in_sight(hiding, {0, 0, 20 + 5 * before}, to));
     CHECK(!in_sight(hiding, {0, 0, 20 + 7 * before}, to));
     CHECK(in_sight({}, from, to));
+    // A bend's sign: one of its two marks is enough.
+    const Vec3 seen{40, 0, to[2]}, past{40, 0, from[2]};
+    CHECK(!in_sight(hiding, from, to, {}) && !in_sight(hiding, from, to, std::vector{to}));
+    CHECK(in_sight(hiding, past, to, std::vector{to, seen}) && in_sight(hiding, past, seen, {}));
 }
 
 TXRD2R_TEST(course_chunks_in_sight)

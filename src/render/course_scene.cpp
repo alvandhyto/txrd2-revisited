@@ -60,7 +60,7 @@ public:
         std::optional<std::vector<PackItem>> tables;
         if (items->size() > 4) tables = parse_pack(item(*fixed, (*items)[4]));
         if (!tables || tables->size() < v.groups.size()) return fail(error, "fixed scenery: a group has no visibility table");
-        if (!things.signs.empty() && (items->size() < 8 || !signs(item(*fixed, (*items)[7]), things.signs, error))) return false;
+        if (!things.signs.empty() && (items->size() < 8 || !signs(item(*fixed, (*items)[7]), things, error))) return false;
         for (const int entry : things.gates) {
             if (entry < 0) continue;
             const auto file = vfs_.load(static_cast<std::size_t>(entry), error);
@@ -156,15 +156,58 @@ private:
     }
 
     // The signs of these corners (§9.7).
-    bool signs(ByteSpan data, const std::vector<int>& corners, std::string* error)
+    bool signs(ByteSpan data, const CourseThings& things, std::string* error)
     {
         const auto items = parse_pack(data);
         if (!items || items->empty()) return true; // this course has none
         const ByteSpan list = item(data, items->front());
         const auto number = [&](std::size_t i) { return static_cast<int>(read_le32(&list[4 * i])); };
-        for (std::size_t i = 1; i < items->size() && 4 * i + 4 <= list.size(); ++i)
-            if (std::ranges::find(corners, number(i)) != corners.end() && !model(item(data, (*items)[i]), error)) return false;
+        for (std::size_t i = 1; i < items->size() && 4 * i + 4 <= list.size(); ++i) {
+            if (std::ranges::find(things.signs, number(i)) == things.signs.end()) continue;
+            if (!model(item(data, (*items)[i]), error)) return false;
+            if (things.each_mark) out_.models.back().marks = marks(out_.models.back().meshes);
+        }
         return true;
+    }
+
+    // The middle and the four corners of each of a sign's marks: its triangles, taken together where they are near each other.
+    std::vector<Vec3> marks(const std::vector<CourseDraw>& meshes) const
+    {
+        constexpr float kApart = 5.0F; // metres between two marks; a mark is about 7 long
+        struct Box {
+            Vec3 min, max;
+        };
+        std::vector<Box> boxes;
+        for (const CourseDraw& d : meshes)
+            for (u32 i = d.first; i + 2 < d.first + d.count; i += 3) {
+                Box box{out_.vertices[i].pos, out_.vertices[i].pos};
+                const auto take = [&box](const Vec3& min, const Vec3& max) {
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        box.min[c] = std::min(box.min[c], min[c]);
+                        box.max[c] = std::max(box.max[c], max[c]);
+                    }
+                };
+                for (u32 k = 1; k < 3; ++k) take(out_.vertices[i + k].pos, out_.vertices[i + k].pos);
+                for (std::size_t j = 0; j < boxes.size();) {
+                    const Box b = boxes[j];
+                    if (b.min[0] > box.max[0] + kApart || box.min[0] > b.max[0] + kApart || b.min[2] > box.max[2] + kApart || box.min[2] > b.max[2] + kApart) {
+                        ++j;
+                        continue;
+                    }
+                    take(b.min, b.max);
+                    boxes.erase(boxes.begin() + static_cast<std::ptrdiff_t>(j));
+                    j = 0; // it is larger now
+                }
+                boxes.push_back(box);
+            }
+        std::vector<Vec3> places;
+        for (const Box& b : boxes) {
+            const float y = (b.min[1] + b.max[1]) / 2;
+            places.push_back({(b.min[0] + b.max[0]) / 2, y, (b.min[2] + b.max[2]) / 2});
+            for (const float x : {b.min[0], b.max[0]})
+                for (const float z : {b.min[2], b.max[2]}) places.push_back({x, y, z});
+        }
+        return places;
     }
 
     // The nine posts in the middle of the 25 places, their numbers, and the arrows between them (post_course.md).

@@ -964,6 +964,7 @@ private:
         const CourseGate& start = gate(starts, race_ ? race_->start_gate : 0, run.direction != 0);
         const CourseGate& goal = gate(goals, race_ ? race_->goal_gate : 0, run.direction == 0);
         CourseThings things;
+        things.each_mark = ctx.extras != nullptr;
         things.gates = {start.model, goal.model};
         if (race_ && (race_->kind == kCornerKind || race_->kind == kWantedKind)) // 0x18B8C0
             for (const CourseCorner& c : files->corners)

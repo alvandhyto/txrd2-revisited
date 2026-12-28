@@ -83,6 +83,11 @@ bool in_sight(std::span<const HidingWalls> hiding, const Vec3& eye, const Vec3& 
     return true;
 }
 
+bool in_sight(std::span<const HidingWalls> hiding, const Vec3& eye, const Vec3& middle, std::span<const Vec3> marks)
+{
+    return in_sight(hiding, eye, middle) || std::ranges::any_of(marks, [&](const Vec3& m) { return in_sight(hiding, eye, m); });
+}
+
 std::vector<bool> chunks_in_sight(const VisibilityTable& group, std::span<const HidingWalls> hiding, const Vec3& eye, float draw_distance)
 {
     if (distance_to_group(group.box, eye, draw_distance) > draw_distance + kGroupsBeyond) return {};

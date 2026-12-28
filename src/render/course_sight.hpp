@@ -20,6 +20,9 @@ float distance_to_group(const VisibilityBox& box, const Vec3& eye, float draw_di
 // False if a hiding wall stands between the camera and a point.
 bool in_sight(std::span<const HidingWalls> hiding, const Vec3& eye, const Vec3& point);
 
+// The same of a model that stands by itself: false if its middle and all of its `marks` are hidden.
+bool in_sight(std::span<const HidingWalls> hiding, const Vec3& eye, const Vec3& middle, std::span<const Vec3> marks);
+
 // For each slot of a group whether it is near enough and in sight. Empty if the whole group is too far away.
 std::vector<bool> chunks_in_sight(const VisibilityTable& group, std::span<const HidingWalls> hiding, const Vec3& eye, float draw_distance);
 

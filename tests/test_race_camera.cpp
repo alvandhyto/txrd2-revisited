@@ -168,11 +168,12 @@ TXRD2R_DISC_TEST(course_scenes)
     auto archive = BuildArchive::open(*iso, &error);
     REQUIRE(exe && archive);
     const Vfs vfs(*archive);
-    std::size_t signs = 0;
+    std::size_t signs = 0, pairs = 0;
     for (int c = 0; c < kCourseCount; ++c) {
         const auto files = load_course_variant(*exe, c, 0, &error);
         REQUIRE(files);
         CourseThings things;
+        things.each_mark = true;
         std::vector<int>& gates = things.gates;
         for (const CourseCorner& corner : files->corners) things.signs.push_back(corner.number);
         things.posts = c == 8;
@@ -190,6 +191,8 @@ TXRD2R_DISC_TEST(course_scenes)
             CHECK(spread(1, 0) > spread(1, 2) && spread(2, 0) > spread(2, 2) && spread(3, 2) > spread(3, 0));
         }
         for (const auto& m : scene->models) { // every gate has its pictures, and is in all three views
+            pairs += m.marks.size() == 10;
+            CHECK(m.marks.empty() || m.marks.size() == 10 || m.marks.size() == 5);
             CHECK(!m.meshes.empty() && m.reflected.size() == m.meshes.size() && m.mirrored.size() == m.meshes.size());
             for (const CourseDraw& d : m.meshes) CHECK(d.tile >= 0 && d.slot < 0 && !d.headlights);
         }
@@ -231,5 +234,6 @@ TXRD2R_DISC_TEST(course_scenes)
         CHECK(one_sided > 0 && both > 0);
         CHECK(road > 200 * underside || c > 12); // the ground shows its upper side
     }
+    CHECK(pairs == 368); // one on row 3 has its two marks side by side
     CHECK(signs == 369); // rows 2, 3 and 6 have nine more, for corners they don't list
 }

@@ -83,6 +83,7 @@ struct CourseScene {
     struct Model {
         std::vector<CourseDraw> meshes, reflected, mirrored; // of the main picture and the smaller ones
         Vec3 centre{};
+        std::vector<Vec3> marks; // of a corner sign: places on each of its marks (CourseThings::each_mark)
     };
     std::vector<Model> models;
     std::vector<Model> arrows;       // on the ground, one for each of a run's gates (docs/formats/post_course.md); one is shown at a time
@@ -103,6 +104,7 @@ struct CourseScene {
 struct CourseThings {
     std::vector<int> gates; // archive entries (CourseGate::model); -1 for one without a model
     std::vector<int> signs; // the numbers of the corners whose signs stand there
+    bool each_mark = false; // show a sign when either of its marks is in sight: the port's own (docs/formats/course.md §9.7)
     bool posts = false;     // the posts of the lot that has them
     PostRun run;            // the way through the posts, for its arrows
 };
