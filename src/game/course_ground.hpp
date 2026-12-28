@@ -30,6 +30,13 @@ public:
     explicit CourseGround(std::vector<RoadArea> road, std::uint32_t zones = 0);
 
     const std::vector<RoadArea>& road() const { return road_; }
+    // Where a wall's end is. The port can have them elsewhere than the course's file has (course_walls.md §7).
+    const Vec3& wall_end(int area_index, u16 vertex) const
+    {
+        const auto a = static_cast<std::size_t>(area_index);
+        return wall_ends_.empty() ? road_[a].vertices.at(vertex) : wall_ends_[a].at(vertex);
+    }
+    void set_wall_ends(std::vector<std::vector<Vec3>> ends) { wall_ends_ = std::move(ends); } // for each area, all its vertices
     void close_gate(int id);                                           // 0x18FBE0: its walls count from now on
     int kind_of(int surface) const;                                    // 0x1928B0
     int block_under(int area, const physics::Vec3& place) const;        // the first of its blocks with a face there, or −1
@@ -60,6 +67,7 @@ private:
     physics::Vec3 colour_at(int area_index, const RoadFace& f, const physics::Vec3& p) const;  // 0x191790
 
     std::vector<RoadArea> road_;
+    std::vector<std::vector<Vec3>> wall_ends_; // empty: the road's own
     std::uint32_t zones_ = 0;
 };
 

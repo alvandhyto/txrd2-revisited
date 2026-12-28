@@ -54,6 +54,8 @@ Controls (keyboard). These are the defaults; GAME OPTION, BUTTON CONFIG, KEYBOAR
 While the keyboard is in use the menus show these keys in place of the pad's buttons; press something on a gamepad and the pad's
 buttons are back. `--no-extras` always shows the pad's.
 
+Crashes count where the car is seen to touch a wall. In the original they come a little early; `--no-extras` keeps that.
+
 Miles or km: GAME OPTION, GAME CONFIG, UNITS. The choice is kept in `extras.txt` (`--extras file`); `--no-extras` leaves the row out.
 
 Graphics: GAME OPTION, GRAPHICS: quality, full screen, widescreen, 60 or 120 frames a second, resolution, anti-aliasing, textures, draw distance and

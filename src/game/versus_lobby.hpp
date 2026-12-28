@@ -68,7 +68,7 @@ struct VersusOutcome {
 class VersusLobby {
 public:
     // The network's own version: raised whenever two builds would no longer play the same race.
-    static constexpr u32 kBuild = 1;
+    static constexpr u32 kBuild = 2;
 
     // What two machines have to have in common: the disc's program and its cars.
     static u32 disc_mark(const ExeImage& exe, const Vfs& vfs);

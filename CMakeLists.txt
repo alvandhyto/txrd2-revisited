@@ -242,6 +242,7 @@ if(TXRD2R_BUILD_APP)
     src/game/course_ground.cpp
     src/game/course_line.cpp
     src/game/course_walls.cpp
+    src/game/wall_fit.cpp
     src/game/tuned_spec.cpp
     src/game/gearing.cpp
     src/game/car_record.cpp

@@ -10,6 +10,8 @@
 #include "game/car_record.hpp"
 #include "game/car_setup.hpp"
 #include "game/course_walls.hpp"
+#include "game/wall_fit.hpp"
+#include "vfs/vfs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -105,7 +107,89 @@ TXRD2R_TEST(walls_posts)
     CHECK(past.frame(ground).empty());
 }
 
-// Stock cars driven straight off the driving line are stopped by a wall or keep to the road's height.
+// The port's own outline (§7) in place of the box: the same head on, but a corner that is cut off isn't there.
+TXRD2R_TEST(walls_meet_the_outline)
+{
+    const CourseGround ground = road_with(0, 20, 0);
+    physics::BodyOutline outline;
+    outline.points = {{2.0f, 0.5f}, {1.5f, 1.0f}, {-1.5f, 1.0f}, {-2.0f, 0.5f}, {-2.0f, -0.5f}, {-1.5f, -1.0f}, {1.5f, -1.0f}, {2.0f, -0.5f}};
+    outline.height = 0.0f;
+    const auto first_met = [&](float turn, const physics::BodyOutline* shape) {
+        Slider s(10, 5, 6);
+        s.body.set_turn(physics::turn_about({0.0f, 1.0f, 0.0f}, turn));
+        s.body.set_velocity({0.0f, -0.001f, 6.0f}); // never quite level, or the box's own test divides by a zero with a sign
+        s.hull.place(s.body);
+        s.hull.outline = shape;
+        for (int i = 0; i < 120; ++i) {
+            const float z = s.body.position.z.v;
+            const auto met = s.frame(ground);
+            if (met.empty()) continue;
+            CHECK(met.size() == 1 && !met[0].post && std::fabs(met[0].normal.z.v + 1.0F) < 1e-4F && met[0].depth.v >= 0.01F);
+            CHECK(std::fabs(met[0].point.z.v - 10.0F) < 1e-3F);
+            return z;
+        }
+        return 0.0F;
+    };
+    CHECK(first_met(0, nullptr) > 8.8F && first_met(0, nullptr) == first_met(0, &outline));
+    const float box = first_met(0.7854F, nullptr), fitted = first_met(0.7854F, &outline); // half a length and half a width, times 0.707
+    CHECK(box > 7.7F && box < 7.95F && fitted > box + 0.2F && fitted < box + 0.5F);
+    CHECK(first_met(-0.7854F, &outline) > box + 0.2F);
+
+    const CourseGround post = road_with(17, 9.5F, 10.5F);
+    Slider s(10, 8.45F, 10);
+    s.hull.outline = &outline;
+    const auto met = s.frame(post);
+    REQUIRE(met.size() == 1);
+    CHECK(met[0].post && std::fabs(met[0].normal.z.v + 1.0F) < 0.05F);
+}
+
+TXRD2R_TEST(walls_moved_out_to_the_scenery)
+{
+    // A rail 0.3 m behind the wall, over road that ends at z = 20.
+    CourseScene scene;
+    const auto corner = [&](float x, float y, float z) {
+        CourseVertex v;
+        v.pos = {x, y, z};
+        scene.vertices.push_back(v);
+    };
+    const auto rail = [&](float z) {
+        scene.vertices.clear();
+        for (const auto& [x, y] : {std::pair{-5, 0}, {25, 0}, {25, 1}, {-5, 0}, {25, 1}, {-5, 1}}) corner(static_cast<float>(x), 1.1F * static_cast<float>(y), z);
+    };
+    rail(10.3F);
+    CourseDraw draw;
+    draw.count = 6;
+    scene.groups.resize(1);
+    scene.groups[0].early = {draw};
+    CourseGround ground = road_with(0, 20, 0);
+    let_walls_out(ground, scene);
+    for (const u16 i : {u16{4}, u16{5}}) {
+        const Vec3& end = ground.wall_end(0, i);
+        CHECK(std::fabs(end[2] - 10.28F) < 0.003F && end[0] == ground.road()[0].vertices[i][0]);
+    }
+    CHECK(ground.wall_end(0, 1) == ground.road()[0].vertices[1]);
+    Slider s(10, 9.1F, 0.6F); // 10.1 at its front: past the old wall, not yet at the new one
+    CHECK(s.frame(ground).empty());
+
+    rail(9.9F); // before the wall already
+    CourseGround near = road_with(0, 20, 0);
+    let_walls_out(near, scene);
+    CHECK(near.wall_end(0, 4)[2] == 10.0F);
+    rail(13.0F); // too far to be what the wall stands for
+    CourseGround open = road_with(0, 20, 0);
+    let_walls_out(open, scene);
+    CHECK(open.wall_end(0, 4)[2] == 10.0F);
+
+    rail(10.5F);
+    std::vector<RoadArea> narrow = road_with(0, 20, 0).road();
+    narrow[0].vertices[1][2] = narrow[0].vertices[2][2] = 10; // the road ends at the wall
+    CourseGround edge(narrow);
+    let_walls_out(edge, scene);
+    CHECK(edge.wall_end(0, 4)[2] > 10.05F && edge.wall_end(0, 4)[2] < 10.1F);
+}
+
+// Stock cars driven straight off the driving line are stopped by a wall or keep to the road's height, with the game's box
+// and walls and with the port's own.
 TXRD2R_DISC_TEST(walls_hold_cars)
 {
     std::string error;
@@ -121,45 +205,59 @@ TXRD2R_DISC_TEST(walls_hold_cars)
     REQUIRE(cars);
     const auto db = CarDatabase::decode(*cars, &error);
     REQUIRE(db);
-    int touched = 0, thrown = 0, kept = 0;
-    for (int c = 0; c < kCourseCount; c += 4) {
-        const auto v = load_course_variant(*exe, c, 0, &error);
-        REQUIRE(v);
-        const auto road_file = archive->read(static_cast<std::size_t>(v->road), &error);
-        const auto line_file = archive->read(static_cast<std::size_t>(v->line), &error);
-        REQUIRE(road_file && line_file);
-        const auto road = decode_road(*road_file, &error);
-        const auto line = decode_driving_line(*line_file, &error);
-        REQUIRE(road && line);
-        const CourseGround ground(*road);
-        const auto& a = *std::ranges::max_element(line->areas, {}, [](const LineArea& l) { return l.segments.size(); });
-        for (std::size_t i = 20; i + 20 < a.segments.size(); i += a.segments.size() / 4) {
-            const LineSegment& s = a.segments[i];
-            if (s.road_area == 0xFFFF) continue;
-            const auto record = new_car_record(*db, 78);
-            physics::Car car;
-            car.probe = [](const physics::Vec3&, std::uint32_t) { return physics::Ground{}; }; // until it is on the course
-            car.set_up(physics_spec(*db->car(78), record), true);
-            car.body.set_position({s.centre[0], s.centre[1] + 0.5F, s.centre[2]});
-            car.body.set_velocity({s.edge_a[0] - s.centre[0], 0.0f, s.edge_a[2] - s.centre[2]});
-            car.body.set_velocity(car.body.heading * ee::Real(30.0f));
-            const physics::Vec3 way = car.body.heading;
-            car.body.set_turn(physics::turn_about({0.0f, 1.0f, 0.0f}, std::atan2(-way.z.v, way.x.v)));
-            CourseCar on(ground, car);
-            on.footing.fit_tyres(car, record, 0);
-            on.start(s.road_area);
-            bool met = false;
-            for (int f = 0; f < 480; ++f) {
-                car.in = {};
-                car.in.throttle = 1.0f;
-                on.frame();
-                met = met || !car.touches.empty();
+    const Vfs vfs(*archive);
+    const auto model = build_car_scene(vfs, *db, 78, 0, &error, -1, nullptr, kGarageStudioEntry, CarUse::Driven);
+    REQUIRE(model);
+    const physics::BodyOutline outline = body_outline(*model);
+    REQUIRE(outline.points.size() >= 6 && outline.points.size() <= 12);
+    for (const auto& p : outline.points) CHECK(std::fabs(p.x.v) < 2.8F && std::fabs(p.z.v) < 1.1F);
+    for (const bool fitted : {false, true}) {
+        int touched = 0, thrown = 0, kept = 0;
+        for (int c = 0; c < kCourseCount; c += 4) {
+            const auto v = load_course_variant(*exe, c, 0, &error);
+            REQUIRE(v);
+            const auto road_file = archive->read(static_cast<std::size_t>(v->road), &error);
+            const auto line_file = archive->read(static_cast<std::size_t>(v->line), &error);
+            REQUIRE(road_file && line_file);
+            const auto road = decode_road(*road_file, &error);
+            const auto line = decode_driving_line(*line_file, &error);
+            REQUIRE(road && line);
+            CourseGround ground(*road);
+            if (fitted) {
+                const auto scene = build_course_scene(vfs, *exe, c, 0, {}, &error);
+                REQUIRE(scene);
+                let_walls_out(ground, *scene);
             }
-            ++thrown;
-            touched += met ? 1 : 0;
-            kept += car.body.position.y.v > s.centre[1] - 15.0F ? 1 : 0;
+            const auto& a = *std::ranges::max_element(line->areas, {}, [](const LineArea& l) { return l.segments.size(); });
+            for (std::size_t i = 20; i + 20 < a.segments.size(); i += a.segments.size() / 4) {
+                const LineSegment& s = a.segments[i];
+                if (s.road_area == 0xFFFF) continue;
+                const auto record = new_car_record(*db, 78);
+                physics::Car car;
+                car.probe = [](const physics::Vec3&, std::uint32_t) { return physics::Ground{}; }; // until it is on the course
+                car.set_up(physics_spec(*db->car(78), record), true);
+                car.body.set_position({s.centre[0], s.centre[1] + 0.5F, s.centre[2]});
+                car.body.set_velocity({s.edge_a[0] - s.centre[0], 0.0f, s.edge_a[2] - s.centre[2]});
+                car.body.set_velocity(car.body.heading * ee::Real(30.0f));
+                const physics::Vec3 way = car.body.heading;
+                car.body.set_turn(physics::turn_about({0.0f, 1.0f, 0.0f}, std::atan2(-way.z.v, way.x.v)));
+                CourseCar on(ground, car);
+                on.footing.fit_tyres(car, record, 0);
+                on.start(s.road_area);
+                if (fitted) on.hull.outline = &outline;
+                bool met = false;
+                for (int f = 0; f < 480; ++f) {
+                    car.in = {};
+                    car.in.throttle = 1.0f;
+                    on.frame();
+                    met = met || !car.touches.empty();
+                }
+                ++thrown;
+                touched += met ? 1 : 0;
+                kept += car.body.position.y.v > s.centre[1] - 15.0F ? 1 : 0;
+            }
         }
+        std::printf("  %d cars, %d met a wall, %d still on the road\n", thrown, touched, kept);
+        CHECK(thrown > 15 && touched > 5 && kept == thrown);
     }
-    std::printf("  %d cars, %d met a wall, %d still on the road\n", thrown, touched, kept);
-    CHECK(thrown > 15 && touched > 5 && kept == thrown);
 }

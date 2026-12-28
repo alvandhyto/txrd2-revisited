@@ -37,10 +37,18 @@ struct Touch {                  // what is left of a contact until the next fram
     Real blow;                  // the push that stopped the car going in, N s
 };
 
+// The port's own (course_walls.md §7): the body seen from above, the way round that has its inside where a turn goes on.
+struct BodyOutline {
+    struct Point { Real x, z; };
+    std::vector<Point> points; // in the car's own axes
+    Real height;               // that they are at
+};
+
 struct Hull {
     Vec3 low, high;             // the box in the car's own axes
     Real friction;              // +0x704 of the figures
     bool own_friction = false;  // a wall's own friction doesn't count (+0x10C)
+    const BodyOutline* outline = nullptr; // meets walls and posts in place of the box; null: the box, as in the game
     Box before, now;            // in the world, a frame ago and at present
     std::vector<Touch> touches; // the latest first
     int* touch_room = nullptr;  // how many more all the cars together may keep in this frame; none: no end

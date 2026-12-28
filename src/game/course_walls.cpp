@@ -195,18 +195,68 @@ bool meet_wall(const physics::Hull& hull, const Room& box, const Quad& wall, Con
     return true;
 }
 
-// A post stands on the middle of its record's two ends and is as wide as they are apart. (0x1950F0)
-bool meet_post(const physics::Hull& hull, const Quad& ends, Contact& c)
+using Edges = std::vector<std::array<Point, 2>>;
+
+Edges edges_of(const Box& box)
 {
     static constexpr std::array<std::array<std::size_t, 2>, 12> edges{{ // 0x3B3170
         {0, 1}, {1, 3}, {3, 2}, {2, 0}, {0, 4}, {1, 5}, {3, 7}, {2, 6}, {4, 5}, {5, 7}, {7, 6}, {6, 4}}};
+    Edges out;
+    for (const auto& e : edges) out.push_back({box.corner[e[0]], box.corner[e[1]]});
+    return out;
+}
+
+// The port's own (§7): the body's outline where the car is now; none when the car has no outline or lies on its side.
+Edges outline_of(const physics::Hull& hull)
+{
+    Edges out;
+    if (!hull.outline || hull.now.side[1].normal.y < Real(kHalf)) return out;
+    const Box& box = hull.now;
+    const auto place = [&](const physics::BodyOutline::Point& p) {
+        return box.corner[0] + box.side[0].normal * (p.x - hull.high.x) + box.side[1].normal * (hull.outline->height - hull.high.y)
+             + box.side[2].normal * (p.z - hull.high.z);
+    };
+    const auto& points = hull.outline->points;
+    for (std::size_t i = 0; i < points.size(); ++i)
+        out.push_back({i == 0 ? place(points[0]) : out.back()[1], place(points[(i + 1) % points.size()])});
+    return out;
+}
+
+// The wall's part inside the outline, seen from above. The contact is what `meet_wall` makes of one that overlaps already.
+bool meet_wall(const physics::Hull& hull, const Edges& outline, const Quad& wall, Contact& c)
+{
+    const Point &a = wall[0], &b = wall[3];
+    Real from = kZero, to = kOne;
+    for (const auto& [p, q] : outline) {
+        const Real x = q.x - p.x, z = q.z - p.z;
+        const Real first = x * (a.z - p.z) - z * (a.x - p.x), last = x * (b.z - p.z) - z * (b.x - p.x);
+        if (first < Real(kZero) && last < Real(kZero)) return false;
+        if (first < Real(kZero)) {
+            if (const Real at = first / (first - last); from < at) from = at;
+        } else if (last < Real(kZero)) {
+            if (const Real at = first / (first - last); at < to) to = at;
+        }
+    }
+    if (to < from) return false;
+    const Point way = way_of(hull);
+    c.normal = vector_cross(wall[2] - wall[1], wall[1] - wall[0]);
+    normalize(c.normal);
+    c.point = a + (b - a) * (Real(kHalf) * (from + to));
+    c.point.y = (hull.now.centre.y + height_on(wall)) * Real(kHalf);
+    const Real late = 0.850000024f;
+    weigh(c, way, late * (length(way) * late));
+    return true;
+}
+
+// A post stands on the middle of its record's two ends and is as wide as they are apart. (0x1950F0)
+bool meet_post(const physics::Hull& hull, const Edges& edges, const Quad& ends, Contact& c)
+{
     Point middle = (ends[0] + ends[3]) * kHalf;
     Point apart = ends[0] - ends[3];
     const Real radius = Real(kHalf) * normalize(apart), squared = radius * radius;
     Real best = radius;
     bool found = false, through = false;
-    for (const auto& e : edges) { // the box's edge that comes nearest, seen from above
-        const Point &a = hull.now.corner[e[0]], &b = hull.now.corner[e[1]];
+    for (const auto& [a, b] : edges) { // the car's edge that comes nearest, seen from above
         Real ux = b.x - a.x, uz = b.z - a.z;
         const Real size = ee::sqrt(uz * uz + ux * ux);
         ux = ux / size;
@@ -300,6 +350,8 @@ std::vector<Contact> wall_contacts(const CourseGround& ground, const physics::Hu
     std::vector<Seen> seen;
     const auto& road = ground.road();
     const Room box = room_of(hull.now);
+    const Edges outline = outline_of(hull);
+    Edges edges; // for posts, once there is one
     for (const Place& place : blocks_around(road, tracker)) { // 0x195C50
         if (place.area < 0 || place.area >= static_cast<int>(road.size())) continue;
         const RoadArea& area = road[static_cast<std::size_t>(place.area)];
@@ -313,7 +365,7 @@ std::vector<Contact> wall_contacts(const CourseGround& ground, const physics::Hu
             const bool post = w.id >= 17 && w.id < 27;
             if (w.id != 0 && !post) continue;
             const auto corner = [&](u16 k) {
-                const auto& v = area.vertices.at(k);
+                const auto& v = ground.wall_end(place.area, k);
                 return Point{v[0], v[1], v[2]};
             };
             Point a = corner(w.a), b = corner(w.b);
@@ -325,7 +377,10 @@ std::vector<Contact> wall_contacts(const CourseGround& ground, const physics::Hu
             quad[2].y += tall;
             Contact c;
             c.id = static_cast<int>(seen.size());
-            if (!(post ? meet_post(hull, quad, c) : meet_wall(hull, box, quad, c))) continue;
+            if (post && edges.empty()) edges = outline.empty() ? edges_of(hull.now) : outline;
+            if (!(post ? meet_post(hull, edges, quad, c)
+                       : outline.empty() ? meet_wall(hull, box, quad, c) : meet_wall(hull, outline, quad, c)))
+                continue;
             if (out.size() < kMostContacts) out.push_back(c);
             else out.back() = c;
         }

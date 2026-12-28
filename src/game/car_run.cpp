@@ -41,6 +41,7 @@
 #include "game/tyre_effects.hpp"
 #include "game/versus_lobby.hpp"
 #include "game/versus_race.hpp"
+#include "game/wall_fit.hpp"
 #include "menu/text_draw.hpp"
 #include "render/car_scene.hpp"
 #include "render/course_scene.hpp"
@@ -442,6 +443,7 @@ private:
         std::vector<u8> record;
         const CarSpec* spec = nullptr;
         physics::Car car;
+        physics::BodyOutline outline; // what walls stop, as the port has it
         std::optional<CourseCar> on; // once the car is set up
         RaceCar racer;
         std::optional<CarLamps> lamps;
@@ -988,6 +990,7 @@ private:
         order.direction = run.direction;
 
         run_ = std::make_unique<Run>(std::move(*road), std::move(*line));
+        if (ctx.extras) let_walls_out(run_->ground, *scene);
         if (!rivals_record.empty()) {
             order.kind = race_->kind;
             order.cars = 2;
@@ -1020,6 +1023,10 @@ private:
             tuning.plate_lit = run.night; // 0x13A284
             d.model = build_car_scene(ctx.vfs, *db, id, 0, error, d.record[0] | d.record[1] << 8, &tuning, kGarageStudioEntry, CarUse::Driven);
             if (!d.model) return false;
+            if (ctx.extras) {
+                d.outline = body_outline(*d.model);
+                if (!d.outline.points.empty()) d.on->hull.outline = &d.outline;
+            }
             d.gpu = GpuCarRenderer::create(ctx.renderer.gpu_device(), true, ctx.renderer.graphics());
             if (!d.gpu || !d.gpu->set_scene(*d.model)) return fail(error, "the graphics card has no room for the car");
             return true;

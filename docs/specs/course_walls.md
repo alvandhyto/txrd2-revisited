@@ -1,12 +1,13 @@
 # Spec: the walls of a course
 
 Changelog
+- 2026-12-28: §7: the port's own outline of the body and walls moved out to the scenery; §6: the closed gates.
 - 2026-12-23: the flags +0x18F1 are explained in race_place.md §5.
 - 2026-12-22: cars against cars are in car_contact.md; §4: some cars don't get the wall's friction.
 - 2026-12-22: first version: the car's box, finding walls, how a wall and a post are met, what they do to the car.
 
 Tags: **[C]** confirmed, **[I]** inferred, **[?]** open. Addresses are NTSC-U (`SLUS_213.94`). The wall records are in
-formats/course.md §3. Code: `src/physics/hull.*` (box and answer), `src/game/course_walls.*` (search, meeting, a car's frame).
+formats/course.md §3. Code: `src/physics/hull.*` (box and answer), `src/game/course_walls.*` (search, meeting, a car's frame), `src/game/wall_fit.*` (§7).
 
 Compared with the game's own routines in the interpreter of specs/physics.md: 936 stock cars thrown about on the 58 road
 files of all 21 courses, with 60,793 contacts with walls and 3,288 with posts. Every value of the car, its trackers, its box
@@ -90,4 +91,31 @@ the kind of ground in that wheel's tracker. The port copies this.
 
 ## 6. Open
 
-- Nothing known.
+- The port has the routine that closes a gate (`CourseGround::close_gate`, §3) but nothing calls it yet: the walls beside the start of the way
+  that isn't driven stay open.
+
+## 7. The port's own: walls that stop a car where it is seen to touch them (2026-12-28; not with `--no-extras`)
+
+Asked for by the player: the original counts a crash while there is still air between car and rail. Two things make that air, both the
+original's own:
+- **The box.** Its sides fit the body within a few cm, but its corners stand out past the rounded ends of the car: 5 to 20 cm with
+  the car at 15 degrees to the wall, up to 29 cm at 40 degrees (44 cars measured).
+- **The walls** stand before the rails that are drawn, by 3 to 39 cm (the median of each course), in some places by a metre.
+
+`src/game/wall_fit.*` works out two things when a race is loaded, for all cars alike:
+- **The body's outline** from above: the convex hull of the model's body up to 0.6 m over its lowest place (bumpers, sills and wings, not the
+  mirrors), at most 12 points. It takes the box's place against walls and posts. The part of the wall inside it gives the contact, with point,
+  normal and depth as for a box that overlaps already (§3); a post meets the outline's sides as it does the box's edges. A car
+  lying on its side has the box. Cars against each other still use their boxes, and what a wall does to a car (§4) is unchanged.
+- **The walls' ends** move out, up to 0.6 m, to 2 cm before the first solid scenery at 0.2 to 1 m of height, looked for every half metre along the
+  wall. A wall stays where nothing is seen within 2 m behind it, where something stands before it already, and at
+  sharp corners. It goes no further than 8 cm past the road's surface, so that a wheel's middle always has ground under it; on many courses the road ends
+  at the wall, and there some of the air stays. Ends that walls share move together, and a wall comes back in by at most 1 in 40.
+  The rival's driver still looks at the road's own edges.
+
+Both are worked out in whole numbers (1/1024 m), so that two machines have the same race; `VersusLobby::kBuild` went up to 2.
+
+Checked with four cars thrown at walls at all angles, some 30 times on each course, before and after: air between body and scenery at the first touch
+(median of a course) 13 to 56 cm before, -10 to 25 cm after (below 0: the frame in which they touched had the car that far in already, at 14 m/s towards the wall). As
+many cars met a wall, none got through, and wheels were off the road as often as before. Cars left to scrape along a wall at full throttle come about 5 % less far,
+from the outline's rounder corners; the moved walls change nothing there. A search takes 8 us in place of 12, the fitting up to 0.25 s for a course.
