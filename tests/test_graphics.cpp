@@ -142,6 +142,16 @@ TXRD2R_TEST(option_pictures_graphics)
     CHECK(small == std::vector<u8>(16, 1));
 }
 
+TXRD2R_TEST(retry_icon)
+{
+    const std::vector<u8> icon = draw_retry_icon(64);
+    REQUIRE(icon.size() == 4 * 64 * 64);
+    const auto at = [&](int x, int y) { return &icon[4 * static_cast<std::size_t>(y * 64 + x)]; };
+    CHECK(at(0, 0)[3] == 0 && at(32, 32)[3] == 0);              // clear at the corner and inside the round
+    CHECK(at(26, 13)[0] == 181 && at(26, 13)[3] == 255);        // gold above
+    CHECK(at(37, 50)[0] == 134 && at(37, 50)[2] == 134);        // grey below
+}
+
 TXRD2R_TEST(option_menu_graphics)
 {
     SystemConfig c;

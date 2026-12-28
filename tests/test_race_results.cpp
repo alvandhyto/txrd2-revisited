@@ -87,6 +87,9 @@ TXRD2R_DISC_TEST(results_menu_on_disc)
     CHECK(!results->menu_open());
     results->frame(MenuCode::Confirm);
     for (int f = 0; f < 60; ++f) results->frame(MenuCode::None);
+    CHECK(results->choice() == RaceResults::Choice::Continue);
+    results->frame(MenuCode::Left); // round the end, past the replay
+    CHECK(results->choice() == RaceResults::Choice::Retry);
     int frames = 1;
     CHECK(!results->frame(MenuCode::Confirm));
     while (frames < 100 && !results->frame(MenuCode::None)) ++frames;
@@ -159,5 +162,9 @@ TXRD2R_DISC_TEST(results_against_a_rival_on_disc)
             results->frame(MenuCode::Confirm);
             for (int f = 0; f < 60; ++f) results->frame(MenuCode::None);
             CHECK(results->menu_open() && results->choice() == Choice::Continue);
+            results->frame(MenuCode::Right);
+            CHECK(results->choice() == Choice::Retry);
+            results->frame(MenuCode::Right); // past the replay and its saving
+            CHECK(results->choice() == Choice::Continue);
         }
 }

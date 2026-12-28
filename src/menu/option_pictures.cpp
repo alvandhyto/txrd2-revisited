@@ -106,9 +106,30 @@ std::vector<PictureLine> tab_word()
     return lines;
 }
 
-} // namespace
+// An arrow round the middle of the square, clockwise from the angle `from` to `to` (degrees, from the right and downwards), its head at the end.
+std::vector<PictureLine> round_arrow(float from, float to)
+{
+    constexpr float kMiddle = 32, kRadius = 19.5F, kHead = 12.5F;
+    constexpr int kParts = 16;
+    constexpr float kDegree = std::numbers::pi_v<float> / 180;
+    const auto at = [](float degrees) {
+        return PicturePoint{kMiddle + kRadius * std::cos(degrees * kDegree), kMiddle + kRadius * std::sin(degrees * kDegree)};
+    };
+    std::vector<PictureLine> lines;
+    for (int i = 0; i < kParts; ++i) {
+        const float step = (to - from) / kParts;
+        lines.push_back({at(from + step * static_cast<float>(i)), at(from + step * static_cast<float>(i + 1))});
+    }
+    const PicturePoint tip = at(to);
+    const float back = to - 90 - 8; // the way it came; a little inwards, as the arc bends
+    for (const float side : {-45.0F, 45.0F})
+        lines.push_back({tip, {tip.x + kHead * std::cos((back + side) * kDegree), tip.y + kHead * std::sin((back + side) * kDegree)}});
+    return lines;
+}
 
-std::vector<u8> draw_graphics_icon(int size)
+// `colour_at`: of a point of a 64x64 square, if it has one.
+template <typename ColourAt>
+std::vector<u8> draw_icon(int size, ColourAt colour_at)
 {
     constexpr int kEach = 4; // points across a pixel
     if (size <= 0) return {};
@@ -122,7 +143,7 @@ std::vector<u8> draw_graphics_icon(int size)
             for (int i = 0; i < kEach * kEach; ++i) {
                 const PicturePoint p{(static_cast<float>(x * kEach + i % kEach) + 0.5F) * step,
                                      (static_cast<float>(y * kEach + i / kEach) + 0.5F) * step};
-                const auto c = icon_at(p);
+                const auto c = colour_at(p);
                 if (!c) continue;
                 sum = {sum.r + c->r, sum.g + c->g, sum.b + c->b};
                 ++filled;
@@ -135,6 +156,24 @@ std::vector<u8> draw_graphics_icon(int size)
             rgba[to + 3] = static_cast<u8>(255 * filled / (kEach * kEach));
         }
     return rgba;
+}
+
+} // namespace
+
+std::vector<u8> draw_graphics_icon(int size) { return draw_icon(size, icon_at); }
+
+std::vector<u8> draw_retry_icon(int size)
+{
+    constexpr Colour kBlack{0, 0, 0}, kGrey{134, 134, 134}, kArrowGold{181, 135, 9}; // CONTINUE's
+    constexpr float kPen = 3.6F, kRim = 5.6F; // half the width of a line, without and with its black edge
+    const std::vector<PictureLine> gold = round_arrow(188, 318), grey = round_arrow(8, 138);
+    return draw_icon(size, [&](PicturePoint p) -> std::optional<Colour> {
+        const float to_gold = distance_to(gold, p), to_grey = distance_to(grey, p);
+        if (to_grey <= kPen) return kGrey;
+        if (to_gold <= kPen) return kArrowGold;
+        if (std::min(to_grey, to_gold) <= kRim) return kBlack;
+        return std::nullopt;
+    });
 }
 
 void write_graphics_tab(u32 width, u32 height, std::vector<u8>& rgba)
