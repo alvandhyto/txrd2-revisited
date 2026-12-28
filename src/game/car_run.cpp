@@ -732,7 +732,9 @@ private:
     {
         over_ = 1;
         again_ = result.reason == kAgain;
-        hud_->end(again_ ? RaceHud::End::Again : result.reason == kRetired ? RaceHud::End::GivenUp : RaceHud::End::Decided);
+        const bool failed = race_ && race_->kind == kWantedKind && result.reason == RaceResult::Beaten;
+        hud_->end(again_ ? RaceHud::End::Again : result.reason == kRetired ? RaceHud::End::GivenUp
+                         : failed ? RaceHud::End::Failed : RaceHud::End::Decided);
         if (!race_) return;
         run_->referee->settle(result);
         const RaceTally& t = run_->referee->tally(0);
@@ -961,7 +963,7 @@ private:
         const CourseGate& goal = gate(goals, race_ ? race_->goal_gate : 0, run.direction == 0);
         CourseThings things;
         things.gates = {start.model, goal.model};
-        if (race_ && (race_->kind == kCornerKind || (versus_ && race_->kind == kWantedKind)))
+        if (race_ && (race_->kind == kCornerKind || race_->kind == kWantedKind)) // 0x18B8C0
             for (const CourseCorner& c : files->corners)
                 if (between(c, start.place, goal.place)) things.signs.push_back(c.number);
         std::vector<std::array<float, 3>> posts;

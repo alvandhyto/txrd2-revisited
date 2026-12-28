@@ -18,7 +18,8 @@ namespace txrd2r {
 
 namespace {
 
-constexpr u32 kMetersEntry = 19077, kStartEntry = 19078, kReverseEntry = 19079, kDriftEntry = 19083, kEndEntry = 19107, kAnimsEntry = 19183;
+constexpr u32 kMetersEntry = 19077, kStartEntry = 19078, kReverseEntry = 19079, kDriftEntry = 19083, kEndEntry = 19107, kClearedEntry = 19110,
+              kAnimsEntry = 19183;
 constexpr u32 kSpeedDials = 19187, kRevDials = 19195, kLowRevDials = 19207, kBoostDial = 19185;
 
 // Properties of a screen's item (docs/formats/anim.md §3)
@@ -58,6 +59,7 @@ constexpr u32 kFirstTitle = 1004, kSecondTitle = 1060, kNickname = 1116; // stri
 constexpr i32 kBonusSign = 69;
 constexpr int kToldFor = 60, kMostHits = 999; // frames
 constexpr i32 told_group(int kind) { return kind == kClockKind ? 58 : 44; }
+constexpr int kGoodBend = 1000;
 constexpr int kMostPoints = 999999, kMostInBend = 99999, kLongest = 99 * 60000 + 59999; // thousandths: 99'59"999
 
 } // namespace
@@ -76,6 +78,7 @@ const RaceHud::Panel& RaceHud::panel_of(const Setup& setup)
 {
     static constexpr Panel kOneself{19097, 3, 11, 0, 1, 2, -1, -1, 0, -1, -1, 0, -1};
     static constexpr Panel kBends{19084, -1, 0, -1, -1, -1, 6, 15, 13, 35, 5, 2, 28};
+    static constexpr Panel kWanted{19085, -1, 0, -1, -1, -1, -1, -1, 14, -1, 5, 3, 7};
     static constexpr Panel kClock{19088, 26, 12, 20, 21, 22, 0, 7, 0, -1, -1, 0, -1};
     static constexpr Panel kDamage{19089, -1, 0, -1, -1, -1, 4, 17, 1, -1, -1, 0, -1};
     static constexpr Panel kGymkhana{19091, 30, 15, 23, 24, 25, 3, 10, 1, -1, -1, 0, 1};
@@ -98,13 +101,13 @@ const RaceHud::Panel& RaceHud::panel_of(const Setup& setup)
     case kDamageKind: return kDamage;
     case 7: return kGymkhana;
     case 8: return kDrift;
-    case kWantedKind: return setup.versus ? kBends : kOneself;
+    case kWantedKind: return setup.versus ? kBends : kWanted; // between two players with the clock: the first at the goal wins
     default: return kOneself;
     }
 }
 
 // 0x1DB400 counts, 0x1EFCB0 shows.
-void DriftBoard::frame(const RaceTally& t, const AnimBank& anims, bool early, Hold hold, int voice)
+void DriftBoard::frame(const RaceTally& t, const AnimBank& anims, bool early, Hold hold, int voice, std::optional<int> goal)
 {
     before_ = marks_;
     const bool judged = !t.in_section && !t.spoilt;
@@ -162,7 +165,7 @@ void DriftBoard::frame(const RaceTally& t, const AnimBank& anims, bool early, Ho
             picture(2, word); // NOVICE FIGHTER! to UNCROWNED MONARCH!
             picture(3, word);
             screen_.play(kWorthSlot, anims.get(7), false);
-            if (points_ >= 1000) play_system_sound(10);
+            if (goal ? points_ > 0 && points_ >= *goal : points_ >= kGoodBend) play_system_sound(10);
         }
         if ((marks_ & kCombo) != 0) {
             screen_.play(kComboSlot, anims.get(8), false);
@@ -262,11 +265,15 @@ std::optional<RaceHud> RaceHud::load(const Vfs& vfs, const Setup& setup, std::st
         hud.panel_.set_visible(hud.panel_.item_by_id(told_group(setup.kind)), false);
         if (setup.kind == kClockKind) hud.panel_.set_visible(hud.panel_.item_by_id(kBonusSign), false); // of a loss below nothing
     }
-    if (setup.kind == 1 || (setup.versus && setup.kind == kWantedKind)) {
+    if (setup.kind == 1 || setup.kind == kWantedKind) {
         auto drift = ScreenView::load(vfs, kDriftEntry, error);
         if (!drift) return std::nullopt;
         for (const std::size_t anim : {6, 7, 8, 9}) drift->finish(hud.anims_.get(anim)); // nothing to tell yet
         hud.drift_.emplace(std::move(*drift));
+    }
+    if (setup.kind == kWantedKind && !setup.versus) {
+        hud.cleared_ = ScreenView::load(vfs, kClearedEntry, error);
+        if (!hud.cleared_) return std::nullopt;
     }
 
     if (setup.versus && layout.limit >= 0) { // no limit between two players: neither its digits nor the points between them
@@ -342,6 +349,7 @@ void RaceHud::lean_out()
     };
     switch (layout_->entry) { // the groups, texts and backs of each panel
     case 19084: return lean({36, 38, 42, 43}, {37, 39, 40, 41, 44});
+    case 19085: return lean({9, 10, 12}, {11, 13});
     case 19086: return lean({22, 23, 26, 27, 28}, {24, 25, 29});
     case 19087: // its clock
         for (const i32 id : {32, 33}) panel_.lean(panel_.item_by_id(id), Place::Middle, HudPiece::Race);
@@ -561,6 +569,19 @@ void RaceHud::show_course_bar(const Values& now)
     set(kBetween, kScaleY, kBarFill * std::fabs(now.share - now.rival_share));
 }
 
+// Kind 6: CLEARED for a bend that made its points. (0x1F3590)
+void RaceHud::show_cleared(const RaceTally& t)
+{
+    constexpr std::size_t kClearedAnim = 28;
+    cleared_shown_ = false;
+    if (given_up_) return;
+    const bool made = !t.in_section && !t.spoilt && t.sections > 0 && t.section_score >= bend_goal_;
+    if (made && !made_) cleared_->play(0, anims_.get(kClearedAnim), false);
+    if (!made) cleared_->stop(0);
+    made_ = made;
+    cleared_shown_ = cleared_->advance(0);
+}
+
 // 0x1DC010 counts, 0x2008D0 shows.
 void RaceHud::show_reverse(bool turned)
 {
@@ -616,7 +637,9 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
         int total = std::clamp(tally->score, 0, kMostPoints);
         if (drift_) {
             const auto hold = given_up_ ? DriftBoard::Hold::GivenUp : over_ > 0 ? DriftBoard::Hold::Over : DriftBoard::Hold::None;
-            drift_->frame(*tally, anims_, frames_ < 5, hold, voice_);
+            if (tally->in_section) bend_goal_ = tally->section_wanted; // 0x1DB0C0
+            drift_->frame(*tally, anims_, frames_ < 5, hold, voice_, cleared_ ? std::optional(bend_goal_) : std::nullopt);
+            if (cleared_) show_cleared(*tally);
             total = drift_->total();
             const int left = std::clamp(tally->sections_left, 0, 99);
             picture(panel_, p.level, p.digits + left / 10);
@@ -642,9 +665,10 @@ Countdown::Beep RaceHud::frame(const Values& now, bool drivers_view, const RaceT
     if (coming_ > 0) --coming_;
     if (over_ > 0) { // 0x1F6AA0; the animation's last frame counts too
         const bool told = kind_ >= 0 && !again_;
-        if (over_ == 1 && told) { // CONCLUDE or RETIRE
-            picture(end_, 0, given_up_ ? 6 : 2);
-            picture(end_, 1, given_up_ ? 7 : 3);
+        if (over_ == 1 && told) { // CONCLUDE, FAILURE or RETIRE
+            const int word = given_up_ ? 6 : failed_ ? 4 : 2;
+            picture(end_, 0, word);
+            picture(end_, 1, word + 1);
             end_.play(0, anims_.get(kEndAnim), false);
         }
         end_shown_ = told && end_.advance(0);
@@ -717,6 +741,7 @@ void RaceHud::draw(Renderer2D& r, TextRenderer& text, bool paused)
     if (turned_) reverse_.draw(r);
     if (with_arrows_ && !turned_ && !paused) arrows_.draw(r);
     if (countdown_.shown()) start_.draw(r);
+    if (cleared_shown_ && !paused) cleared_->draw(r);
     if (end_shown_) end_.draw(r);
 }
 

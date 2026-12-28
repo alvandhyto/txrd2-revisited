@@ -217,3 +217,66 @@ TXRD2R_DISC_TEST(hud_of_a_spirit_battle_on_disc)
     for (int f = 0; f < 30; ++f) hud->frame(now, false, &tally);
     CHECK(value(14, kScaleX) == value(13, kScaleX));
 }
+
+// Kind 6: the goal of the next bend, the bends left, CLEARED after a bend with its points and nothing after a spoilt one.
+TXRD2R_DISC_TEST(hud_of_bends_with_goals_on_disc)
+{
+    std::string error;
+    auto iso = IsoImage::open(test::disc_path(), &error);
+    REQUIRE(iso);
+    const auto archive = BuildArchive::open(*iso, &error);
+    REQUIRE(archive);
+    const Vfs vfs(*archive);
+    const auto db = CarDatabase::load(vfs, &error);
+    REQUIRE(db);
+    const std::vector<u8> record = new_car_record(*db, 0);
+    RaceHud::Setup setup;
+    setup.car = db->car(0);
+    setup.record = &record;
+    setup.kind = 6;
+    auto hud = RaceHud::load(vfs, setup, &error);
+    REQUIRE(hud);
+    CHECK(hud->panel().entry() == 19085);
+    const auto value = [&](i32 id, i32 property) { return hud->panel().property(hud->panel().item_by_id(id), property); };
+    constexpr i32 kPicture = 0, kOpacity = 15;
+    RaceTally tally;
+    tally.sections_left = 6;
+    tally.section_wanted = 400;
+    for (int f = 0; f < 10; ++f) {
+        hud->frame({}, false, &tally);
+        CHECK(!hud->tells_cleared());
+    }
+    CHECK(value(5, kPicture) == 3 && value(4, kPicture) == 3 && value(3, kPicture) == 3 + 4); // 400
+    CHECK(value(3, kOpacity) == 1 && value(2, kOpacity) == 0);
+    CHECK(value(7, kPicture) == 14 && value(8, kPicture) == 14 + 6);
+
+    tally.in_section = true;
+    tally.section_score = 450;
+    hud->frame({}, false, &tally);
+    CHECK(!hud->tells_cleared());
+    tally.in_section = false; // through it, and the next one asks for 600
+    tally.sections = 1;
+    tally.sections_left = 5;
+    tally.section_wanted = 600;
+    hud->frame({}, false, &tally);
+    CHECK(hud->tells_cleared() && value(3, kPicture) == 3 + 6 && value(8, kPicture) == 14 + 5);
+    for (int f = 0; f < 60; ++f) hud->frame({}, false, &tally);
+    CHECK(!hud->tells_cleared());
+
+    tally.in_section = true;
+    tally.section_score = 0;
+    hud->frame({}, false, &tally);
+    tally.in_section = false;
+    tally.sections = 2;
+    tally.section_score = 599; // one short
+    hud->frame({}, false, &tally);
+    CHECK(!hud->tells_cleared());
+    tally.in_section = true;
+    hud->frame({}, false, &tally);
+    tally.in_section = false;
+    tally.spoilt = true;
+    tally.sections = 3;
+    tally.section_score = 0;
+    hud->frame({}, false, &tally);
+    CHECK(!hud->tells_cleared());
+}

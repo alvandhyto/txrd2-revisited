@@ -1,6 +1,7 @@
 # Spec: the meters and the countdown of a race
 
 Changelog
+- 2026-12-28: §4.1, §4.2, §6: the panel of kind 6, CLEARED after its bends, FAILURE.
 - 2026-12-26: §4.3: the panels of the RECORD CHALLENGE.
 - 2026-12-26: §5: ours has RETRY in every race but VS BATTLE; the original in practice alone.
 - 2026-12-24: §1: ours can show metric units, off to begin with (dev/APP.md "Metric units"). The original has none.
@@ -103,7 +104,16 @@ zeros; "picture n" is the 0. Times stop at 99'59"999, points at 999,999. The wor
 | practice, 1 | 19,095 (panel 10) | | 1–7, picture 11 | TOTAL POINT 13–18, picture 0; REST CA SEC 11 and 12, picture 11; §4.2 |
 | practice, 2 | 19,096 (panel 9) | | 0–6, picture 0 | texts 10 name, 11 maker, 12 code; the wheels 15, pictures from 12 |
 
-Kind 6 has 19,085 (0x1F3590): not in ours yet.
+**Kind 6, a goal for every bend** (19,085; 0x1F3590, counted by 0x1DB0C0). It has no clock: the race has no limit.
+
+| Items | Shows |
+|---|---|
+| 0–5 | NEXT CA SEC CLEAR POINT: the points the coming bend asks for (or the one the car is in), picture 3 the 0, without leading zeros |
+| 7, 8 | REST CA SEC, the bends left, picture 14 |
+
+The drift board (§4.2) belongs to it, but no total. When a bend is over and not spoilt, screen 19,110 plays animation 28 once, 40 frames: CLEARED, in the middle; not
+in the race's first five frames, nor under the pause menu or after giving up. The routine itself doesn't look at the points. A bend with too few ends the race in
+that frame; whether CLEARED then still comes up under FAILURE is open [?], ours leaves it out. Between two players (dev/ONLINE.md) ours shows the panel of kind 1.
 
 **Kinds 3 and 4, against a rival** (19,086; 0x1F3AF0). The own time is in items 7–13, picture 15. Two measures have five places each, of
 which one is the point (picture 14); it stands where the most digits fit: 1.234, 12.34, 123.4 (0x1EED80).
@@ -158,6 +168,7 @@ For kind 1 (and 6). Items 12–16 are the bend's points, picture 19 the 0, at mo
 | the points rise | 4, looped | 11, for as long |
 | the bend is spoilt | 9, STOP JUDGMENT! | 13 |
 | the bend is over | 5, then the points run into the total, 20 a frame | 10 from 1,000 points |
+| … in kind 6 | | 10 not from 1,000 points but when they reach the bend's goal, and are more than 0 (0x1F02AC) |
 | … worth 100 or more | 7, a word | |
 | … the second good one in a row, or later | 8 after the word, COMBO BONUS | |
 
@@ -248,7 +259,7 @@ team races it is the race being driven that begins again, with the SP it began w
 
 ## 7. Open
 
-- The panel of kind 6, the guide of the lot with the posts (0x1F5B30, course row 8) and the screens for two players: found, not written.
+- The guide of the lot with the posts (0x1F5B30, course row 8) and the screens for two players: found, not written.
 - Whether the course's fog dims the map (§11).
 
 ## 8. The course bar (0x1F8720) [C]

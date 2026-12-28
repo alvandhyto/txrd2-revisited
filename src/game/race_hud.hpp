@@ -55,8 +55,8 @@ class DriftBoard {
 public:
     explicit DriftBoard(ScreenView screen) : screen_(std::move(screen)) {}
     enum class Hold : u8 { None, Over, GivenUp };
-    // A frame after the race's rules. `early`: the race's first frames. `voice`: CA SIGN.
-    void frame(const RaceTally& t, const AnimBank& anims, bool early, Hold hold, int voice);
+    // A frame after the race's rules. `early`: the race's first frames. `voice`: CA SIGN. `goal`: the points this bend asks for.
+    void frame(const RaceTally& t, const AnimBank& anims, bool early, Hold hold, int voice, std::optional<int> goal = std::nullopt);
     int total() const { return total_; } // the points without those that still count down
     void draw(Renderer2D& r) const { screen_.draw(r); }
 
@@ -118,9 +118,10 @@ public:
 
     void start_countdown(); // comes out of the dark
     bool race_started() const { return countdown_.started(); }
-    enum class End : u8 { Decided, GivenUp, Again }; // the last: given up to start over, which nothing tells of
+    // Failed: a bend of kind 6 with too few points. Again: given up to start over, which nothing tells of.
+    enum class End : u8 { Decided, Failed, GivenUp, Again };
     // The race is over. The picture goes dark in the 90 frames that follow.
-    void end(End how) { over_ = 1, given_up_ = how != End::Decided, again_ = how == End::Again; }
+    void end(End how) { over_ = 1, given_up_ = how >= End::GivenUp, failed_ = how == End::Failed, again_ = how == End::Again; }
     float darkness() const { return static_cast<float>(dark_) / 128; } // 0 to 1, over everything
     // Once a frame. Returns the countdown's sound. `tally`: the player's, null without a referee.
     Countdown::Beep frame(const Values& now, bool drivers_view, const RaceTally* tally = nullptr);
@@ -130,6 +131,7 @@ public:
     void draw(Renderer2D& r, TextRenderer& text, bool paused = false);
     const ScreenView& meters() const { return meters_; }
     const ScreenView& panel() const { return panel_; }
+    bool tells_cleared() const { return cleared_shown_; }
 
 private:
     struct Dial {
@@ -167,12 +169,16 @@ private:
     void show_course_bar(const Values& now);
     void draw_lying_bar(Renderer2D& r) const;
     void show_reverse(bool turned);
+    void show_cleared(const RaceTally& t);
     void warn(std::size_t slot, std::size_t anim, bool on);
 
     ScreenView meters_, start_, panel_, end_, reverse_;
     CornerArrows arrows_;
     const Panel* layout_;
     std::optional<DriftBoard> drift_;
+    std::optional<ScreenView> cleared_; // of kind 6
+    int bend_goal_ = 0;                 // of the bend the car is or was in last
+    bool made_ = false, cleared_shown_ = false;
     int kind_ = -1, voice_ = 0;
     int frames_ = 0; // of the countdown and on
 
@@ -192,7 +198,7 @@ private:
     int turned_for_ = 0;
     int coming_ = 0;       // frames until it is light
     int over_ = 0;         // frames since the end, counted from 1
-    bool given_up_ = false, again_ = false, end_shown_ = false;
+    bool given_up_ = false, failed_ = false, again_ = false, end_shown_ = false;
     std::array<Spirit, 2> spirits_;
     std::array<int, 2> titles_{};
     int driver_ = 0;
