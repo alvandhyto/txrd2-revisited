@@ -15,6 +15,12 @@ if(IOS)
     set(TXRD2R_IOS_BUNDLE_ID "org.txrd2r.game" CACHE STRING "The iPhone app's identifier; Apple wants one nobody else has used")
 endif()
 
+# Mac app (docs/dev/MAC.md): the target txrd2r_app, or tools/make_mac_app.sh.
+if(APPLE AND NOT IOS)
+    set(TXRD2R_MAC_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/ios/Assets.xcassets/AppIcon.appiconset/icon.png" CACHE FILEPATH "A square PNG for the Mac app's icon")
+    set(TXRD2R_MAC_SIGN "-" CACHE STRING "Who signs the Mac app, as codesign takes it; -: nobody")
+endif()
+
 option(TXRD2R_BUILD_APP "Build the game itself (needs SDL3; fetched from GitHub if not installed)" ON)
 
 # Warnings for our own code only (third-party code such as SDL is built with its own flags).
@@ -311,7 +317,7 @@ if(TXRD2R_BUILD_APP)
             set(icon ${CMAKE_CURRENT_BINARY_DIR}/own-icon/Assets.xcassets)
             configure_file(${TXRD2R_IOS_ICON} ${icon}/AppIcon.appiconset/icon.png COPYONLY)
         endif()
-        add_executable(txrd2r MACOSX_BUNDLE src/app/main.cpp src/platform/ios/phone.mm ${icon})
+        add_executable(txrd2r MACOSX_BUNDLE src/app/main.cpp src/app/player_disc.cpp src/platform/ios/phone.mm ${icon})
         set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         set_source_files_properties(src/platform/ios/phone.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         target_link_libraries(txrd2r PRIVATE txrd2r_game "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers")
@@ -326,8 +332,23 @@ if(TXRD2R_BUILD_APP)
         return()
     endif()
 
-    add_executable(txrd2r src/app/main.cpp)
+    add_executable(txrd2r src/app/main.cpp src/app/player_disc.cpp)
     target_link_libraries(txrd2r PRIVATE txrd2r_game)
+
+    if(APPLE) # only when asked for
+        set(icon ${CMAKE_CURRENT_BINARY_DIR}/mac-icon/AppIcon.icns)
+        file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/mac-icon)
+        add_custom_command(OUTPUT ${icon}
+            COMMAND xcrun swift ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_mac_icon.swift ${TXRD2R_MAC_ICON} ${icon}
+            DEPENDS tools/make_mac_icon.swift ${TXRD2R_MAC_ICON} VERBATIM)
+        add_executable(txrd2r_app EXCLUDE_FROM_ALL MACOSX_BUNDLE src/app/main.cpp src/app/player_disc.cpp ${icon})
+        set_source_files_properties(${icon} PROPERTIES GENERATED ON MACOSX_PACKAGE_LOCATION Resources)
+        target_link_libraries(txrd2r_app PRIVATE txrd2r_game)
+        set_target_properties(txrd2r_app PROPERTIES OUTPUT_NAME "TXR Drift 2"
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/mac/Info.plist.in)
+        add_custom_command(TARGET txrd2r_app POST_BUILD
+            COMMAND codesign --force --sign ${TXRD2R_MAC_SIGN} $<TARGET_BUNDLE_DIR:txrd2r_app> VERBATIM)
+    endif()
 
     add_executable(txrd2r_game_tests tests/test_main.cpp tests/test_boot.cpp tests/test_screen_view.cpp tests/test_parts.cpp
         tests/test_gearing.cpp tests/test_car_setup.cpp tests/test_car_record.cpp tests/test_parts_shop.cpp tests/test_used_stock.cpp

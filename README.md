@@ -32,6 +32,8 @@ g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Isrc -pthread $CORE tools/txrd2rtoo
 ./build/txrd2r /path/to/game.iso
 ```
 
+As a Mac app, started without a Terminal: `tools/make_mac_app.sh`, see [docs/dev/MAC.md](docs/dev/MAC.md).
+
 Controls (keyboard). These are the defaults; GAME OPTION, BUTTON CONFIG, KEYBOARD changes them, and `keyboard.txt` keeps them
 (`--keys file`; `--no-extras` leaves the page out):
 

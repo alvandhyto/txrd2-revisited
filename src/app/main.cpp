@@ -1,6 +1,6 @@
 // txrd2r: boots Tokyo Xtreme Racer: Drift 2 from the player's own disc image.
 //
-//   txrd2r <game.iso> [options]
+//   txrd2r [game.iso] [options]     without a disc image it asks for one and remembers it, as an app (docs/dev/MAC.md)
 //     --mods <dir>          add a mod override directory (repeatable; first added wins)
 //     --size <W>x<H>        window size (default 1280x960)
 //     --headless            no window: render offscreen with the software renderer (for scripts and tests)
@@ -9,8 +9,8 @@
 //     --press <F>[-<G>]:<button>  press a button on frame F, or hold it from F to G (start, cross, circle, up, down, left, right); repeatable
 //     --controllers <1|2>   pretend one or two controllers are connected
 //     --cards <dir>         where the emulated memory cards live (default: memcards beside the disc image; card 1 is <dir>/card1)
-//     --keys <file>         where BUTTON CONFIG's KEYBOARD keeps the keys (default: keyboard.txt)
-//     --extras <file>       where the port's own settings are kept, such as GAME CONFIG's UNITS (default: extras.txt)
+//     --keys <file>         where BUTTON CONFIG's KEYBOARD keeps the keys (default: keyboard.txt; in the app's own folder without <game.iso>)
+//     --extras <file>       where the port's own settings are kept, such as GAME CONFIG's UNITS (default: extras.txt, as above)
 //     --no-extras           leave out what the original doesn't have (KEYBOARD in BUTTON CONFIG, UNITS in GAME CONFIG, GRAPHICS)
 //     --graphics <name=value>  one of GRAPHICS' settings for this run, by its name in the extras file; repeatable
 //     --between <share>     draw every picture this far between the last two ticks, 0 to 1, as FRAME RATE 120 does by the clock
@@ -23,6 +23,7 @@
 //     --tilt <degrees>      with --touch, for GYRO: the phone turned this far to the right
 //     --mute                no sound (headless runs are muted unless --sound is given)
 
+#include "app/player_disc.hpp"
 #include "audio/audio_out.hpp"
 #include "audio/menu_sound.hpp"
 #include "audio/music_player.hpp"
@@ -88,8 +89,8 @@ struct Options {
     std::multimap<long, u16> presses;
     int controllers = 0;
     std::string cards; // --cards; empty: memcard::default_cards_dir()
-    std::string keys = "keyboard.txt"; // --keys
-    std::string extras_file = "extras.txt"; // --extras
+    std::string keys; // --keys; empty: keyboard.txt
+    std::string extras_file; // --extras; empty: extras.txt
     bool extras = true; // --no-extras
     bool sized = false;     // --size was given
     std::vector<std::pair<std::string, std::string>> graphics; // --graphics, instead of the file's
@@ -241,7 +242,7 @@ bool parse_args(int argc, char** argv, Options* o)
         else if (o->iso.empty()) o->iso = a;
         else return false;
     }
-    return (kPhone || !o->iso.empty()) && o->width > 0 && o->height > 0;
+    return (kPhone || !o->iso.empty() || !o->headless) && o->width > 0 && o->height > 0;
 }
 
 // The window's shape: 16:9 for a wide picture, 4:3 else, as high as it is or as the display lets it be.
@@ -313,6 +314,28 @@ std::optional<Disc> phone_disc_of_player(SDL_Window* window, std::string* iso)
     }
 }
 #endif
+
+// Started without a disc image: the one of the last time, else the player is asked until one can be played. Nothing: they would rather quit.
+std::optional<Disc> chosen_disc_of_player(const std::filesystem::path& folder, std::string* iso)
+{
+    std::string error;
+    std::filesystem::path path = kept_disc(folder);
+    std::string reason = "This app has none of the game in it. It plays from your own disc image, an .iso file. Choose it once; it stays where it is, "
+                         "and your saves are kept beside it.";
+    for (;;) {
+        if (!path.empty()) {
+            if (auto disc = open_disc(path, &error)) {
+                keep_disc(folder, path);
+                *iso = path.string();
+                return disc;
+            }
+            TXRD2R_LOG_ERROR("%s", error.c_str());
+            reason = path.string() + " can't be played: " + error;
+        }
+        path = pick_disc(reason);
+        if (path.empty()) return std::nullopt;
+    }
+}
 
 // The phone's sensors, which run only while they steer.
 class PhoneTilt {
@@ -424,16 +447,17 @@ int main(int argc, char** argv)
     Options opt;
     if (!parse_args(argc, argv, &opt)) {
         std::fprintf(stderr,
-                     "usage: txrd2r <game.iso> [--mods dir] [--size WxH] [--headless] [--frames N] [--shot out.png]"
+                     "usage: txrd2r [game.iso] [--mods dir] [--size WxH] [--headless] [--frames N] [--shot out.png]"
                      " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--autosave] [--no-autosave] [--graphics name=value] [--between share] [--host [port]] [--join where] [--timing] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
         return 2;
     }
     if (opt.headless && !opt.sound) opt.mute = true;
 
-    // Disc first: nothing else is worth starting without a supported disc. A phone needs its window to ask for one.
+    // Disc first: nothing else is worth starting without a supported disc. A phone needs its window to ask for one, an app SDL.
     std::string error;
     std::optional<Disc> player_disc;
-    if (!kPhone) {
+    const bool as_app = !kPhone && opt.iso.empty();
+    if (!kPhone && !as_app) {
         player_disc = open_disc(opt.iso, &error);
         if (!player_disc) {
             TXRD2R_LOG_ERROR("%s", error.c_str());
@@ -457,6 +481,16 @@ int main(int argc, char** argv)
         TXRD2R_LOG_ERROR("SDL_Init: %s", SDL_GetError());
         return 1;
     }
+    const std::filesystem::path folder = as_app ? app_folder() : std::filesystem::path{}; // else the current one
+    if (as_app) {
+        player_disc = chosen_disc_of_player(folder, &opt.iso);
+        if (!player_disc) {
+            SDL_Quit();
+            return 0;
+        }
+    }
+    if (opt.keys.empty()) opt.keys = (folder / "keyboard.txt").string();
+    if (opt.extras_file.empty()) opt.extras_file = (folder / "extras.txt").string();
     SDL_Window* window = SDL_CreateWindow("Tokyo Xtreme Racer: Drift 2 (txrd2r)", opt.width, opt.height,
                                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (kPhone ? SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS : 0));
     if (!window) {
@@ -520,7 +554,7 @@ int main(int argc, char** argv)
         if (const auto file = iso->find("IRX/LIBSD.IRX"))
             if (auto bytes = iso->read_all(*file)) sound_library = ExeImage::from_bytes(std::move(*bytes), &error);
         auto icon = vfs.load(memcard::kIconEntry, &error);
-        const std::filesystem::path cards = opt.cards.empty() ? memcard::default_cards_dir(opt.iso, std::filesystem::current_path())
+        const std::filesystem::path cards = opt.cards.empty() ? memcard::default_cards_dir(opt.iso, as_app ? folder : std::filesystem::current_path())
                                                               : std::filesystem::absolute(opt.cards);
         SystemDataStore system_data(memcard::CardFolder(cards / "card1"),
                                     icon ? std::move(*icon) : std::vector<u8>{}, exe ? &*exe : nullptr);
