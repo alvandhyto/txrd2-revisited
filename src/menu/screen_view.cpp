@@ -398,6 +398,23 @@ ScreenView::Clip ScreenView::text_clip(std::size_t item, int depth) const
     return {};
 }
 
+// The sprite's number picks a slot of table A (screen.md §2.1a, 0x2044C0 via +0x9C).
+PictureSlot ScreenView::picture_slot(std::size_t item) const
+{
+    const i32 number = iword(item, W_PARAM);
+    if (number >= 0 && static_cast<std::size_t>(number) < file_.picture_slots.size()) return file_.picture_slots[static_cast<std::size_t>(number)];
+    return PictureSlot{number};
+}
+
+void ScreenView::show_picture_of(std::size_t item, const ScreenView& other, std::size_t other_item)
+{
+    const auto sprite = [](const ScreenView& v, std::size_t i) { return i < v.file_.items.size() && v.file_.items[i].type == ScreenItemType::Sprite; };
+    if (!sprite(*this, item) || !sprite(other, other_item)) return;
+    for (const u32 w : {W_SPRITE_TEX_W, W_SPRITE_TEX_H, W_SPRITE_REGION_W, W_SPRITE_REGION_H, W_SPRITE_PALETTE}) records_[item][w] = other.records_[other_item][w];
+    std::erase_if(borrowed_, [&](const Borrowed& b) { return b.item == item; });
+    borrowed_.push_back({item, other.entry_, static_cast<u32>(other.file_.tim2_offset), other.picture_slot(other_item)});
+}
+
 void ScreenView::set_clip(Renderer2D& r, const Clip& c) // a zero right or bottom is the screen's edge
 {
     r.set_clip(c.left, c.top, c.right ? c.right : 640, c.bottom ? c.bottom : 448);
@@ -430,15 +447,13 @@ void ScreenView::draw_list(Renderer2D& r, std::size_t list, const Affine& parent
 
         switch (item.type) {
         case ScreenItemType::Sprite: {
-            // The sprite's number picks a slot of table A (screen.md §2.1a, 0x2044C0 via +0x9C).
-            const i32 number = iword(index, W_PARAM);
-            PictureSlot slot{number};
-            if (number >= 0 && static_cast<std::size_t>(number) < file_.picture_slots.size())
-                slot = file_.picture_slots[static_cast<std::size_t>(number)];
+            const auto lent = std::find_if(borrowed_.begin(), borrowed_.end(), [&](const Borrowed& b) { return b.item == index; });
+            const Borrowed from = lent != borrowed_.end() ? *lent : Borrowed{index, entry_, static_cast<u32>(file_.tim2_offset), picture_slot(index)};
+            const PictureSlot& slot = from.slot;
             const i32 picture = slot.picture;
-            if (!file_.tim2_offset || width <= 0 || height <= 0 || picture < 0 || alpha <= 0) break;
+            if (!from.tim2_offset || width <= 0 || height <= 0 || picture < 0 || alpha <= 0) break;
             const u32 palette = static_cast<u32>(std::max(iword(index, W_SPRITE_PALETTE), 0));
-            const PictureRef ref{entry_, static_cast<u32>(file_.tim2_offset), static_cast<u32>(picture), palette};
+            const PictureRef ref{from.entry, from.tim2_offset, static_cast<u32>(picture), palette};
             const Texture* tex = r.texture(ref, false);
             if (!tex) break;
             // Sampled: u from slot.u0 × texture width to slot.u1 × region width, v likewise (screen.md §2.1a).
@@ -469,7 +484,7 @@ void ScreenView::draw_list(Renderer2D& r, std::size_t list, const Affine& parent
                 }
                 r.draw_strip(t, v, 4, own_picture ? Blend::Alpha : blend, bright && !own_picture ? 2.0f : 1.0f);
             };
-            const auto spots = r.shown_keys() ? button_spots(entry_, static_cast<u32>(picture)) : std::span<const ButtonSpot>{};
+            const auto spots = r.shown_keys() ? button_spots(from.entry, static_cast<u32>(picture)) : std::span<const ButtonSpot>{};
             if (spots.empty()) {
                 part(tex, 0, 0, 1, 1, false, c);
                 break;

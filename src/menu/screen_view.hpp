@@ -43,6 +43,8 @@ public:
     float property(std::size_t item, i32 property) const;
     // The rectangle around an item and all that is in it, hidden or not, in 640x448 space; empty if it has none.
     TapPlace place_of(std::size_t item) const;
+    // Sprite `item` shows from now on what sprite `other_item` of another screen shows. Not in the original.
+    void show_picture_of(std::size_t item, const ScreenView& other, std::size_t other_item);
     // One corner of a polygon in another colour (screen.md §2.4; alpha 255 is opaque).
     void set_vertex_colour(std::size_t item, int vertex, Rgba colour);
 
@@ -88,6 +90,11 @@ private:
         Renderer2D::Place side = Renderer2D::Place::Middle;
         HudPiece piece = HudPiece::None;
     };
+    struct Borrowed { // a picture of another screen
+        std::size_t item = 0;
+        u32 entry = 0, tim2_offset = 0;
+        PictureSlot slot;
+    };
     struct TextToDraw { // a text box met while drawing
         std::size_t item = 0;
         TextBox box;
@@ -102,6 +109,7 @@ private:
         std::size_t item = kKeyItems; // or the item that replaces the keys' items
     };
 
+    PictureSlot picture_slot(std::size_t item) const; // of a sprite, in its own screen
     u32 word(std::size_t item, u32 w) const { return records_[item][w]; }
     i32 iword(std::size_t item, u32 w) const { return static_cast<i32>(records_[item][w]); }
     float fword(std::size_t item, u32 w) const;
@@ -120,6 +128,7 @@ private:
     std::vector<std::vector<u16>> texts_;   // per item
     std::vector<u32> text_palettes_;        // per item
     std::vector<Lean> leans_;  // per item, once one leans
+    std::vector<Borrowed> borrowed_;
     std::array<Slot, kAnimSlots> slots_{};
 };
 

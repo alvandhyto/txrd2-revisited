@@ -102,14 +102,19 @@ struct RaceResults::Menu {
     std::vector<Choice> items;
     i32 icons, frames, name;  // two groups with a child for each, and the text
     std::size_t open, close;  // animations
+    // Icons that this screen has elsewhere or not at all: which, and the screen's and the item's number to take each from
+    struct Icon { std::size_t at; u32 entry; i32 item; };
+    std::vector<Icon> taken = {};
 };
 
-// The tables 0x3D72E0 and 0x3D7350
+// The tables 0x3D72E0 and 0x3D7350. After a race that counts the original has no RETRY: 19123 with CONTINUE and REPLAY, and 19125 with
+// CONTINUE, REPLAY and REPLAY SAVE. Ours has it there too, so it takes the screen with one icon more and changes the icons.
 const RaceResults::Menu& RaceResults::menu() const
 {
-    static const Menu kAfterRace{19123, {Choice::Continue, Choice::Replay}, 9, 10, 8, 53, 54};
+    static const Menu kAfterRace{19125, {Choice::Continue, Choice::Retry, Choice::Replay}, 13, 14, 11, 57, 58, {{1, 19126, 0}, {2, 19124, 3}}};
     static const Menu kAfterPractice{19124, {Choice::Retry, Choice::Replay, Choice::SaveReplay, Choice::Exit}, 16, 17, 14, 55, 56};
-    static const Menu kAfterRival{19125, {Choice::Continue, Choice::Replay, Choice::SaveReplay}, 13, 14, 11, 57, 58};
+    static const Menu kAfterRival{19124, {Choice::Continue, Choice::Retry, Choice::Replay, Choice::SaveReplay}, 16, 17, 14, 55, 56,
+                                 {{0, 19125, 2}, {1, 19126, 0}, {2, 19124, 3}, {3, 19124, 4}}};
     static const Menu kAfterRecord{19126, {Choice::Retry, Choice::Replay, Choice::SaveReplay, Choice::SaveGhost, Choice::Exit}, 26, 27, 24, 59, 60};
     return record_ ? kAfterRecord : practice_ ? kAfterPractice : rival_ && !sponsor_ ? kAfterRival : kAfterRace;
 }
@@ -152,6 +157,12 @@ std::optional<RaceResults> RaceResults::load(const Vfs& vfs, const RaceSession& 
         auto screen = ScreenView::load(vfs, entry, error);
         if (!screen) return std::nullopt;
         *view = std::move(*screen);
+    }
+    const auto icons = out.menu_.children(out.menu_.item_by_id(out.menu().icons));
+    for (const Menu::Icon& icon : out.menu().taken) {
+        const auto from = ScreenView::load(vfs, icon.entry, error);
+        if (!from) return std::nullopt;
+        if (icon.at < icons.size()) out.menu_.show_picture_of(icons[icon.at], *from, from->item_by_id(icon.item));
     }
     const auto bytes = vfs.load(kAnimsEntry, error);
     auto anims = bytes ? AnimBank::decode(*bytes, error) : std::nullopt;

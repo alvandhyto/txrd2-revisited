@@ -1,6 +1,7 @@
 # Spec: the results and the menu after a race
 
 Changelog
+- 2026-12-28: §5d: ours has RETRY after every race.
 - 2026-12-26: §5c: the RECORD CHALLENGE.
 - 2026-12-24: §5b: after a sponsor's test.
 - 2026-12-23: §5b: against a rival of the parking areas.
@@ -110,6 +111,15 @@ The picture comes out of the dark over 21 frames, then the sheet answers.
 - Given up: RETIRE (1691) for the sum, the empty figures 882, 883, 884 elsewhere. Gymkhana for points that ran out of time has 1699.
 - The menu is 19,126: RETRY, REPLAY, REPLAY SAVE, GHOST SAVE (choice 5) and EXIT, and the password of record_challenge.md §6, empty in ours. REPLAY, its saving and
   the ghost's can't be chosen in ours.
+
+## 5d. RETRY after a race that counts (ours)
+
+Not in the original, by the player's wish: the menus of sorts 0 to 4 have RETRY too, second after CONTINUE, on which the cursor still begins.
+- Sorts 0, 1, 2 and 4 are drawn on 19,125 (three icons) instead of 19,123, and sort 3 on 19,124 (four) instead of 19,125, with those screens' own animations. The icons
+  are put in our order: CONTINUE is item 2 of 19,125, REPLAY and REPLAY SAVE are items 3 and 4 of 19,124 (`ScreenView::show_picture_of`). RETRY has the flag of
+  the RECORD CHALLENGE's menu, item 0 of 19,126, because practice's icon for it is the same two arrows as CONTINUE's.
+- It does what RETRY in the pause menu does (race_hud.md §5): the same race from its loading on. The race just driven, won or lost, isn't paid or told, and
+  nothing is saved. In a row of races only the last one is driven again.
 
 ## 6. Open
 
