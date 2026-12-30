@@ -246,3 +246,29 @@ TXRD2R_DISC_TEST(engine_plays)
     for (int f = 0; f < 10; ++f) out.mix(buf.data(), 800);
     CHECK(*std::max_element(buf.begin(), buf.end()) == 0);
 }
+
+TXRD2R_TEST(keyboard_letters_for_the_photo_camera)
+{
+    PadInput in;
+    key(in, SDLK_W, true);
+    key(in, SDLK_J, true);
+    PadState s = in.next_frame();
+    CHECK(s.held == kPadUp && s.letter_dpad == kPadUp && s.letter_move == kPadLeft);
+    key(in, SDLK_UP, true); // the arrow gives the button too: it is the menu's
+    s = in.next_frame();
+    CHECK(s.held == kPadUp && s.letter_dpad == 0);
+    key(in, SDLK_UP, false);
+    in.inject(kPadUp);
+    CHECK(in.next_frame().letter_dpad == 0);
+    // The wheel and a finger's drag go to the view, once
+    SDL_Event wheel{};
+    wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    wheel.wheel.y = 1;
+    in.handle_event(wheel);
+    TouchFrame touch;
+    touch.view.turn_x = 0.2f;
+    in.set_touch(touch);
+    s = in.next_frame();
+    CHECK(s.view.closer > 0 && s.view.turn_x == 0.2f);
+    CHECK(in.next_frame().view == ViewDrag{});
+}

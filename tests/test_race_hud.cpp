@@ -101,7 +101,7 @@ TXRD2R_DISC_TEST(pause_menu_on_disc)
     CHECK(text_to_ascii(bank->string(1691)) == "RETIRE");
     CHECK(text_to_ascii(bank->string(876)) == "CONTINUE");
 
-    auto menu = PauseMenu::load(vfs, false, &error);
+    auto menu = PauseMenu::load(vfs, false, false, &error);
     REQUIRE(menu);
     using Event = PauseMenu::Event;
     SystemConfig config;
@@ -161,7 +161,7 @@ TXRD2R_DISC_TEST(pause_menu_with_retry_on_disc)
     const auto archive = BuildArchive::open(*iso, &error);
     REQUIRE(archive);
     const Vfs vfs(*archive);
-    auto menu = PauseMenu::load(vfs, true, &error);
+    auto menu = PauseMenu::load(vfs, true, false, &error);
     REQUIRE(menu);
     using Event = PauseMenu::Event;
     SystemConfig config;
@@ -179,6 +179,23 @@ TXRD2R_DISC_TEST(pause_menu_with_retry_on_disc)
     menu->frame(MenuCode::Up);
     CHECK(menu->row() == PauseMenu::Retry);
     CHECK(menu->frame(MenuCode::Confirm) == Event::Again && !menu->shown());
+
+    // With the port's PHOTO MODE before RETIRE: the menu stays open behind it.
+    menu = PauseMenu::load(vfs, true, true, &error);
+    REQUIRE(menu);
+    menu->open(config);
+    for (int f = 0; f < 40; ++f) menu->frame(MenuCode::None);
+    CHECK(menu->rows() == 7);
+    menu->frame(MenuCode::Up);
+    CHECK(menu->row() == PauseMenu::Retire);
+    menu->frame(MenuCode::Up);
+    CHECK(menu->row() == PauseMenu::Photo);
+    CHECK(menu->frame(MenuCode::Confirm) == Event::Photo && menu->paused());
+    menu->frame(MenuCode::Up);
+    CHECK(menu->row() == PauseMenu::Vibration);
+    menu->frame(MenuCode::Down);
+    menu->frame(MenuCode::Down);
+    CHECK(menu->frame(MenuCode::Confirm) == Event::Retired && !menu->shown());
 }
 
 TXRD2R_DISC_TEST(hud_of_a_spirit_battle_on_disc)

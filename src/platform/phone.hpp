@@ -24,6 +24,11 @@ std::filesystem::path phone_disc();
 std::filesystem::path pick_phone_disc(SDL_Window* window, const std::string& reason);
 void keep_phone_disc();
 void forget_phone_disc();
+
+// Gives a picture's file to the phone's Photos, which ask the player the first time; the file goes once it is there. The answer comes later.
+enum class PhonePhoto { Waiting, Added, Refused };
+void phone_add_photo(const std::filesystem::path& file);
+PhonePhoto phone_photo_answer();
 #else
 inline constexpr bool kPhone = false;
 #endif

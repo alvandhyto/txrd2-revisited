@@ -12,7 +12,7 @@ layout(set = 1, binding = 0) uniform View {
     vec4 axis_y;  // camera up, w = focal length / half height
     vec4 axis_z;  // forward, w = 1: triangles with a corner beyond the fog's end are left out
     vec4 range;   // near, far, fog start, fog end
-    vec4 sprites; // cos and sin of the camera's heading; z = 1 for sprites
+    vec4 sprites; // cos and sin of the camera's heading; z = 1 for sprites; w = the camera's tilt, against which they stand upright
     vec4 beam_s;  // the headlights' picture lies flat over the road: s = dot(place, xyz) + w, t likewise
     vec4 beam_t;
 } view;
@@ -41,7 +41,8 @@ void main()
         // the console's eight bits: beyond the end the value starts again from the top
         const float k = floor((fog_end - p.z) * 255.0 / (fog_end - fog_start));
         out_fog = (k > 255.0 ? 255.0 : mod(k, 256.0)) / 255.0;
-        p.xy += corner;
+        const float ct = cos(view.sprites.w), st = sin(view.sprites.w);
+        p.xy += vec2(corner.x * ct + corner.y * st, corner.y * ct - corner.x * st);
     } else {
         out_fog = (fog_end - p.z) / (fog_end - fog_start);
         const float deepest = max(p.z, max(p.z + dot(in_a, view.axis_z.xyz), p.z + dot(in_b, view.axis_z.xyz)));

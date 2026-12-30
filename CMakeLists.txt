@@ -214,6 +214,8 @@ if(TXRD2R_BUILD_APP)
     src/game/race_camera.cpp
     src/game/race_sight.cpp
     src/game/pause_menu.cpp
+    src/game/photo_camera.cpp
+    src/game/photo_mode.cpp
     src/game/race_hud.cpp
     src/game/hud_sample.cpp
     src/game/corner_arrows.cpp
@@ -306,6 +308,7 @@ if(TXRD2R_BUILD_APP)
         src/render/gpu_car.cpp
         src/render/gpu_shadow.cpp
         src/render/gpu_course.cpp
+        src/render/gpu_photo.cpp
         src/render/gpu_prize.cpp
         src/render/gpu_tools.cpp
     )
@@ -321,7 +324,7 @@ if(TXRD2R_BUILD_APP)
         add_executable(txrd2r MACOSX_BUNDLE src/app/main.cpp src/app/player_disc.cpp src/platform/ios/phone.mm ${icon})
         set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         set_source_files_properties(src/platform/ios/phone.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-        target_link_libraries(txrd2r PRIVATE txrd2r_game "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers")
+        target_link_libraries(txrd2r PRIVATE txrd2r_game "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers" "-framework Photos")
         set_target_properties(txrd2r PROPERTIES
             MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/ios/Info.plist.in
             XCODE_GENERATE_SCHEME ON
@@ -355,7 +358,7 @@ if(TXRD2R_BUILD_APP)
         tests/test_gearing.cpp tests/test_car_setup.cpp tests/test_car_record.cpp tests/test_parts_shop.cpp tests/test_used_stock.cpp
         tests/test_course_data.cpp
         tests/test_metric.cpp tests/test_sponsors.cpp tests/test_decals.cpp tests/test_weather_dolls.cpp tests/test_save_edit.cpp tests/test_connection_net.cpp tests/test_news_show.cpp tests/test_rival_list.cpp tests/test_sponsor_team.cpp
-        tests/test_car_contact.cpp tests/test_car_hearing.cpp tests/test_car_sounds.cpp tests/test_course.cpp tests/test_course_ground.cpp tests/test_course_line.cpp tests/test_course_walls.cpp tests/test_driving_controls.cpp tests/test_engine_sound.cpp tests/test_new_day.cpp tests/test_parking.cpp tests/test_race_calendar.cpp tests/test_race_camera.cpp tests/test_race_sight.cpp tests/test_race_hud.cpp tests/test_corner_arrows.cpp tests/test_course_guide.cpp tests/test_parts_motion.cpp tests/test_race_results.cpp tests/test_race_lamps.cpp tests/test_pad_shaking.cpp tests/test_car_flames.cpp tests/test_tyre_effects.cpp tests/test_race_music.cpp tests/test_menu_music.cpp tests/test_sequence.cpp tests/test_echo.cpp tests/test_race_rules.cpp tests/test_race_rewards.cpp tests/test_rival_driver.cpp tests/test_pad.cpp tests/test_versus.cpp tests/test_versus_room.cpp tests/test_record_challenge.cpp)
+        tests/test_car_contact.cpp tests/test_car_hearing.cpp tests/test_car_sounds.cpp tests/test_course.cpp tests/test_course_ground.cpp tests/test_course_line.cpp tests/test_course_walls.cpp tests/test_driving_controls.cpp tests/test_engine_sound.cpp tests/test_new_day.cpp tests/test_parking.cpp tests/test_race_calendar.cpp tests/test_race_camera.cpp tests/test_race_sight.cpp tests/test_race_hud.cpp tests/test_corner_arrows.cpp tests/test_course_guide.cpp tests/test_parts_motion.cpp tests/test_race_results.cpp tests/test_race_lamps.cpp tests/test_pad_shaking.cpp tests/test_car_flames.cpp tests/test_tyre_effects.cpp tests/test_race_music.cpp tests/test_menu_music.cpp tests/test_sequence.cpp tests/test_echo.cpp tests/test_race_rules.cpp tests/test_race_rewards.cpp tests/test_rival_driver.cpp tests/test_pad.cpp tests/test_photo.cpp tests/test_versus.cpp tests/test_versus_room.cpp tests/test_record_challenge.cpp)
     target_link_libraries(txrd2r_game_tests PRIVATE txrd2r_game)
     add_test(NAME game COMMAND txrd2r_game_tests)
 endif()

@@ -29,6 +29,7 @@ struct CourseCamera {
     // 55.0° across and 43.5° high in a race (course.md §9.2): the distance at which half the picture is 1 wide, and 1 high
     float focal_x = 1.9209f, focal_y = 2.5040f;
     bool mirrored = false; // `right` is the other way round
+    float tilt = 0;        // radians its up is turned to the left; `right` and `up` have it in them already
     float across = 640;    // how wide the picture is in the game's pixels, of which it is 448 high
 
     // The same view with more at both sides, for a picture `times` as wide.

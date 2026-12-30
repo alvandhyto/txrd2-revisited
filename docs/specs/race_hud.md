@@ -196,7 +196,8 @@ drawn over everything else.
 Which of 2 and 4 a replay takes is open [?].
 
 Ours has kinds 0 and 1, but shares them out differently, by the player's wish: 1, with RETRY, is the menu of every race and run, and 0 is left to
-VS BATTLE (dev/ONLINE.md), where nobody can start over by themselves. The items of 0, on 19,111 (animations are of 19,183):
+VS BATTLE (dev/ONLINE.md), where nobody can start over by themselves. Kind 1 has one row more before RETIRE, our PHOTO MODE (dev/PHOTO.md): the screen is
+drawn a second time, one line further down, with only its last line showing. The items of 0, on 19,111 (animations are of 19,183):
 
 - Texts 0 to 4 are the rows, 5 and 6 the volumes in digits, 7 ON and 8 OFF; the one that is set has palette 3. Texts show only while the
   menu is open, not while it opens or closes. They are strings 876, 870 + 936, 925 + 936, 935 and 1691 of the race's bank

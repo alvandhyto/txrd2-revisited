@@ -315,6 +315,7 @@ struct GpuCourseRenderer::Impl : GpuTools {
         vb.sprites[0] = level > 0 ? cam.forward[2] / level : 1.0f;
         vb.sprites[1] = level > 0 ? cam.forward[0] / level : 0.0f;
         vb.sprites[2] = sprites ? 1.0f : 0.0f;
+        vb.sprites[3] = cam.tilt;
         if (beam) {
             for (std::size_t i = 0; i < 3; ++i) {
                 vb.beam_s[i] = -beam->right[i] / beam->width;

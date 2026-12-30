@@ -30,6 +30,22 @@ u16 gamepad_to_button(Uint8 button)
     }
 }
 
+// The d-pad button in the place of a letter of W A S D, or of I J K L
+u16 letter_button(u32 key, bool second)
+{
+    switch (key) {
+    case SDLK_W: return second ? u16{0} : u16{kPadUp};
+    case SDLK_A: return second ? u16{0} : u16{kPadLeft};
+    case SDLK_S: return second ? u16{0} : u16{kPadDown};
+    case SDLK_D: return second ? u16{0} : u16{kPadRight};
+    case SDLK_I: return second ? u16{kPadUp} : u16{0};
+    case SDLK_J: return second ? u16{kPadLeft} : u16{0};
+    case SDLK_K: return second ? u16{kPadDown} : u16{0};
+    case SDLK_L: return second ? u16{kPadRight} : u16{0};
+    default: return 0;
+    }
+}
+
 } // namespace
 
 void PadInput::handle_event(const SDL_Event& e)
@@ -84,9 +100,26 @@ void PadInput::handle_event(const SDL_Event& e)
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
         gamepad_ &= static_cast<u16>(~gamepad_to_button(e.gbutton.button));
         break;
+    case SDL_EVENT_MOUSE_MOTION: drag(e); break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (e.wheel.which != SDL_TOUCH_MOUSEID) view_.closer += 0.08f * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y);
+        break;
     default:
         break;
     }
+}
+
+// The left button turns a view, the others move it.
+void PadInput::drag(const SDL_Event& e)
+{
+    if (touch_screen_ || e.motion.which == SDL_TOUCH_MOUSEID || e.motion.state == 0) return;
+    int width = 0, height = 0;
+    SDL_GetWindowSize(SDL_GetWindowFromID(e.motion.windowID), &width, &height);
+    if (height <= 0) return;
+    const float x = e.motion.xrel / static_cast<float>(height), y = e.motion.yrel / static_cast<float>(height);
+    const bool turns = (e.motion.state & SDL_BUTTON_LMASK) != 0;
+    (turns ? view_.turn_x : view_.move_x) += x;
+    (turns ? view_.turn_y : view_.move_y) += y;
 }
 
 void PadInput::shake(u8 power)
@@ -103,15 +136,19 @@ void PadInput::shake(u8 power)
 void PadInput::set_touch(const TouchFrame& frame)
 {
     touch_ = frame;
+    touch_screen_ = true;
     if (frame.buttons != 0 || frame.functions != 0 || frame.steer) keyboard_ = false; // the menus show the pad's buttons, as ours do
 }
 
 PadState PadInput::next_frame()
 {
     PadState s;
-    u16 keyboard = 0;
+    u16 keyboard = 0, letters = 0, others = 0;
     for (const u32 key : keys_held_) {
-        keyboard = static_cast<u16>(keyboard | bindings_.menu_buttons(key));
+        const u16 buttons = bindings_.menu_buttons(key), place = letter_button(key, false);
+        keyboard = static_cast<u16>(keyboard | buttons);
+        (place && buttons == place ? letters : others) |= buttons;
+        s.letter_move |= letter_button(key, true);
         s.key_functions |= bindings_.functions(key);
     }
     s.key_pressed = key_pressed_;
@@ -123,6 +160,13 @@ PadState PadInput::next_frame()
     s.pressed = static_cast<u16>(s.held & ~previous_);
     s.released = static_cast<u16>(previous_ & ~s.held);
     previous_ = s.held;
+    s.letter_dpad = static_cast<u16>(letters & ~(others | gamepad_ | injected_ | touch_.buttons));
+    s.view = std::exchange(view_, {});
+    s.view.turn_x += touch_.view.turn_x;
+    s.view.turn_y += touch_.view.turn_y;
+    s.view.move_x += touch_.view.move_x;
+    s.view.move_y += touch_.view.move_y;
+    s.view.closer += touch_.view.closer;
     s.gamepad = static_cast<u16>(gamepad_ | injected_);
     s.gamepad_pressed = static_cast<u16>(s.gamepad & ~previous_gamepad_);
     previous_gamepad_ = s.gamepad;

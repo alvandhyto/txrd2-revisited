@@ -15,6 +15,8 @@ Everything is measured in heights of the window from its top left corner. A mode
 | `Drive` | steering; lights, passing light, hazard lights | accelerator, brake, hand brake (P); pause, view, look back |
 | `DriveManual` | the same | and the two buttons of a manual gearbox |
 | `Edit` | all of driving's controls, to be moved, and the editor's own buttons | |
+| `Photo` (PHOTO.md) | d-pad; the picture turns, moves and grows with one finger or two | HIDE, CROSS, TRIANGLE |
+| `PhotoAlone` | the same without buttons; a tap brings the panel back | |
 | `Skip` (movies) | a tap anywhere is START and CROSS | SKIP, which shows that it works |
 | `Watch` (what the original doesn't let one skip: the logo and the boot pictures) | | |
 

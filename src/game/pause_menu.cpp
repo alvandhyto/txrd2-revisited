@@ -16,12 +16,17 @@ constexpr i32 kOpacity = 15, kPalette = 23; // properties (docs/formats/anim.md 
 constexpr u8 kConfirmSound = 5, kBackSound = 6, kStartSound = 9; // system sounds
 constexpr float kLinesEnd = 520; // where the lines end
 constexpr std::size_t kVibrationSwitch = 0; // row of GAME CONFIG
+constexpr float kLineHeight = 32;
+// The items of 19112 that aren't a line's name: the title, the bars and squares, the volumes, ON and OFF, what darkens the race; the
+// lines themselves
+constexpr std::array<i32, 7> kNotLines{98, 102, 6, 7, 8, 9, 104};
+constexpr i32 kLines = 103;
 
 // Strings of the race's bank (text.md §1): a row's name, and what follows it.
 struct Name {
     u32 first, second;
 };
-constexpr std::array<Name, 6> kNames{{{876, 0}, {923, 0}, {870, 936}, {925, 936}, {935, 0}, {1691, 0}}};
+constexpr std::array<Name, 7> kNames{{{876, 0}, {923, 0}, {870, 936}, {925, 936}, {935, 0}, {}, {1691, 0}}}; // PHOTO MODE is our own
 constexpr u32 kTwoStrings = 863, kNumber = 938, kOn = 798, kOff = 799, kChosenPalette = 3;
 
 } // namespace
@@ -46,14 +51,32 @@ PauseMenu::PauseMenu(ScreenView screen, AnimBank anims, bool with_retry)
 {
 }
 
-std::optional<PauseMenu> PauseMenu::load(const Vfs& vfs, bool with_retry, std::string* error)
+std::optional<PauseMenu> PauseMenu::load(const Vfs& vfs, bool with_retry, bool with_photo, std::string* error)
 {
     auto screen = ScreenView::load(vfs, layout_of(with_retry).screen, error);
     const auto bytes = vfs.load(kAnimsEntry, error);
     if (!screen || !bytes) return std::nullopt;
     auto anims = AnimBank::decode(*bytes, error);
     if (!anims) return std::nullopt;
-    return PauseMenu(std::move(*screen), std::move(*anims), with_retry);
+    PauseMenu menu(std::move(*screen), std::move(*anims), with_retry);
+    if (with_retry && with_photo) menu.add_line();
+    return menu;
+}
+
+void PauseMenu::add_line()
+{
+    last_ = screen_;
+    for (const i32 id : kNotLines) last_->set_visible(last_->item_by_id(id), false);
+    const auto lines = last_->children(last_->item_by_id(kLines));
+    for (std::size_t i = 0; i + 1 < lines.size(); ++i) last_->set_visible(lines[i], false);
+}
+
+PauseMenu::Row PauseMenu::row() const
+{
+    int at = at_;
+    if (!with_retry_ && at > Continue) ++at;
+    if (!last_ && at > Vibration) ++at;
+    return static_cast<Row>(at);
 }
 
 void PauseMenu::open(SystemConfig& config)
@@ -73,6 +96,15 @@ void PauseMenu::open(SystemConfig& config)
     fill(layout_->se, 0, false);
     screen_.stop(kCloseSlot);
     screen_.play(kOpenSlot, anims_.get(layout_->open), false);
+    if (last_) {
+        for (const i32 group : {layout_->vibration, layout_->rows}) {
+            last_cursor_.attach(&*last_, group);
+            last_cursor_.set_taps(FrameCursor::Taps::None);
+            last_cursor_.deactivate();
+        }
+        last_->stop(kCloseSlot);
+        last_->play(kOpenSlot, anims_.get(layout_->open), false);
+    }
     state_ = State::Opening;
     play_system_sound(kStartSound);
 }
@@ -81,6 +113,8 @@ PauseMenu::Event PauseMenu::frame(MenuCode code)
 {
     Event event = Event::None;
     if (state_ == State::Open) event = answer(code);
+    if (last_ && state_ == State::Opening) last_->advance(kOpenSlot);
+    if (last_ && state_ == State::Closing) last_->advance(kCloseSlot);
     switch (state_) { // 0x1ED130
     case State::Off: break;
     case State::Opening:
@@ -113,6 +147,10 @@ PauseMenu::Event PauseMenu::answer(MenuCode code)
     case MenuCode::Left: change(-1); break;
     case MenuCode::Right: change(1); break;
     case MenuCode::Confirm:
+        if (row() == Photo) {
+            play_system_sound(kConfirmSound);
+            return Event::Photo;
+        }
         if (row() != Continue && row() != Retry && row() != Retire) break;
         close(kConfirmSound);
         if (row() == Continue) return Event::Resumed;
@@ -162,6 +200,11 @@ void PauseMenu::close(u8 sound)
     fill(layout_->se, 0, false);
     screen_.stop(kOpenSlot);
     screen_.play(kCloseSlot, anims_.get(layout_->close), false);
+    if (last_) {
+        last_cursor_.deactivate();
+        last_->stop(kOpenSlot);
+        last_->play(kCloseSlot, anims_.get(layout_->close), false);
+    }
     state_ = State::Closing;
 }
 
@@ -202,14 +245,23 @@ void PauseMenu::follow_cursor()
         if (on_vibration) screen_.set_visible(screen_.item_by_id(layout_->vibration), true);
         on_vibration_ = on_vibration;
     }
-    cursor_.set(on_vibration ? (config_->game_switches[kVibrationSwitch] ? 0 : 1) : at_, anims_.get(kPulseAnim));
+    const bool on_last = last_ && at_ == rows() - 1;
+    if (on_last) cursor_.deactivate();
+    else cursor_.set(on_vibration ? (config_->game_switches[kVibrationSwitch] ? 0 : 1) : at_, anims_.get(kPulseAnim));
     cursor_.advance();
+    if (last_) {
+        if (on_last) last_cursor_.set(at_ - 1, anims_.get(kPulseAnim));
+        else last_cursor_.deactivate();
+        last_cursor_.advance();
+    }
     // For a touch screen the menu is its lines, whichever frame the cursor has.
     TapTargets* const taps = tap_targets();
     if (!taps) return;
     std::vector<TapPlace> lines;
     for (i32 i = 0; i < rows(); ++i) {
-        lines.push_back(screen_.place_of(screen_.item_by_id(i))); // the names
+        const bool beyond = last_ && i == rows() - 1;
+        lines.push_back(screen_.place_of(screen_.item_by_id(beyond ? i - 1 : i))); // the names
+        if (beyond) lines.back().y0 += kLineHeight, lines.back().y1 += kLineHeight;
         lines.back().x1 = kLinesEnd;
     }
     taps->offer(this, at_, std::move(lines), false, false);
@@ -224,12 +276,13 @@ void PauseMenu::set_texts(TextRenderer& text)
     const bool there = state_ == State::Open;
     i32 line = 0;
     for (std::size_t i = 0; i < kNames.size(); ++i) {
-        if (i == Retry && !with_retry_) continue;
+        if ((i == Retry && !with_retry_) || (i == Photo && !last_)) continue;
         std::vector<u16> name;
-        if (there) name = bank->string(kNames[i].first);
+        if (there) name = i == Photo ? ascii_to_glyphs("PHOTO MODE") : bank->string(kNames[i].first);
         if (there && kNames[i].second)
             name = format_text(bank->string(kTwoStrings), {TextArg::str(std::move(name)), TextArg::str(bank->string(kNames[i].second))});
-        set(line++, std::move(name));
+        if (i == Retire && last_) last_->set_text(last_->item_by_id(line - 1), std::move(name));
+        else set(line++, std::move(name));
     }
     const auto number = [&](int n) { return there ? format_text(bank->string(kNumber), {TextArg::num(n)}) : std::vector<u16>{}; };
     set(layout_->bgm_text, number(config_->bgm_volume));
@@ -244,6 +297,7 @@ void PauseMenu::draw(Renderer2D& r, TextRenderer& text)
     if (!shown()) return;
     set_texts(text);
     screen_.draw(r, &text);
+    if (last_) last_->draw(r, &text, 0, kLineHeight);
 }
 
 } // namespace txrd2r

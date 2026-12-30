@@ -20,6 +20,14 @@ struct TouchPoint {
     float x = 0, y = 0;
 };
 
+// What the player drags or pinches of a view, in heights of the window: to the right and down.
+struct ViewDrag {
+    float turn_x = 0, turn_y = 0; // around what is seen
+    float move_x = 0, move_y = 0; // it along
+    float closer = 0;             // it grows by e^this
+    bool operator==(const ViewDrag&) const = default;
+};
+
 // What the screen is needed for now; a mode says which (Mode::touch_use).
 enum class TouchUse : u8 {
     Menu,        // a d-pad and buttons beside the picture; the picture takes taps and swipes
@@ -28,6 +36,8 @@ enum class TouchUse : u8 {
     Edit,        // all of driving's controls, to be moved and resized
     Skip,        // movies: SKIP, or a tap anywhere, is START and CROSS
     Watch,       // a movie or picture that can't be skipped: nothing
+    Photo,       // the photo mode with its panel: a d-pad and three buttons; the picture takes taps, and drags for its camera
+    PhotoAlone,  // without its panel: only the picture; a tap brings the panel back
 };
 
 // Where the player put driving's controls and the parts of a race's display, as changes to where they are to begin with.
@@ -98,6 +108,7 @@ struct TouchFrame {
     u32 functions = 0;
     std::optional<float> steer; // -1 (left) to 1, while a finger steers
     std::optional<TouchPoint> tap; // on the picture, beside every button
+    ViewDrag view;                 // in the photo mode
 };
 
 class TouchControls {
@@ -107,7 +118,8 @@ public:
     void set_window(float width); // in heights
     void set_use(TouchUse use);   // fingers that are down count again only once they have been lifted
     TouchUse use() const { return use_; }
-    bool in_menu() const { return use_ == TouchUse::Menu; }
+    bool in_photo() const { return use_ == TouchUse::Photo || use_ == TouchUse::PhotoAlone; }
+    bool in_menu() const { return use_ == TouchUse::Menu || in_photo(); }
     // `gyro`: how far the turned phone steers (TiltSteering), without a value when it can't tell; then there are buttons.
     void set_steering(TouchSettings::Steering choice, std::optional<float> gyro = std::nullopt);
     // The editor (TouchUse::Edit) changes it: a finger drags a control, a second one makes it larger or smaller.
@@ -141,6 +153,7 @@ private:
     };
 
     void lay_out();
+    void drag_view(u64 finger, TouchPoint to);
     u32 hit(TouchPoint p) const; // one bit for each control
     void press(Finger& f);
     void press_editor(TouchControl::Id id);
@@ -163,6 +176,7 @@ private:
     std::vector<u16> swipes_; // directions still to be given, one each second frame
     bool swipe_gap_ = false;
     std::optional<TouchPoint> tap_;
+    ViewDrag view_;
     bool skip_ = false;
     TouchPoint steer_middle_;
     std::optional<float> steer_;

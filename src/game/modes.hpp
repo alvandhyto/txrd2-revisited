@@ -10,6 +10,7 @@
 #include "input/pad.hpp"
 #include "input/touch.hpp"
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -76,6 +77,8 @@ struct GameContext {
     Extras* extras = nullptr;
     std::string extras_file{};
     bool metric() const { return extras && extras->metric; }
+    std::filesystem::path photos_folder{}; // where the photo mode puts its pictures
+    int photo_size = 0; // their longer side in pixels; 0: as large as they can be
     // The front end's state that outlives one HOMEMENU (the original keeps it in globals, frontend.md §3, §8.5).
     bool home_menu_visited = false; // 0x5014B0: set on the first visit, which opens page 1 (the autoload)
     int home_menu_return_page = -1; // front end +0x6C: the page to open when HOMEMENU comes back (-1: the main menu)

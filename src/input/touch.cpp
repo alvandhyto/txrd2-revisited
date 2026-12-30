@@ -216,6 +216,7 @@ void TouchControls::set_use(TouchUse use)
     struck_dpad_ = 0;
     swipes_.clear();
     tap_.reset();
+    view_ = {};
     skip_ = false;
     steer_.reset();
     struck_side_ = 0;
@@ -231,7 +232,15 @@ void TouchControls::lay_out()
     controls_.clear();
     const float r = width_; // the right edge
     const auto key = [](KeyFunction f) { return key_function_bit(f); };
-    if (in_menu()) {
+    if (use_ == TouchUse::PhotoAlone) return;
+    if (use_ == TouchUse::Photo) {
+        controls_ = {
+            control(Id::DPad, 0.215f, 0.70f, 0.165f, 0.165f, 1.25f, 0),
+            control(Id::Ok, r - 0.155f, 0.80f, 0.095f, 0.095f, 1.2f, kPadCross),
+            control(Id::Back, r - 0.31f, 0.62f, 0.08f, 0.08f, 1.2f, kPadTriangle),
+            control(Id::Hide, r - 0.18f, 0.10f, 0.095f, 0.045f, 1.35f, kPadSquare),
+        };
+    } else if (in_menu()) {
         controls_ = {
             control(Id::DPad, 0.215f, 0.70f, 0.165f, 0.165f, 1.25f, 0),
             control(Id::L2, 0.135f, 0.10f, 0.065f, 0.045f, 1.35f, kPadL2),
@@ -422,6 +431,7 @@ void TouchControls::finger_moved(u64 finger, TouchPoint p)
     const auto it = fingers_.find(finger);
     if (it == fingers_.end()) return;
     Finger& f = it->second;
+    if (in_photo() && f.on == Finger::On::Picture) return drag_view(finger, p);
     f.now = p;
     if (f.on == Finger::On::Steer) {
         // Beyond full lock the middle comes along, so that the way back begins at once.
@@ -445,6 +455,31 @@ void TouchControls::finger_moved(u64 finger, TouchPoint p)
     } else {
         press(f);
     }
+}
+
+// One finger turns, two move and pinch. A finger that has only just begun may still be a tap.
+void TouchControls::drag_view(u64 finger, TouchPoint to)
+{
+    Finger& f = fingers_[finger];
+    const TouchPoint from = f.now;
+    const Finger* other = nullptr;
+    for (const auto& [id, o] : fingers_)
+        if (id != finger && o.on == Finger::On::Picture) other = &o;
+    if (!f.swiped && !other && std::hypot(to.x - f.start.x, to.y - f.start.y) < kTapSlack) return;
+    f.swiped = true;
+    f.now = to;
+    const float x = to.x - from.x, y = to.y - from.y;
+    if (!other) {
+        view_.turn_x += x;
+        view_.turn_y += y;
+        return;
+    }
+    for (auto& [id, o] : fingers_)
+        if (o.on == Finger::On::Picture) o.swiped = true; // neither taps now
+    view_.move_x += x / 2; // their middle
+    view_.move_y += y / 2;
+    const auto apart = [&](TouchPoint p) { return std::max(std::hypot(p.x - other->now.x, p.y - other->now.y), 0.05f); };
+    view_.closer += std::log(apart(to) / apart(from));
 }
 
 void TouchControls::finger_up(u64 finger)
@@ -471,6 +506,7 @@ void TouchControls::lift_all()
     struck_dpad_ = 0;
     swipes_.clear();
     tap_.reset();
+    view_ = {};
     skip_ = false;
     steer_.reset();
     struck_side_ = 0;
@@ -607,6 +643,8 @@ TouchFrame TouchControls::next_frame()
         out.steer = steer_;
     }
     out.tap = std::exchange(tap_, std::nullopt);
+    out.view = std::exchange(view_, {});
+    if (use_ == TouchUse::PhotoAlone && std::exchange(out.tap, std::nullopt)) out.buttons |= kPadSquare;
     if (std::exchange(skip_, false)) out.buttons |= kPadStart | kPadCross;
     // A step of a swipe is one press, so there is a frame without between two.
     if (swipe_gap_) {

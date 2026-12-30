@@ -527,3 +527,46 @@ TXRD2R_TEST(touch_a_movie_has_a_button_and_takes_a_tap_anywhere)
     CHECK(t.controls().empty());
     CHECK(t.next_frame().buttons == 0);
 }
+
+TXRD2R_TEST(touch_photo_mode_drags_its_camera)
+{
+    TouchControls t = on_phone(TouchUse::Photo);
+    CHECK(t.in_menu());
+    // Its buttons
+    for (const auto& [id, button] : {std::pair{Id::Ok, u16{kPadCross}}, {Id::Back, u16{kPadTriangle}}, {Id::Hide, u16{kPadSquare}}}) {
+        t.finger_down(1, place(t, id));
+        t.finger_up(1);
+        CHECK(t.next_frame().buttons == button);
+    }
+    // One finger turns, and gives no presses as a swipe in a menu does
+    t.finger_down(1, {1, 0.5f});
+    t.finger_moved(1, {1.2f, 0.4f});
+    TouchFrame f = t.next_frame();
+    CHECK(near(f.view.turn_x, 0.2f) && near(f.view.turn_y, -0.1f) && f.view.move_x == 0 && f.buttons == 0);
+    CHECK(t.next_frame().view == ViewDrag{});
+    // Two move and pinch
+    t.finger_down(2, {1.2f, 0.6f});
+    t.finger_moved(2, {1.2f, 0.8f});
+    f = t.next_frame();
+    CHECK(f.view.turn_x == 0 && near(f.view.move_y, 0.1f) && near(f.view.closer, std::log(2.0f)));
+    t.finger_up(1);
+    t.finger_up(2);
+    CHECK(!t.next_frame().tap);
+    // A finger that hardly moves taps a line of the panel
+    t.finger_down(1, {0.8f, 0.3f});
+    t.finger_moved(1, {0.81f, 0.3f});
+    t.finger_up(1);
+    f = t.next_frame();
+    CHECK(f.tap && f.view == ViewDrag{});
+    // Without the panel there are no buttons; a tap brings it back
+    t.set_use(TouchUse::PhotoAlone);
+    CHECK(t.controls().empty());
+    t.finger_down(1, {1, 0.5f});
+    t.finger_moved(1, {1.2f, 0.5f});
+    t.finger_up(1);
+    CHECK(t.next_frame().view.turn_x > 0);
+    t.finger_down(1, {1, 0.5f});
+    t.finger_up(1);
+    f = t.next_frame();
+    CHECK(f.buttons == kPadSquare && !f.tap);
+}

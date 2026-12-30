@@ -19,19 +19,20 @@ class Vfs;
 
 class PauseMenu {
 public:
-    enum Row : int { Continue, Retry, BgmVolume, SeVolume, Vibration, Retire };
-    enum class Event : u8 { None, Resumed, Retired, Again };
+    enum Row : int { Continue, Retry, BgmVolume, SeVolume, Vibration, Photo, Retire };
+    enum class Event : u8 { None, Resumed, Retired, Again, Photo };
 
-    static std::optional<PauseMenu> load(const Vfs& vfs, bool with_retry, std::string* error);
+    // `with_photo`: PHOTO MODE before RETIRE, the port's own; only beside RETRY.
+    static std::optional<PauseMenu> load(const Vfs& vfs, bool with_retry, bool with_photo, std::string* error);
 
     // The volumes and VIBRATION are changed in `config` as the player moves them. It must stay until the menu is gone.
     void open(SystemConfig& config);
-    // Once a frame, the one of `open` too. The race goes on from the frame that returns Resumed.
+    // Once a frame, the one of `open` too. The race goes on from the frame that returns Resumed. After Photo the menu stays open.
     Event frame(MenuCode code);
     bool paused() const { return state_ == State::Opening || state_ == State::Open; }
     bool shown() const { return state_ != State::Off; } // also while it closes over the running race
-    int rows() const { return with_retry_ ? 6 : 5; }
-    Row row() const { return with_retry_ || at_ == 0 ? static_cast<Row>(at_) : static_cast<Row>(at_ + 1); }
+    int rows() const { return (with_retry_ ? 6 : 5) + (last_ ? 1 : 0); }
+    Row row() const;
     void draw(Renderer2D& r, TextRenderer& text);
 
     const ScreenView& screen() const { return screen_; }
@@ -54,6 +55,7 @@ private:
     void settle(const Slider& s, int value);
     void follow_cursor();
     void set_texts(TextRenderer& text);
+    void add_line();
     const Slider* slider_at(Row row, int* value) const;
 
     ScreenView screen_;
@@ -61,6 +63,8 @@ private:
     const Layout* layout_;
     bool with_retry_;
     FrameCursor cursor_;
+    std::optional<ScreenView> last_; // the same screen again, of which only the last line is left: one line further down
+    FrameCursor last_cursor_;
     SystemConfig* config_ = nullptr;
     State state_ = State::Off;
     int at_ = 0; // the cursor's line

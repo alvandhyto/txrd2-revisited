@@ -27,6 +27,8 @@
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <!-- VS BATTLE between two players in one network -->
     <key>NSLocalNetworkUsageDescription</key><string>VS BATTLE races against a friend in the same network.</string>
+    <!-- The photo mode's pictures -->
+    <key>NSPhotoLibraryAddUsageDescription</key><string>PHOTO MODE saves your pictures in Photos.</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.racing-games</string>
 </dict>
 </plist>

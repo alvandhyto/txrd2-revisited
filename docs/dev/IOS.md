@@ -29,6 +29,7 @@ tab with the phone connected) is found without asking. When it is gone or isn't 
 - Saves (`memcards/`), `extras.txt` and `keyboard.txt` lie in the app's own folder, visible in Files.
 - First start: WIDE, and 75 % resolution. GRAPHICS' SCREEN row has only FULL.
 - FRAME RATE at 120 needs a phone with a 120 Hz screen (APP.md "More pictures than ticks").
+- Photos (PHOTO.md) go to the system's Photos, with permission only to add them.
 - The touch controls are on (TOUCH.md). Landscape only; leaving at the bottom edge takes two swipes.
 - When the app goes out of sight nothing is ticked, drawn or heard; when it comes back a race is paused
   (`watch_app` in `main.cpp`, `TouchControls::pause`).

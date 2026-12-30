@@ -4,10 +4,12 @@
 
 #include <SDL3/SDL.h>
 
+#import <Photos/Photos.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <memory>
 #include <system_error>
@@ -138,5 +140,32 @@ void forget_phone_disc()
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kDiscKey];
     use_disc(nil);
 }
+
+namespace {
+std::atomic<PhonePhoto> g_photo{PhonePhoto::Added};
+}
+
+void phone_add_photo(const std::filesystem::path& file)
+{
+    g_photo = PhonePhoto::Waiting;
+    NSURL* const url = [NSURL fileURLWithPath:@(file.c_str())];
+    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelAddOnly
+                                               handler:^(PHAuthorizationStatus status) {
+                                                   if (status != PHAuthorizationStatusAuthorized && status != PHAuthorizationStatusLimited) {
+                                                       g_photo = PhonePhoto::Refused;
+                                                       return;
+                                                   }
+                                                   [PHPhotoLibrary.sharedPhotoLibrary performChanges:^{
+                                                       [PHAssetChangeRequest creationRequestForAssetFromImageAtFileURL:url];
+                                                   }
+                                                       completionHandler:^(BOOL done, NSError* error) {
+                                                           if (done) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+                                                           else TXRD2R_LOG_ERROR("photos: %s", error ? error.localizedDescription.UTF8String : "unknown");
+                                                           g_photo = done ? PhonePhoto::Added : PhonePhoto::Refused;
+                                                       }];
+                                               }];
+}
+
+PhonePhoto phone_photo_answer() { return g_photo; }
 
 } // namespace txrd2r

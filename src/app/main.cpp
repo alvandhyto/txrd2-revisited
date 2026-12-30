@@ -92,6 +92,8 @@ struct Options {
     std::string keys; // --keys; empty: keyboard.txt
     std::string extras_file; // --extras; empty: extras.txt
     bool extras = true; // --no-extras
+    std::string photos; // --photos; empty: photos_folder()
+    int photo_size = 0; // --photo-size
     bool sized = false;     // --size was given
     std::vector<std::pair<std::string, std::string>> graphics; // --graphics, instead of the file's
     bool touch = kPhone; // --touch
@@ -168,6 +170,8 @@ bool parse_args(int argc, char** argv, Options* o)
         else if (a == "--keys") o->keys = value();
         else if (a == "--extras") o->extras_file = value();
         else if (a == "--no-extras") o->extras = false;
+        else if (a == "--photos") o->photos = value();
+        else if (a == "--photo-size") o->photo_size = std::clamp(static_cast<int>(std::strtol(value().c_str(), nullptr, 10)), 64, 8192);
         else if (a == "--size") {
             if (std::sscanf(value().c_str(), "%dx%d", &o->width, &o->height) != 2) return false;
             o->sized = true;
@@ -243,6 +247,17 @@ bool parse_args(int argc, char** argv, Options* o)
         else return false;
     }
     return (kPhone || !o->iso.empty() || !o->headless) && o->width > 0 && o->height > 0;
+}
+
+// Where the photo mode's pictures go: among the player's own.
+std::filesystem::path photos_folder()
+{
+#if defined(SDL_PLATFORM_IOS)
+    return phone_folder() / "Photos";
+#else
+    if (const char* pictures = SDL_GetUserFolder(SDL_FOLDER_PICTURES)) return std::filesystem::path(pictures) / "TXR Drift 2";
+    return std::filesystem::current_path() / "photos";
+#endif
 }
 
 // The window's shape: 16:9 for a wide picture, 4:3 else, as high as it is or as the display lets it be.
@@ -448,7 +463,7 @@ int main(int argc, char** argv)
     if (!parse_args(argc, argv, &opt)) {
         std::fprintf(stderr,
                      "usage: txrd2r [game.iso] [--mods dir] [--size WxH] [--headless] [--frames N] [--shot out.png]"
-                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--autosave] [--no-autosave] [--graphics name=value] [--between share] [--host [port]] [--join where] [--timing] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
+                     " [--press F[-G]:button] [--controllers 1|2] [--cards dir] [--keys file] [--extras file] [--no-extras] [--photos dir] [--photo-size pixels] [--autosave] [--no-autosave] [--graphics name=value] [--between share] [--host [port]] [--join where] [--timing] [--mute] [--sound] [--mode homemenu|title|movie|initialize|car_run] [--page N] [--run course:way:weather:night] [--race rank:number:night:weather]\n");
         return 2;
     }
     if (opt.headless && !opt.sound) opt.mute = true;
@@ -596,6 +611,8 @@ int main(int argc, char** argv)
             ctx.keys_file = opt.keys;
             ctx.extras = &extras;
             ctx.extras_file = opt.extras_file;
+            ctx.photos_folder = opt.photos.empty() ? photos_folder() : std::filesystem::absolute(opt.photos);
+            ctx.photo_size = opt.photo_size;
         }
         // --mode homemenu goes straight to the main menu: it counts as a later visit, so the save is read here.
         ctx.exe = exe ? &*exe : nullptr;

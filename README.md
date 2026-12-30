@@ -54,6 +54,9 @@ Controls (keyboard). These are the defaults; GAME OPTION, BUTTON CONFIG, KEYBOAR
 While the keyboard is in use the menus show these keys in place of the pad's buttons; press something on a gamepad and the pad's
 buttons are back. `--no-extras` always shows the pad's.
 
+PHOTO MODE in a race's pause menu takes pictures of it with a camera of your own: lens, focus, shutter, filters (docs/dev/PHOTO.md). They are
+saved in `TXR Drift 2` in your pictures folder (`--photos dir`); `--no-extras` leaves it out.
+
 Crashes count where the car is seen to touch a wall. In the original they come a little early; `--no-extras` keeps that.
 
 Miles or km: GAME OPTION, GAME CONFIG, UNITS. The choice is kept in `extras.txt` (`--extras file`); `--no-extras` leaves the row out.

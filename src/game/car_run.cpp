@@ -27,6 +27,7 @@
 #include "game/front_end.hpp"
 #include "game/modes.hpp"
 #include "game/pause_menu.hpp"
+#include "game/photo_mode.hpp"
 #include "game/race_camera.hpp"
 #include "game/race_car.hpp"
 #include "game/race_hud.hpp"
@@ -54,6 +55,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -77,6 +79,7 @@ constexpr int kPostsCourse = 8;                  // the row of the lot with the 
 constexpr std::size_t kMudflaps = 0x34;          // of a car's record
 constexpr int kRetired = 3, kAgain = 5;          // how a race ended: given up, by RETIRE or by RETRY
 constexpr float kCatchUp = 0.85f, kLeap = 8;    // a frame's share of a wrong guess that stays in sight; m, more than that jumps
+constexpr std::size_t kRemembered = 6;          // ticks, for the photo mode's longest exposure
 constexpr int kRaceTyres = 5;                    // the compound a tuned car races on (0x3285D0)
 // Whether a corner lies wholly between two gates (docs/formats/course.md §9.7).
 bool between(const CourseCorner& c, const CoursePlace& a, const CoursePlace& b)
@@ -235,11 +238,20 @@ public:
         if (ctx.system_data) ctx.system_data->state().count_frame(); // 0x1DACC0
         step(ctx);
         before_ = std::exchange(now_, run_ ? std::optional(sight(ctx)) : std::nullopt);
+        if (now_ && ctx.extras && (past_.empty() || past_.front().moment != now_->moment)) {
+            past_.push_front(*now_);
+            if (past_.size() > kRemembered) past_.pop_back();
+        }
     }
     void step(GameContext& ctx)
     {
         if (!run_) {
             if (ctx.pad.just_pressed(kPadStart) || ctx.pad.just_pressed(kPadCross)) modes().request(ModeId::HomeMenu);
+            return;
+        }
+        if (photo_) {
+            if (!photo_->frame(ctx)) photo_.reset();
+            hud_->paused_frame();
             return;
         }
         const MenuCode code = menu_input_.next(ctx.pad);
@@ -248,6 +260,7 @@ public:
             const auto event = pause_->frame(code);
             if (event == PauseMenu::Event::Retired) end_race(RaceResult{kRetired, 2});
             if (event == PauseMenu::Event::Again) end_race(RaceResult{kAgain, 2});
+            if (event == PauseMenu::Event::Photo) take_photos(ctx);
             if (!pause_->paused()) pause_music(ctx, false);
             hud_->paused_frame();
             set_place_volume(ctx);
@@ -351,6 +364,7 @@ public:
     }
     TouchUse touch_use() const override
     {
+        if (photo_) return photo_->touch_use();
         if (!run_ || !pause_ || pause_->paused() || results_) return TouchUse::Menu;
         return run_->me.car.automatic ? TouchUse::Drive : TouchUse::DriveManual;
     }
@@ -365,6 +379,7 @@ public:
             results_->draw(r, *text_);
             return;
         }
+        if (photo_) return photo_->draw(r, *text_);
         r.put(Renderer2D::Place::Middle);
         const auto [w, h] = r.picture_size(kScreenWidth * r.times_wide(), kScreenHeight);
         if (!now_) return;
@@ -374,50 +389,21 @@ public:
         const bool shown = run_->camera->view() == RaceCamera::View::Behind;
         const bool mirror = with_mirror_ && !shown && !run_->camera->looking_back() && !r.hidden(HudPiece::Mirror);
         const auto [mirror_x, mirror_y, mirror_w, mirror_h] = r.moved(HudPiece::Mirror, kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4);
-        struct Drawn {
-            Driven* car;
-            const std::array<PartPlace, kCarParts>& parts;
-            const CarLight& light;
-        };
-        std::vector<Drawn> drawn;
-        const std::vector<Driven*> cars = run_->cars();
-        for (std::size_t i = 0; i < cars.size(); ++i)
-            if (cars[i] != &run_->me || shown) drawn.push_back({cars[i], seen.cars[i].parts, seen.cars[i].light});
-        CarReflection reflection{nullptr, air_.reflected, air_.shine, air_.shine_power()};
+        const std::vector<Drawn> drawn = cars_drawn(seen, shown);
         gpu_course_->point_at(run_->referee->tally(own_).shown_gate);
-        if (!drawn.empty()) reflection.picture = gpu_course_->draw_reflection(reflection_at(seen.centre, seen.camera));
+        const CarReflection reflection = reflection_on(drawn, seen, seen.camera);
         for (const Drawn& d : drawn) d.car->gpu->cast_shadow(d.parts, ctx.test_run.weather != 0);
-        // The glows of the lamps turn to the camera; what they were made for is drawn before they turn again.
-        const auto turn_glows = [&](const CourseCamera& to) {
-            for (const Drawn& d : drawn) {
-                const GlowView from = glow_view(to, d.parts[kBodyPart], air_.fog[CourseAtmosphere::MainView].draw_distance);
-                const bool glows = place_road_glows(*d.car->model, from), flames = place_flames(*d.car->model, d.car->flames.squares(), from);
-                if (glows || flames) d.car->gpu->set_glows(*d.car->model);
-            }
-        };
-        const auto cars_from = [&](const CourseCamera& from) {
-            return [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                for (const Drawn& d : drawn) d.car->gpu->draw_on_road(cmd, pass, from, d.parts, d.light, d.car->lit(), reflection);
-            };
-        };
-        const auto turn_effects = [&](const CourseCamera& to) {
-            std::vector<const TyreEffects*> thrown;
-            for (const Driven* d : run_->cars()) thrown.push_back(&d->thrown);
-            gpu_course_->set_effects(effects_seen(thrown, to, ago));
-        };
-        turn_glows(camera);
-        turn_effects(camera);
+        turn_to(camera, drawn, ago);
         const auto beam = run_->me.lamps->beam(seen.cars.front().parts[kBodyPart]); // only the first car's (0x13AA30)
         gpu_course_->covered = mirror ? std::array{r.margin() + mirror_x, mirror_y, mirror_w, mirror_h} : std::array<float, 4>{};
-        if (SDL_GPUTexture* t = gpu_course_->draw(camera, w, h, cars_from(camera), beam ? &*beam : nullptr))
+        if (SDL_GPUTexture* t = gpu_course_->draw(camera, w, h, cars_from(camera, drawn, reflection), beam ? &*beam : nullptr))
             if (const Texture* tex = r.wrap_gpu_texture("course", t, w, h)) r.cover(*tex);
         if (mirror) { // under its frame (0x18DE80)
             const u32 across = r.picture_size(mirror_w, mirror_h)[0];
             const CourseCamera back = mirror_of(seen.camera);
-            turn_glows(back);
-            turn_effects(back);
+            turn_to(back, drawn, ago);
             r.put(Renderer2D::Place::Middle, HudPiece::Mirror);
-            if (SDL_GPUTexture* t = gpu_course_->draw_mirror(back, across, cars_from(back)))
+            if (SDL_GPUTexture* t = gpu_course_->draw_mirror(back, across, cars_from(back, drawn, reflection)))
                 if (const Texture* tex = r.wrap_gpu_texture("mirror", t, across, across / 4))
                     r.draw_scaled(*tex, kMirrorX, kMirrorY, kMirrorWidth, kMirrorWidth / 4);
             r.put(Renderer2D::Place::Middle);
@@ -441,7 +427,8 @@ private:
         Driven(const Driven&) = delete;
         Driven& operator=(const Driven&) = delete;
         std::vector<u8> record;
-        const CarSpec* spec = nullptr;
+        const CarSpec* spec = nullptr; // only while the race is loaded
+        Vec3 size{};                   // its length, height and width, m
         physics::Car car;
         physics::BodyOutline outline; // what walls stop, as the port has it
         std::optional<CourseCar> on; // once the car is set up
@@ -490,6 +477,90 @@ private:
         // To the goal, m. (0x1DBCE0)
         float left(const Driven& d) const { return std::max(0.0f, way->length().v - std::fabs(d.racer.place.gone.v)); }
     };
+
+    // A car of a picture
+    struct Drawn {
+        Driven* car;
+        const std::array<PartPlace, kCarParts>& parts;
+        const CarLight& light;
+    };
+    std::vector<Drawn> cars_drawn(const RaceSight& seen, bool own) const
+    {
+        std::vector<Drawn> drawn;
+        const std::vector<Driven*> cars = run_->cars();
+        for (std::size_t i = 0; i < cars.size(); ++i)
+            if (cars[i] != &run_->me || own) drawn.push_back({cars[i], seen.cars[i].parts, seen.cars[i].light});
+        return drawn;
+    }
+    CarReflection reflection_on(const std::vector<Drawn>& drawn, const RaceSight& seen, const CourseCamera& camera)
+    {
+        CarReflection reflection{nullptr, air_.reflected, air_.shine, air_.shine_power()};
+        if (!drawn.empty()) reflection.picture = gpu_course_->draw_reflection(reflection_at(seen.centre, camera));
+        return reflection;
+    }
+    // The glows of the lamps and what the tyres throw up turn to the camera; what they were made for is drawn before they turn again.
+    void turn_to(const CourseCamera& to, const std::vector<Drawn>& drawn, float ago)
+    {
+        for (const Drawn& d : drawn) {
+            const GlowView from = glow_view(to, d.parts[kBodyPart], air_.fog[CourseAtmosphere::MainView].draw_distance);
+            const bool glows = place_road_glows(*d.car->model, from), flames = place_flames(*d.car->model, d.car->flames.squares(), from);
+            if (glows || flames) d.car->gpu->set_glows(*d.car->model);
+        }
+        std::vector<const TyreEffects*> thrown;
+        for (const Driven* d : run_->cars()) thrown.push_back(&d->thrown);
+        gpu_course_->set_effects(effects_seen(thrown, to, ago));
+    }
+    static GpuCourseRenderer::Cars cars_from(const CourseCamera& from, const std::vector<Drawn>& drawn, const CarReflection& reflection)
+    {
+        return [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+            for (const Drawn& d : drawn) d.car->gpu->draw_on_road(cmd, pass, from, d.parts, d.light, d.car->lit(), reflection);
+        };
+    }
+
+    // The photo mode's (dev/PHOTO.md): the moment of the pause and the ticks before it.
+    RaceSight sight_ago(float ago) const
+    {
+        const auto back = std::min(static_cast<std::size_t>(std::max(ago, 0.0f)), past_.size() - 1);
+        if (back + 1 >= past_.size()) return past_[back];
+        return part_way(past_[back + 1], past_[back], 1 - (ago - static_cast<float>(back)));
+    }
+    std::optional<float> height_under(const Vec3& place) const
+    {
+        const auto exact = [](const Vec3& v) { return physics::Vec3{physics::Real(v[0]), physics::Real(v[1]), physics::Real(v[2])}; };
+        RoadTracker under = run_->me.on->footing.tracker[4];
+        physics::Vec3 at = exact(place);
+        run_->ground.find_block(under, at);
+        if (run_->ground.settle(at, under, nullptr, nullptr) >= 0) return at.y.v;
+        return std::nullopt;
+    }
+    void take_photos(GameContext& ctx)
+    {
+        PhotoScene scene;
+        scene.cars = static_cast<int>(run_->cars().size());
+        scene.car = [this](int which, float ago) {
+            const auto i = static_cast<std::size_t>(which);
+            const PartPlace body = sight_ago(ago).cars[i].parts[kBodyPart];
+            const Driven& d = *run_->cars()[i];
+            Vec3 at = body.at; // as high as the wheels' middles
+            for (std::size_t k = 0; k < 3; ++k) at[k] += body.axes[1][k] * d.car.spec.wheel[3].at.y.v;
+            return PhotoScene::Car{at, body.axes, d.size};
+        };
+        scene.ground = [this](const Vec3& place) { return height_under(place); };
+        scene.draw = [this, dull = ctx.test_run.weather != 0](const CourseCamera& camera, float ago, bool fresh, u32 w, u32 h) {
+            const RaceSight seen = sight_ago(ago);
+            const std::vector<Drawn> drawn = cars_drawn(seen, true);
+            if (fresh) {
+                reflected_ = reflection_on(drawn, seen, camera);
+                for (const Drawn& d : drawn) d.car->gpu->cast_shadow(d.parts, dull);
+            }
+            turn_to(camera, drawn, std::min(ago, 1.0f));
+            const auto beam = run_->me.lamps->beam(seen.cars.front().parts[kBodyPart]);
+            gpu_course_->covered = {};
+            return gpu_course_->draw(camera, w, h, cars_from(camera, drawn, reflected_), beam ? &*beam : nullptr);
+        };
+        photo_ = PhotoMode::open(ctx, std::move(scene));
+        if (!photo_) TXRD2R_LOG_ERROR("run: no photo mode on this graphics card");
+    }
 
     // The cars and the camera as the last tick left them.
     RaceSight sight(const GameContext& ctx) const
@@ -1006,6 +1077,7 @@ private:
             const int id = d.record[8] | d.record[9] << 8;
             d.spec = db->car(id);
             if (!d.spec) return fail(error, "no such car: " + std::to_string(id));
+            for (std::size_t k = 0; k < 3; ++k) d.size[k] = static_cast<float>(d.spec->size_mm[k]) / 1000;
             d.car.probe = [](const physics::Vec3&, std::uint32_t) { return physics::Ground{}; };
             d.car.set_up(physics_spec(*d.spec, d.record), automatic);
             take_aids(d.car, *d.spec, d.record);
@@ -1142,7 +1214,7 @@ private:
         if (!hud_) return false;
         hud_->start_countdown();
         // The original has RETRY in practice alone. Against another player nobody can start over by themselves.
-        pause_ = PauseMenu::load(ctx.vfs, versus_ == nullptr, error);
+        pause_ = PauseMenu::load(ctx.vfs, versus_ == nullptr, ctx.extras != nullptr, error);
         if (!pause_) return false;
         text_ = std::make_unique<TextRenderer>(ctx.vfs, ctx.renderer, kRaceTextEntry);
 
@@ -1187,6 +1259,9 @@ private:
     std::optional<RaceHud> hud_;
     std::optional<CourseGuide> guide_; // with COURSE GUIDE, in races
     std::optional<PauseMenu> pause_;
+    std::deque<RaceSight> past_;       // the last ticks that moved the cars, the newest first
+    CarReflection reflected_{};
+    std::unique_ptr<PhotoMode> photo_; // over the open pause menu
     std::optional<RaceResults> results_; // once the race is over and dark
     MenuCodeReader menu_input_;
     SystemConfig own_config_; // without the system data
